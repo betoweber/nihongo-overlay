@@ -1,0 +1,110 @@
+/// Puts an inflected word together: 食べ・させ・られ・た is one word for a learner.
+namespace yomibento.reader
+
+pub struct Group { pub toks: Vec<Tok> }
+
+priv fn attaches(group: [Tok], t: Tok) -> bool {
+    let head = group[0]
+    let last = group[group.len() - 1]
+    // A counter stays apart from its number: 七 時, １００ 円.
+    if head.sub == "数" && group.len() == 1 { return false }
+    if t.pos == "接尾辞" { return !(head.pos == "助詞" || head.pos == "助動詞" || head.pos == "補助記号" || head.pos == "空白") }
+    if head.pos == "接頭辞" && group.len() == 1 { return t.pos == "名詞" || t.pos == "動詞" || t.pos == "形容詞" || t.pos == "形状詞" }
+    if !t.note.is_empty() || !last.note.is_empty() { return false }
+    // そうである: the copula is a word of its own.
+    if last.surface == "そう" && t.lemma == "だ" && t.surface == "で" { return false }
+    if head.pos != "動詞" && head.pos != "形容詞" && !(head.pos == "助動詞" && t.pos == "助動詞") { return false }
+    if t.pos == "助動詞" {
+        let free = t.lemma == "だ" || t.lemma == "です" || t.lemma == "らしい" || t.lemma == "みたい" || t.lemma == "よう"
+        return !free || t.surface == "だら" || t.surface == "で" || t.surface == "だっ"
+            || (t.lemma == "だ" && t.surface == "だ" && last.pos == "動詞" && (last.surface.ends_with("ん") || last.surface.ends_with("い")))
+    }
+    if t.pos == "助詞" && t.sub == "接続助詞" {
+        return t.surface == "て" || t.surface == "で" || t.surface == "ば" || t.surface == "ちゃ" || t.surface == "じゃ"
+    }
+    if (t.pos == "動詞" || t.pos == "形容詞") && t.sub == "非自立可能" {
+        return ((last.surface == "て" || last.surface == "で") && last.pos == "助詞")
+            || t.lemma == "過ぎる" || t.lemma == "すぎる" || t.lemma == "なさる"
+    }
+    false
+}
+
+priv fn words_of(move tokens: Vec<Tok>) -> Vec<Group> {
+    let groups: Vec<Group> = []
+    for t in move tokens {
+        if !groups.is_empty() && attaches(groups[groups.len() - 1].toks.view_of(), t) {
+            groups[groups.len() - 1].toks.push(move t)
+        } else {
+            groups.push(Group { toks: [move t] })
+        }
+    }
+    groups
+}
+
+/// The text to look up if the groups from `from` to `to` could be a set phrase, such as
+/// 気をつける or 今まで, which the dictionary lists as one entry.
+priv fn candidate(groups: [Group], from: u64, to: u64) -> Option<str> {
+    for i in from..to {
+        for t in groups[i].toks { if !is_japanese(t.surface) || t.sub == "数" { return .None } }
+    }
+    let first = groups[from].toks[0]
+    let last = groups[to - 1].toks[0]
+    if first.pos == "助詞" || first.pos == "助動詞" || last.pos == "助動詞" { return .None }
+    // 今日は is 今日 and the topic marker, not the greeting.
+    if last.pos == "助詞" && last.surface == "は" { return .None }
+    let text = ""
+    for i in from..to - 1 { for t in groups[i].toks { text.push(t.surface) } }
+    text.push(last.lemma)
+    let chars: u64 = 0
+    for _c: u32 in text.chars() { chars += 1 }
+    if chars >= 3 && (has_kanji(text) || chars >= 5) { .Some(text) } else { .None }
+}
+
+/// Every text `group` may ask about.
+pub fn phrase_candidates(tokens: [Tok]) -> Vec<str> {
+    let groups = words_of([t.clone() for t in tokens])
+    let out: Vec<str> = []
+    for i in 0..groups.len() {
+        for to in i + 2..std.num.min(i + 6, groups.len() + 1) {
+            if candidate(groups.view_of(), i, to) is .Some(text) { out.push(text.clone()) }
+        }
+    }
+    out
+}
+
+/// Words of a line, longest set phrases first. `phrase` says whether the dictionary has one.
+pub fn group(move tokens: Vec<Tok>, phrase: str -> bool from {}) -> Vec<Group> {
+    let groups = words_of(move tokens)
+    let cut: Vec<u64> = []
+    let names: Vec<str> = []
+    let i: u64 = 0
+    while i < groups.len() {
+        let size = std.num.min(5u64, groups.len() - i)
+        let name = ""
+        while size > 1 {
+            if candidate(groups.view_of(), i, i + size) is .Some(text) && phrase(text) { name = text.clone(); break }
+            size -= 1
+        }
+        cut.push(size)
+        names.push(move name)
+        i += size
+    }
+    let out: Vec<Group> = []
+    let rest = move groups
+    rest.reverse()
+    for k in 0..cut.len() {
+        let merged: Vec<Tok> = []
+        let lead: u64 = 0
+        for n in 0..cut[k] {
+            let g = try { rest.pop()? } catch { _ => Group { toks: [] } }
+            if n + 1 == cut[k] { lead = merged.len() + 1 }
+            for t in move g.toks { merged.push(move t) }
+        }
+        if cut[k] > 1 {
+            merged[0].phrase = names[k].clone()
+            merged[0].head = lead
+        }
+        out.push(Group { toks: merged })
+    }
+    out
+}

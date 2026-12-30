@@ -1,0 +1,119 @@
+/// The files the overlay shares with Study (see docs/architecture.md).
+namespace yomibento.overlay
+
+@derive(std.Json)
+pub struct Settings {
+    pub reading: str = "romaji"
+    pub translation: str = "show"
+    pub monitor: str = ""
+    pub freeze: bool = false
+    pub read_key: str = "Ctrl+Alt+J"
+    pub toggle_key: str = "Ctrl+Alt+Shift+J"
+    pub theme: str = "grape"
+    /// How big the strip is drawn: `size_factor` says by how much.
+    pub size: str = "normal"
+    /// Where the strip was dragged to; empty while it places itself.
+    pub place: str = ""
+    /// What the overlay is written in: `en` or `pt` (words.blood).
+    pub language: str = "en"
+}
+
+/// Replaces the file in one step, so that a full disk never leaves half of it.
+pub fn save_settings(data: str, s: Settings) -> bool needs { Sys, Native, std.sys.Fs } {
+    let part = "$data/overlay.json.part"
+    try {
+        std.sys.Fs.make_dir_all(data)?
+        remove_file(part)
+        if !append_line(part, std.json.encode(s)) {
+            remove_file(part)
+            return false
+        }
+        std.sys.Fs.rename(part, "$data/overlay.json")?
+        true
+    } catch { std.sys.IoError { .. } => false }
+}
+
+/// What to multiply the monitor's scale by.
+pub fn size_factor(size: str) -> f64 {
+    match size {
+        "small" => 0.85
+        "large" => 1.25
+        _ => 1.0
+    }
+}
+
+/// A missing or broken file means the defaults, and so does a theme, size or language there is not.
+pub fn settings_from(text: str) -> Settings {
+    let s = try { std.json.decode<Settings>(text)? } catch { _ => Settings {} }
+    s.theme = theme_of(s.theme).id
+    if s.size != "small" && s.size != "large" { s.size = "normal" }
+    if s.language != "pt" { s.language = "en" }
+    move s
+}
+
+pub fn data_dir() -> str needs { std.sys.Env } { yomibento.reader.data_dir() }
+
+/// The user's private folder, for the socket and the picture; on Linux it lies in memory. Empty without one.
+pub fn runtime_dir() -> str needs { std.sys.Env } {
+    let name = if std.os.target() is .Linux { "XDG_RUNTIME_DIR" } else if std.os.target() is .Windows { "TEMP" } else { "TMPDIR" }
+    let dir = std.sys.Env.var(name) ?? ""
+    if dir.ends_with("/") { dir[0..dir.len() - 1].clone() } else { dir }
+}
+
+pub fn read_or_empty(path: str) -> str needs { std.sys.Fs } {
+    try { std.sys.Fs.read_text(path)? } catch { _ => "" }
+}
+
+/// Dictionary ids of saved words, and of those among them marked as known.
+pub struct Saved { pub all: Set<i64>, pub known: Set<i64> }
+
+pub fn saved_from(text: str) -> Saved {
+    let s = Saved { all: Set.new(), known: Set.new() }
+    for line in text.split("\n") {
+        let words = line.trim().split(" ")
+        if words.is_empty() { continue }
+        let id = try { std.num.parse_i64(words[0])? } catch { _ => continue }
+        let _ = s.all.insert(id)
+        if words.len() > 1 && words[1] == "known" { let _ = s.known.insert(id) }
+    }
+    move s
+}
+
+@derive(std.Json)
+pub struct LineRecord {
+    pub r#type: str = "line"
+    pub at: i64
+    pub text: str
+    pub translation: str
+}
+
+@derive(std.Json)
+pub struct WordRecord {
+    pub r#type: str = "word"
+    pub at: i64
+    pub entry: i64
+    pub word: str
+    pub sentence: str
+    pub translation: str
+}
+
+/// The number after `Xft.dpi:` in the X resources, or 0.
+pub fn dpi_of(resources: str) -> u64 {
+    for line in resources.split("\n") {
+        if line.starts_with("Xft.dpi:") {
+            return try { std.num.parse_u64(line[8..line.len()].trim())? } catch { _ => 0 }
+        }
+    }
+    0
+}
+
+/// A desktop that scales says so through Xft.dpi; otherwise a taller monitor gets bigger text.
+pub fn scale_for(dpi: u64, height: i32) -> f64 {
+    if dpi > 96 { return std.num.clamp(dpi.to_f64() / 96.0, 1.0, 4.0) }
+    std.num.clamp(height.to_f64() / 1080.0, 1.0, 3.0)
+}
+
+/// The names of the pictures of the screen, ours and `yomibento.desktop`'s.
+pub fn picture_of_ours(name: str) -> bool {
+    name.starts_with("yomibento-") && (name.ends_with(".rgba") || name.ends_with(".bmp") || name.ends_with(".shot"))
+}

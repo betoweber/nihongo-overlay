@@ -1,0 +1,97 @@
+/// Kana conversion. Romaji keeps the kana spelling (とう = tou), so it can be typed back.
+namespace yomibento.reader
+
+pub fn hiragana(text: str) -> str {
+    let out = std.text.with_capacity(text.len)
+    for c: u32 in text.chars() { std.text.push_scalar(mut out, if c >= 0x30A1 && c <= 0x30F6 { c - 0x60 } else { c }) }
+    out
+}
+
+pub fn is_kanji(c: u32) -> bool { (c >= 0x3400 && c <= 0x9FFF) || c == 0x3005 || c == 0x3006 }
+
+pub fn has_kanji(text: str) -> bool {
+    for c: u32 in text.chars() { if is_kanji(c) { return true } }
+    false
+}
+
+pub fn has_katakana(text: str) -> bool {
+    for c: u32 in text.chars() { if c >= 0x30A1 && c <= 0x30FA { return true } }
+    false
+}
+
+pub fn is_japanese(text: str) -> bool {
+    for c: u32 in text.chars() {
+        if (c >= 0x3041 && c <= 0x3096) || (c >= 0x30A1 && c <= 0x30FA) || (c >= 0x3400 && c <= 0x9FFF) { return true }
+    }
+    false
+}
+
+priv const SINGLE: str = "あ=a い=i う=u え=e お=o か=ka き=ki く=ku け=ke こ=ko さ=sa し=shi す=su せ=se そ=so た=ta ち=chi つ=tsu て=te と=to な=na に=ni ぬ=nu ね=ne の=no は=ha ひ=hi ふ=fu へ=he ほ=ho ま=ma み=mi む=mu め=me も=mo や=ya ゆ=yu よ=yo ら=ra り=ri る=ru れ=re ろ=ro わ=wa ゐ=i ゑ=e を=o ん=n が=ga ぎ=gi ぐ=gu げ=ge ご=go ざ=za じ=ji ず=zu ぜ=ze ぞ=zo だ=da ぢ=ji づ=zu で=de ど=do ば=ba び=bi ぶ=bu べ=be ぼ=bo ぱ=pa ぴ=pi ぷ=pu ぺ=pe ぽ=po ゔ=vu ぁ=a ぃ=i ぅ=u ぇ=e ぉ=o ゃ=ya ゅ=yu ょ=yo ゎ=wa"
+priv const PAIRS: str = "ふぁ=fa ふぃ=fi ふぇ=fe ふぉ=fo てぃ=ti でぃ=di とぅ=tu どぅ=du でゅ=dyu うぃ=wi うぇ=we うぉ=wo ゔぁ=va ゔぃ=vi ゔぇ=ve ゔぉ=vo しぇ=she じぇ=je ちぇ=che つぁ=tsa つぇ=tse つぉ=tso"
+
+priv fn in_table(table: str, kana: str) -> Option<str> {
+    let at: u64 = 0
+    while at < table.len {
+        let end = try { table.find_from(" ", at)? } catch { _ => table.len }
+        let entry: view str = table[at..end]
+        if entry.len > kana.len && entry.starts_with(kana) && entry.byte(kana.len) == '=' { return .Some(entry[kana.len + 1..].clone()) }
+        at = end + 1
+    }
+    .None
+}
+
+/// きゃ, しゅ and the like: an i-kana followed by a small ya, yu or yo.
+priv fn glide(first: str, second: str) -> Option<str> {
+    let vowel = if second == "ゃ" { "a" } else if second == "ゅ" { "u" } else if second == "ょ" { "o" } else { return .None }
+    let .Some(r) = in_table(SINGLE, first) else { return .None }
+    if r.len < 2 || !r.ends_with("i") { return .None }
+    let stem: view str = r[..r.len - 1]
+    if stem == "sh" || stem == "ch" || stem == "j" { .Some("$stem$vowel") } else { .Some("${stem}y$vowel") }
+}
+
+pub fn romaji(input: str) -> str {
+    let text = hiragana(input)
+    let chars: Vec<str> = []
+    for c: u32 in text.chars() { chars.push(std.text.from_scalar(c)) }
+    let out = ""
+    let double = false
+    let i: u64 = 0
+    while i < chars.len() {
+        if chars[i] == "っ" { double = true; i += 1; continue }
+        if chars[i] == "ー" {
+            let last = if out.is_empty() { 0u8 } else { out.byte(out.len - 1) }
+            if last == 'a' || last == 'i' || last == 'u' || last == 'e' || last == 'o' {
+                let vowel: str = out[out.len - 1..].clone()
+                out.push(vowel)
+            } else { out.push("-") }
+            i += 1
+            continue
+        }
+        let r = ""
+        let pair: Option<str> = .None
+        if i + 1 < chars.len() {
+            pair = in_table(PAIRS, "${chars[i]}${chars[i + 1]}")
+            if pair is .None { pair = glide(chars[i], chars[i + 1]) }
+        }
+        if pair is .Some(found) {
+            r = found.clone()
+            i += 2
+        } else {
+            r = in_table(SINGLE, chars[i]) ?? chars[i].clone()
+            i += 1
+            if r == "n" && chars[i - 1] == "ん" && i < chars.len() {
+                let next = in_table(SINGLE, chars[i]) ?? ""
+                if !next.is_empty() && "aiueoy".contains(next[0..1]) { r = "n'" }
+            }
+        }
+        if double && r.len > 0 {
+            let first = r.byte(0)
+            if first >= 'a' && first <= 'z' && first != 'a' && first != 'i' && first != 'u' && first != 'e' && first != 'o' {
+                if r.starts_with("ch") { out.push("t") } else { out.push(r[0..1]) }
+            }
+        }
+        double = false
+        out.push(r)
+    }
+    out
+}

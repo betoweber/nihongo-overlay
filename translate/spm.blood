@@ -1,0 +1,117 @@
+/// SentencePiece's encoding for a unigram model with a precompiled normaliser, which is what
+/// Sugoi's Japanese model is: read the model file (protobuf), normalise, then take the most likely
+/// way to cut the text into pieces.
+namespace yomibento.translate
+
+/// A piece, or the start of one.
+@derive(Copy)
+priv struct Entry { score: f32 = 0.0, piece: bool = false }
+
+struct Spm {
+    entries: Map<str, Entry>
+    unknown: f32
+    normaliser: Normaliser
+}
+
+priv const UNKNOWN_PENALTY: f32 = 10.0
+priv const NORMAL: u64 = 1
+priv const USER_DEFINED: u64 = 4
+
+fn Spm.parse(model: [u8]) -> Spm fails { std.Malformed } {
+    let entries = Map.new<str, Entry>()
+    let normaliser = Normaliser.none()
+    let lowest: f32 = 0.0
+    let at: u64 = 0
+    while at < model.len {
+        let field = next_field(model, mut at)?
+        if field.number == 1 {
+            let (text, score, kind) = piece_of(model[field.start..field.end])?
+            if kind != NORMAL && kind != USER_DEFINED { continue }
+            lowest = std.f32.min(lowest, score)
+            add(mut entries, text, score)
+        } else if field.number == 3 {
+            let spec = model[field.start..field.end]
+            let inner: u64 = 0
+            while inner < spec.len {
+                let part = next_field(spec, mut inner)?
+                if part.number == 2 { normaliser = Normaliser.parse(spec[part.start..part.end])? }
+            }
+        }
+    }
+    // A file cut short can still read as protobuf; the table comes after all the pieces.
+    if entries.len() == 0 || normaliser.units.len() == 0 { fail std.Malformed { at: model.len } }
+    Spm { entries, unknown: lowest - UNKNOWN_PENALTY, normaliser }
+}
+
+priv fn piece_of(data: [u8]) -> (str, f32, u64) fails { std.Malformed } {
+    let text = ""
+    let score: f32 = 0.0
+    let kind = NORMAL
+    let at: u64 = 0
+    while at < data.len {
+        let field = next_field(data, mut at)?
+        if field.number == 1 { text = std.text.from_utf8_slice(data[field.start..field.end])? }
+        if field.number == 2 && field.end - field.start == 4 { score = std.f32.from_bits(u32_at(data, field.start)) }
+        if field.number == 3 { kind = field.value }
+    }
+    (text, score, kind)
+}
+
+/// Adds a piece, and each of its starts so that the search knows when to stop.
+priv fn add(mut entries: Map<str, Entry>, text: str, score: f32) {
+    let at: u64 = 0
+    while at < text.len() {
+        at += std.text.decode_char(text, at).len
+        let start = text[0..at]
+        if at == text.len() {
+            entries.insert(start.clone(), Entry { score, piece: true })
+        } else if entries.get_view_str(start).is_none() {
+            entries.insert(start.clone(), Entry {})
+        }
+    }
+}
+
+/// The best way to reach a byte of the text: the piece before it starts at `from`.
+@derive(Copy)
+priv struct Node { from: u64 = 0, score: f32 = 0.0, set: bool = false, unknown: bool = false }
+
+priv fn offer(mut nodes: Vec<Node>, at: u64, node: Node) {
+    if !nodes[at].set || node.score > nodes[at].score { nodes[at] = node }
+}
+
+/// The pieces of `text`, as `SentencePieceProcessor.encode(text, out_type=str)` gives them.
+fn Spm.encode(spm: Spm, text: str) -> Vec<str> {
+    let normal = spm.normaliser.apply(text)
+    let size = normal.len()
+    let nodes: Vec<Node> = Vec.filled(size + 1, Node {})
+    let from: u64 = 0
+    while from < size {
+        let before = nodes[from].score
+        let step = std.text.decode_char(normal, from).len
+        let single = false
+        let end = from
+        while end < size {
+            end += std.text.decode_char(normal, end).len
+            let .Some(entry) = spm.entries.get_view_str(normal[from..end]) else { break }
+            if entry.piece {
+                offer(mut nodes, end, Node { from, score: entry.score + before, set: true })
+                if end - from == step { single = true }
+            }
+        }
+        if !single { offer(mut nodes, from + step, Node { from, score: spm.unknown + before, set: true, unknown: true }) }
+        from += step
+    }
+    let pieces: Vec<str> = []
+    let end = size
+    while end > 0 {
+        let node = nodes[end]
+        let start = node.from
+        // Unknown characters side by side are one piece.
+        while node.unknown && start > 0 && nodes[start].unknown { start = nodes[start].from }
+        pieces.push(normal[start..end].clone())
+        end = start
+    }
+    let ordered: Vec<str> = Vec.with_capacity(pieces.len())
+    while pieces.len() > 0 { ordered.push(pieces.pop() ?? "") }
+    ordered
+}

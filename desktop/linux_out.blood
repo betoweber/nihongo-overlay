@@ -1,0 +1,81 @@
+namespace yomibento.desktop
+
+// Blood keeps a freed 8 MB buffer for later, and the overlay should wait in little memory: pictures
+// go to the file a few rows at a time.
+
+/// How large a picture is, in pixels.
+@derive(Copy)
+pub struct Size { pub width: u32, pub height: u32 }
+
+/// Where pixels come from: a pipe KWin writes into, or memory Xlib holds.
+@derive(Copy)
+pub enum Source { Pipe(i32), Memory(u64) }
+
+priv fn read_fully(fd: i32, mut into: Vec<u8>) -> bool needs { Posix } {
+    let size = into.len()
+    let done: u64 = 0
+    let wait = Vec.filled<u8>(8, 0)
+    while done < size {
+        std.bytes.store_u32_le(mut wait.items, 0, fd.to_u32())
+        std.bytes.store_u32_le(mut wait.items, 4, 1)
+        if Posix.poll(mut wait.items.slice_mut(0, 8), 1, 2000) <= 0 { return false }
+        let got = Posix.read(fd, mut into.items.slice_mut(done, size))
+        if got <= 0 { return false }
+        done = done + got.to_u64()
+    }
+    true
+}
+
+/// Blackens the panels in a written picture: their icons look like letters to the reader.
+pub fn blank(path: str, size: Size, m: Monitor, bars: [Area]) needs { Posix } {
+    if bars.is_empty() { return }
+    let fd = provide { std.mem.Arena } { try { Posix.open(std.ffi.CStr.from_str(path)?, 0x80001) } catch { std.Malformed { .. } => -1 } }
+    if fd < 0 { return }
+    for b in bars {
+        let .Some(part) = hidden_part(b, m, size) else { continue }
+        let row = Vec.filled<u8>(part.width.to_u64() * 4, 0)
+        for y in part.y..part.y + part.height {
+            let _ = Posix.pwrite(fd, row.view_of(), (y.to_i64() * size.width.to_i64() + part.x.to_i64()) * 4)
+        }
+    }
+    let _ = Posix.close(fd)
+}
+
+/// Writes the source's pixels to `path` as RGBA, for this user alone and in one step.
+pub fn stream_rgba(from: Source, size: Size, stride: u64, layout: Layout, path: str) needs { Posix, std.Unsafe, std.sys.Fs } fails { Unavailable } {
+    let failed = "The picture could not be written to $path."
+    let width = size.width.to_u64()
+    let height = size.height.to_u64()
+    let band = std.num.max(65536 / stride, 1)
+    try {
+        let file = std.sys.AtomicFile.create(path, 0o600)?
+        let whole = true
+        try {
+            let y: u64 = 0
+            while y < height && whole {
+                let rows = std.num.min(band, height - y)
+                let chunk = Vec.filled<u8>(rows * stride, 0)
+                match from {
+                    .Pipe(fd) => whole = read_fully(fd, mut chunk)
+                    .Memory(at) => {
+                        let p = std.ffi.Ptr.from_raw<u64>(at + y * stride)
+                        for i in 0..chunk.len() / 8 { std.bytes.store_u64_le(mut chunk.items, i * 8, p.read_at(i)) }
+                        let tail = std.ffi.Ptr.from_raw<u8>(at + y * stride)
+                        for i in chunk.len() / 8 * 8..chunk.len() { chunk[i] = tail.read_at(i) }
+                    }
+                }
+                to_rgba(mut chunk, width, rows, stride, layout)
+                if whole { file.write_all(chunk.view_of())? }
+                y = y + rows
+            }
+        } catch { e => { file.abort(); fail e } }
+        if !whole {
+            file.abort()
+            fail unavailable("The picture of the screen arrived cut short.")
+        }
+        file.commit_with(.None)?
+    } catch {
+        std.sys.IoError { .. } => fail unavailable(failed)
+        _ => ?
+    }
+}

@@ -1,0 +1,47 @@
+<!doctype html>
+<!-- Kana conversion: romaji typed key by key, deleting in the middle, the ゛ ゜ 小 keys.
+     From the repository's folder: python3 -m http.server 8000, then open http://localhost:8000/tests/kana-input.html -->
+<meta charset="utf-8"><title>Kana conversion test</title>
+<h1>Kana conversion test</h1><pre id="out">Running…</pre>
+<script type="module">
+import { convert, mark, typed } from "../yomibento/web/kana-input.js";
+
+// Types `keys` at position `at` of `text`, one by one, as the field does.
+function type(keys, text = "", at = text.length) {
+  let ghost = -1;
+  for (const key of keys) {
+    const made = typed(text.slice(0, at) + key, ghost);
+    text = made.text + text.slice(at);
+    at = made.text.length;
+    ghost = made.ghost;
+  }
+  return text;
+}
+const cases = [
+  ["neko", "ねこ"], ["toukyou", "とうきょう"], ["ookii", "おおきい"], ["ojiisann", "おじいさん"], ["tōkyō", "とうきょう"],
+  ["ra-men", "らーめn"], ["gakkou", "がっこう"], ["matcha", "まっちゃ"], ["maccha", "まっちゃ"], ["itte", "いって"], ["zasshi", "ざっし"],
+  ["konnichiha", "こんにちは"], ["konnnichiha", "こんにちは"], ["konna", "こんな"], ["konbanwa", "こんばんわ"], ["konnbanwa", "こんばんわ"],
+  ["konnyaku", "こんにゃく"], ["onna", "おんな"], ["kin'en", "きんえn"], ["kinen", "きねn"], ["hon'ya", "ほんや"], ["honn", "ほん"], ["hon", "ほn"],
+  ["hanadi", "はなぢ"], ["tsuduku", "つづく"], ["faibu", "ふぁいぶ"], ["va", "ゔぁ"], ["VAIORINN", "ヴァイオリン"], ["TI-", "チー"], ["THI-", "ティー"],
+  ["NEKO", "ネコ"], ["Neko", "ネこ"], ["TŌKYŌ", "トーキョー"], ["KO-HI-", "コーヒー"], ["KKO", "ッコ"], ["xtsu", "っ"], ["xya", "ゃ"], ["jaja", "じゃじゃ"],
+  ["sh", "sh"], ["k", "k"], ["ky", "ky"], ["kk", "っk"], ["n", "n"], ["qa", "qあ"],
+].map(([keys, want]) => [`type ${keys}`, type(keys), want]);
+cases.push(
+  ["final hon", convert("hon", { final: true }).kana, "ほん"],
+  ["katakana switch", convert("neko", { kata: true }).kana, "ネコ"],
+  ["type in the middle", type("ko", "ねた", 1), "ねこた"],
+  ["n in the middle", type("na", "ねた", 1), "ねなた"],
+  ["delete in the middle, then type", type("mi", "ねた", 1), "ねみた"],
+  ["after kanji", type("beru", "食"), "食べる"],
+  ["dakuten", mark("か", "゛"), "が"],
+  ["dakuten again", mark("が", "゛"), "か"],
+  ["handakuten after dakuten", mark("ば", "゜"), "ぱ"],
+  ["small tsu", mark("つ", "小"), "っ"],
+  ["katakana vu", mark("ウ", "゛"), "ヴ"],
+  ["no dakuten on a", mark("あ", "゛"), null],
+);
+const failed = cases.filter(([, got, want]) => got !== want);
+document.querySelector("#out").textContent = failed.length
+  ? failed.map(([name, got, want]) => `FAIL ${name}: got ${got}, expected ${want}`).join("\n")
+  : `All ${cases.length} passed`;
+</script>

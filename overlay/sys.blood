@@ -1,0 +1,212 @@
+/// The few libc calls the program needs: a socket, two pipes and one `poll` over all of them.
+namespace yomibento.overlay
+
+pub shareable extern service Sys {
+    fn socket(domain: i32, kind: i32, proto: i32) -> i32 = "socket"
+    fn connect(fd: i32, @ptr addr: [u8], len: u32) -> i32 = "connect"
+    fn bind(fd: i32, @ptr addr: [u8], len: u32) -> i32 = "bind"
+    fn listen(fd: i32, backlog: i32) -> i32 = "listen"
+    fn accept4(fd: i32, addr: u64, len: u64, flags: i32) -> i32 = "accept4"
+    fn setsockopt(fd: i32, level: i32, name: i32, @ptr value: [u8], len: u32) -> i32 = "setsockopt"
+    fn poll(@ptr mut fds: [u8], n: u64, ms: i32) -> i32 = "poll"
+    fn read(fd: i32, mut buf: [u8]) -> i64 = "read"
+    fn write(fd: i32, buf: [u8]) -> i64 = "write"
+    fn close(fd: i32) -> i32 = "close"
+    fn open(path: std.ffi.CStr, flags: i32, ...mode: u32) -> i32 = "open"
+    fn flock(fd: i32, how: i32) -> i32 = "flock"
+    fn seek(fd: i32, offset: i64, whence: i32) -> i64 = "lseek"
+    fn truncate(fd: i32, length: i64) -> i32 = "ftruncate"
+    fn unlink(path: std.ffi.CStr) -> i32 = "unlink"
+    fn pipe2(@ptr mut fds: [u8], flags: i32) -> i32 = "pipe2"
+    fn fork() -> i32 = "fork"
+    fn dup2(from: i32, to: i32) -> i32 = "dup2"
+    fn setsid() -> i32 = "setsid"
+    fn setenv(name: std.ffi.CStr, value: std.ffi.CStr, replace: i32) -> i32 = "setenv"
+    fn exec2(file: std.ffi.CStr, ...a0: std.ffi.CStr, a1: std.ffi.CStr, end: u64) -> i32 = "execlp"
+    fn exec3(file: std.ffi.CStr, ...a0: std.ffi.CStr, a1: std.ffi.CStr, a2: std.ffi.CStr, end: u64) -> i32 = "execlp"
+    fn leave(status: i32) = "_exit"
+    fn waitpid(pid: i32, mut status: i32, options: i32) -> i32 = "waitpid"
+    fn kill(pid: i32, sig: i32) -> i32 = "kill"
+    fn trim(keep: u64) -> i32 = "malloc_trim"
+}
+
+/// Gives freed memory back to the system; only glibc has to be told.
+pub fn trim_memory() needs { Host } { if std.os.target() is .Linux { let _ = Sys.trim(0) } }
+
+priv const CLOEXEC: i32 = 0x80000
+
+pub fn open_file(path: str, flags: i32) -> i32 needs { Sys } {
+    provide { std.mem.Arena } {
+        let c = try { std.ffi.CStr.from_str(path)? } catch { std.Malformed { .. } => return -1 }
+        Sys.open(c, flags | CLOEXEC, 0o600)
+    }
+}
+
+pub fn remove_file(path: str) needs { Sys, std.sys.Fs } {
+    if !(std.os.target() is .Linux) {
+        try { std.sys.Fs.remove(path)? } catch { std.sys.IoError { .. } => {} }
+        return
+    }
+    provide { std.mem.Arena } {
+        let c = try { std.ffi.CStr.from_str(path)? } catch { std.Malformed { .. } => return }
+        let _ = Sys.unlink(c)
+    }
+}
+
+/// Adds one line with one `write`, as the files shared with Study ask. Half a line (a full disk) is
+/// taken back.
+pub fn append_line(path: str, line: str) -> bool needs { Sys, Native } {
+    if !(std.os.target() is .Linux) {
+        return provide { std.mem.Arena } {
+            try { Native.append(std.ffi.CStr.from_str(path)?, std.bytes.of_str("$line\n").view_of()) != 0 } catch { std.Malformed { .. } => false }
+        }
+    }
+    let fd = open_file(path, 1 | 0x400 | 0x40)
+    if fd < 0 { return false }
+    let b = std.bytes.of_str("$line\n")
+    let before = Sys.seek(fd, 0, 2)
+    let wrote = Sys.write(fd, b.view_of())
+    let ok = wrote == b.len().to_i64()
+    // Only when nobody else added to the file meanwhile.
+    if !ok && wrote > 0 && before >= 0 && Sys.seek(fd, 0, 2) == before + wrote { let _ = Sys.truncate(fd, before) }
+    let _ = Sys.close(fd)
+    ok
+}
+
+priv fn address(path: str) -> Vec<u8> {
+    let a = Vec.filled<u8>(110, 0)
+    a[0] = 1
+    let b = std.bytes.of_str(path)
+    for i in 0..std.num.min(b.len(), 107) { a[2 + i] = b[i] }
+    move a
+}
+
+priv fn unix_socket() -> i32 needs { Sys } { Sys.socket(1, 1 | CLOEXEC, 0) }
+
+/// Sends one command to the running program. False when none is listening.
+pub fn send_command(path: str, command: str) -> bool needs { Sys, Native } {
+    if !(std.os.target() is .Linux) {
+        return provide { std.mem.Arena } {
+            try { Native.tell(std.ffi.CStr.from_str(command)?) != 0 } catch { std.Malformed { .. } => false }
+        }
+    }
+    let fd = unix_socket()
+    if fd < 0 { return false }
+    let a = address(path)
+    let ok = false
+    if Sys.connect(fd, a.view_of(), 110) == 0 {
+        let b = std.bytes.of_str("$command\n")
+        ok = Sys.write(fd, b.view_of()) > 0
+    }
+    let _ = Sys.close(fd)
+    ok
+}
+
+pub fn listen_at(path: str) -> Option<i32> needs { Host } {
+    remove_file(path)
+    let fd = unix_socket()
+    let a = address(path)
+    if fd < 0 || Sys.bind(fd, a.view_of(), 110) != 0 || Sys.listen(fd, 4) != 0 { return .None }
+    .Some(fd)
+}
+
+/// Takes one waiting command. A client that says nothing is dropped after a moment.
+pub fn take_command(server: i32) -> str needs { Sys } {
+    let fd = Sys.accept4(server, 0, 0, CLOEXEC)
+    if fd < 0 { return "" }
+    // SO_RCVTIMEO: 200 ms.
+    let wait = Vec.filled<u8>(16, 0)
+    std.bytes.store_u64_le(mut wait.items, 8, 200_000)
+    let _ = Sys.setsockopt(fd, 1, 20, wait.view_of(), 16)
+    let buf = Vec.filled<u8>(32, 0)
+    let n = Sys.read(fd, mut buf.items.slice_mut(0, 32))
+    let _ = Sys.close(fd)
+    if n <= 0 { return "" }
+    let text = std.text.from_utf8_slice(buf.view_of()[0..n.to_u64()]) ?? ""
+    text.trim().clone()
+}
+
+/// Waits for input on any of the descriptors. Answers which of them have some (or have closed).
+pub fn wait_input(fds: Vec<i32>, ms: i32) -> Vec<bool> needs { Sys } {
+    let n = fds.len()
+    let set = Vec.filled<u8>(n * 8, 0)
+    for i in 0..n {
+        std.bytes.store_u32_le(mut set.items, i * 8, fds[i].to_u32())
+        std.bytes.store_u16_le(mut set.items, i * 8 + 4, 1)
+    }
+    let found = Sys.poll(mut set.items.slice_mut(0, n * 8), n, ms)
+    let out: Vec<bool> = []
+    for i in 0..n { out.push(found > 0 && std.bytes.load_u16_le(set.view_of(), i * 8 + 6) != 0) }
+    move out
+}
+
+/// A child with a pipe to its input and one from its output.
+pub struct Child { pub pid: i32, pub input: i32, pub output: i32 }
+
+/// Starts `program arg`, or `/bin/sh -c command` when `shell` is set.
+pub fn start_piped(program: str, arg: str, shell: bool) -> Option<Child> needs { Sys } {
+    let down = Vec.filled<u8>(8, 0)
+    let up = Vec.filled<u8>(8, 0)
+    if Sys.pipe2(mut down.items.slice_mut(0, 8), CLOEXEC) != 0 { return .None }
+    if Sys.pipe2(mut up.items.slice_mut(0, 8), CLOEXEC) != 0 { return .None }
+    let child_in = std.bytes.load_i32_le(down.view_of(), 0)
+    let input = std.bytes.load_i32_le(down.view_of(), 4)
+    let output = std.bytes.load_i32_le(up.view_of(), 0)
+    let child_out = std.bytes.load_i32_le(up.view_of(), 4)
+    let pid = Sys.fork()
+    if pid == 0 {
+        let _ = Sys.dup2(child_in, 0)
+        let _ = Sys.dup2(child_out, 1)
+        // One malloc arena, unless the user chose: far less memory is kept after translating.
+        let _ = Sys.setenv(c"MALLOC_ARENA_MAX", c"1", 0)
+        exec(program, arg, shell)
+    }
+    let _ = Sys.close(child_in)
+    let _ = Sys.close(child_out)
+    if pid < 0 {
+        let _ = Sys.close(input)
+        let _ = Sys.close(output)
+        return .None
+    }
+    .Some(Child { pid, input, output })
+}
+
+/// Becomes another program. Only returns by ending the process.
+priv fn exec(program: str, arg: str, shell: bool) needs { Sys } {
+    provide { std.mem.Arena } {
+        try {
+            let p = std.ffi.CStr.from_str(program)?
+            let a = std.ffi.CStr.from_str(arg)?
+            if shell { let _ = Sys.exec3(c"/bin/sh", c"sh", c"-c", a, 0) }
+            else { let _ = Sys.exec2(p, p, a, 0) }
+        } catch { std.Malformed { .. } => {} }
+    }
+    Sys.leave(127)
+}
+
+priv fn exec_two(program: str, first: str, second: str) needs { Sys } {
+    provide { std.mem.Arena } {
+        try {
+            let p = std.ffi.CStr.from_str(program)?
+            let _ = Sys.exec3(p, p, std.ffi.CStr.from_str(first)?, std.ffi.CStr.from_str(second)?, 0)
+        } catch { std.Malformed { .. } => {} }
+    }
+    Sys.leave(127)
+}
+
+/// Starts a program and forgets it: the grandchild belongs to the system, so nothing to reap.
+pub fn start_apart(program: str, arg: str, more: str = "") needs { Sys } {
+    let pid = Sys.fork()
+    if pid == 0 {
+        let _ = Sys.setsid()
+        if Sys.fork() == 0 {
+            if !more.is_empty() { exec_two(program, arg, more) }
+            exec(program, arg, false)
+        }
+        Sys.leave(0)
+    }
+    if pid > 0 {
+        let status: i32 = 0
+        let _ = Sys.waitpid(pid, mut status, 0)
+    }
+}

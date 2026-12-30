@@ -1,0 +1,239 @@
+/// Every text a person may read has a Portuguese version. The texts are taken from the sources
+/// themselves, so a new one fails here until words.blood has it, or not_shown says it is never read.
+namespace yomibento.overlay
+
+/// Literals with letters that nobody reads: names of files, fields, commands, programs and settings.
+/// The ones without a space stand in one text; a new one goes there too.
+priv fn not_shown() -> Vec<str> {
+    let out: Vec<str> = [
+        // Command line output and logs stay English.
+        "%{index} %{file}",
+        "use: yomibento shrink SOURCE TARGET",
+        "yomibento: {}",
+        "Yomibento: the text",
+        "{}/Library/Application Support",
+        "reader: no translation: {}",
+        "reader: could not delete {}",
+        " (deleted)",
+        "ok\n",
+    ]
+    let names = "off dictionary.sqlite \"op\":\"read\" read say portuguese toggle quit hello settings Escape PATH study fc-match
+        sans-serif:lang=ja:weight=regular ctrl control shift alt super meta none romaji unknown tap guard cut shrink
+        worker KDE GNOME notify-send key typed button move up command en pt kana show small normal large space Ctrl+
+        Alt+ Shift+ Meta+ down analyze grape tako matcha milk plain Ctrl+Alt+J Ctrl+Alt+Shift+J TEMP TMPDIR known line
+        word Xft.dpi: yomibento- Yomibento sh blocks translation done error yomibento0yomibento0 uk exp adv ch aiueoy
+        HOME LOCALAPPDATA onnxruntime.dll libonnxruntime.dylib libonnxruntime.so ctranslate2.dll libctranslate2.dylib
+        libctranslate2.so id op image width height text translate null pn aux-v adj-i aux-adj adj-na adj-no adj-pn conj
+        int prt aux cop pref suf konnichiwa konbanwa dewa soredewa matawa aruiwa wa DISPLAY {}.bmp spectacle
+        org.kde.KWin screen window yomibento-{}-{} org.kde.kwin.Scripting loadScript org.kde.kwin.Script run report
+        unloadScript org.kde.KWin.ScreenShot2 CaptureScreen {sv} native-resolution stride format getpid getppid kill
+        waitpid readlink close pipe2 poll mallopt sigprocmask sigtimedwait signal dlopen dlsym
+        org.freedesktop.portal.Desktop yomibento {}.shot grim ppm org.freedesktop.impl.portal.PermissionStore
+        DeletePermission screenshot org.freedesktop.host.portal.Registry Register org.freedesktop.portal.Screenshot
+        Screenshot Response uri XOpenDisplay XCloseDisplay XDefaultRootWindow XInternAtom XGetAtomName
+        XGetWindowProperty XFree XGetGeometry XTranslateCoordinates XGetImage XRRGetMonitors XRRFreeMonitors
+        XCreateSimpleWindow XChangeProperty XMapRaised XSetInputFocus XDestroyWindow XSync XSetErrorHandler libXRes.so.1 bar open pwrite
+        XResQueryClientIds XResGetClientPid XResClientIdsDestroy STRING CARDINAL"
+    for line in names.split("\n") { for n in line.trim().split(" ") { out.push(n.clone()) } }
+    move out
+}
+
+/// Text in bulk for another program, known by how it starts.
+priv fn not_shown_start() -> Vec<str> {
+    ["SELECT ", "PRAGMA ", "{\"", "[$", "[{}", "\nvar ", "callDBus(", "yomibento          start", " systemd init", " firefox ", " konsole ", " steam ", "あ=a ", "ふぁ=fa "]
+}
+
+priv fn letter(b: u8) -> bool { b >= 'a' && b <= 'z' || b >= 'A' && b <= 'Z' }
+
+priv fn word_byte(b: u8) -> bool { letter(b) || b >= '0' && b <= '9' || b == '_' }
+
+/// Where the string that opens at `at` ends (after its quote), and its text with `{}` for each value put in.
+priv fn literal(s: str, at: u64) -> (u64, str) {
+    let out: Vec<u8> = []
+    let i = at + 1
+    while i < s.len() && s.byte(i) != '"' {
+        let b = s.byte(i)
+        if b == '\\' && i + 1 < s.len() {
+            let n = s.byte(i + 1)
+            out.push(if n == 'n' { '\n' } else if n == 't' { '\t' } else { n })
+            i += 2
+        } else if b == '$' && i + 1 < s.len() && s.byte(i + 1) == '{' {
+            let deep: u64 = 0
+            i += 1
+            while i < s.len() {
+                let c = s.byte(i)
+                if c == '"' { i = literal(s, i).0; continue }
+                if c == '{' { deep += 1 }
+                if c == '}' { deep -= 1 }
+                i += 1
+                if deep == 0 { break }
+            }
+            out.push('{'); out.push('}')
+        } else if b == '$' && i + 1 < s.len() && letter(s.byte(i + 1)) {
+            i += 1
+            while i < s.len() && word_byte(s.byte(i)) { i += 1 }
+            out.push('{'); out.push('}')
+        } else {
+            out.push(b)
+            i += 1
+        }
+    }
+    (i + 1, std.text.from_utf8_slice(out.view_of()) ?? "")
+}
+
+/// The string literals of one line of Blood or C. Comments, characters and the names of foreign
+/// functions are no texts.
+priv fn literals(line: str) -> Vec<str> {
+    let out: Vec<str> = []
+    let code = line.trim().clone()
+    if code.starts_with("fn ") && code.ends_with("\"") { return move out }
+    let i: u64 = 0
+    while i < code.len() {
+        let b = code.byte(i)
+        if b == '/' && i + 1 < code.len() && code.byte(i + 1) == '/' { break }
+        if b == '\'' {
+            // A character: skip to its closing quote.
+            i += if i + 1 < code.len() && code.byte(i + 1) == '\\' { 3 } else { 2 }
+            while i < code.len() && code.byte(i) != '\'' { i += 1 }
+            i += 1
+        } else if b == 'r' && i + 2 < code.len() && code.byte(i + 1) == '#' && code.byte(i + 2) == '"' {
+            break
+        } else if b == '"' {
+            let (end, text) = literal(code, i)
+            out.push(text.clone())
+            i = end
+        } else { i += 1 }
+    }
+    move out
+}
+
+/// Whether a literal can be something to read: it has a word, and is not plainly a path or a name.
+priv fn readable(text: str) -> bool {
+    let words = false
+    for i in 1..text.len() { if letter(text.byte(i - 1)) && letter(text.byte(i)) { words = true } }
+    if !words { return false }
+    if !text.contains(" ") && (text.contains("_") || text.contains("/") || text.starts_with(".") || text.starts_with("-")) { return false }
+    for start in not_shown_start() { if text.starts_with(start) { return false } }
+    true
+}
+
+/// The folder of the repository, from wherever the tests run.
+priv fn root() -> str needs { std.sys.Fs } {
+    if std.sys.Fs.exists("overlay/words.blood") ?? false { "." } else { ".." }
+}
+
+priv fn read(path: str) -> str needs { std.sys.Fs } {
+    try { std.sys.Fs.read_text(path)? } catch { _ => "" }
+}
+
+/// Every text of the sources that has no line in words.blood.
+priv fn untold() -> (u64, Vec<str>) needs { std.sys.Fs } {
+    let out: Vec<str> = []
+    let skip: Set<str> = Set.new()
+    for s in not_shown() { let _ = skip.insert(s.clone()) }
+    let found: u64 = 0
+    let files: Vec<(str, str)> = []
+    for folder in ["overlay", "reader", "desktop"] {
+        let dir = "${root()}/$folder"
+        try {
+            for e in std.sys.Fs.list(dir)? {
+                let n = e.name.clone()
+                if !n.ends_with(".blood") || n.ends_with("tests.blood") || n == "words.blood" && folder == "overlay" || n == "package.blood" { continue }
+                files.push(("$dir/$n", ""))
+            }
+        } catch { std.sys.IoError { .. } => {} }
+    }
+    // In C only what is handed back to be shown: the reason a picture failed, and the reader's faults.
+    files.push(("${root()}/overlay/native/shell_win.c", "(why, "))
+    files.push(("${root()}/overlay/native/shell_mac.m", "(why, "))
+    files.push(("${root()}/reader/ocr.c", "say(m, \""))
+    for file in files {
+        for line in read(file.0).split("\n") {
+            if !file.1.is_empty() && !line.contains(file.1) { continue }
+            for text in literals(line) {
+                let t = if file.1.is_empty() { text.clone() } else { text.replace("%s", "{}") }
+                if !readable(t) || skip.contains(t) { continue }
+                found += 1
+                if !listed(t) { out.push("${file.0}: $t") }
+            }
+        }
+    }
+    (found, move out)
+}
+
+test "the texts of a line are found, with a mark for each value" {
+    let found = literals(r#"    g.say("on  ${joined(k.on, "、", 4)}", '"', "$n strokes \"x\"") // "no""#)
+    assert found.len() == 2
+    assert found[0] == "on  {}"
+    assert found[1] == "{} strokes \"x\""
+    assert literals(r#"    fn init(mut l: u64) -> i32 = "FT_Init_FreeType""#).is_empty()
+}
+
+test "every text of the program, the reader and the desktop has a Portuguese version" {
+    provide { std.sys.SystemFs } {
+        let (found, missing) = untold()
+        // Nothing found would mean the sources were not read.
+        assert found > 250
+        // A failure names them.
+        assert std.text.join(missing, "\n") == ""
+    }
+}
+
+/// The dictionary's labels are data, not code: testdata/jmdict-tags.txt has every one of them
+/// (overlay/tools/tags.py writes it from a dictionary).
+test "every part of speech and use of the dictionary has a Portuguese version" {
+    provide { std.sys.SystemFs } {
+        let tags = read("${root()}/overlay/testdata/jmdict-tags.txt").split("\n")
+        let missing: Vec<str> = []
+        let count: u64 = 0
+        for t in tags {
+            if t.is_empty() { continue }
+            count += 1
+            if !listed(t) { missing.push(t.clone()) }
+        }
+        assert count > 130
+        assert std.text.join(missing, "\n") == ""
+    }
+}
+
+test "values are put into the Portuguese text, and unknown text stays" {
+    assert say("en", "3 strokes") == "3 strokes"
+    assert say("pt", "3 strokes") == "3 traços"
+    assert say("pt", "1 strokes") == "1 traço"
+    assert say("pt", "Ctrl+J is already the other shortcut.") == "Ctrl+J já é o outro atalho."
+    assert say("pt", "Cannot read /a/b. Run models.py.") == "Não foi possível ler /a/b. Execute models.py."
+    // A value that is itself a text is turned too.
+    assert say("pt", "Text recognition failed: out of memory") == "O reconhecimento de texto falhou: memória insuficiente"
+    assert say("pt", "F1 captures text on screen or closes the strip, unless you changed it. Your desktop keeps it: see its keyboard settings.").starts_with("F1 captura o texto da tela ")
+    assert say("pt", "なんでもない") == "なんでもない"
+}
+
+test "the language is English unless the settings say Portuguese" {
+    assert settings_from("{}").language == "en"
+    assert settings_from(r#"{"language":"fr"}"#).language == "en"
+    assert settings_from(r#"{"language":"pt"}"#).language == "pt"
+    let v = View.new()
+    assert v.act(.Language(1)) is .Keep
+    assert v.prefs.language == "pt"
+}
+
+test "a message and a sentence fit their rows at every size, in both languages" {
+    provide { FreeType, Native, std.Unsafe } {
+        let fonts = Fonts.fake()
+        let message = "Yomibento is running. Press Ctrl+Alt+J to read the screen, whenever you like."
+        for lang in ["en", "pt"] {
+            let scales: Vec<f64> = [0.85, 1.0, 1.25]
+            for scale in scales {
+                let v = View.new()
+                v.prefs.language = lang.clone()
+                v.show_message(.Notice, message)
+                let said = say(lang, message)
+                let whole = false
+                for item in layout(v, mut fonts, scale, 1900, .Some(true)).items {
+                    if item is .Text { text, .. } && text == said { whole = true }
+                }
+                assert whole
+            }
+        }
+    }
+}

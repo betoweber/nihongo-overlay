@@ -1,0 +1,147 @@
+/// Reads `dictionary.sqlite` (made by yomibento/dictionary.py) a page at a time.
+namespace yomibento.reader
+
+@derive(std.Json)
+pub struct Sense {
+    pub pos: Vec<str>
+    pub gloss: Vec<str>
+    pub misc: Vec<str>
+    pub info: Vec<str>
+    pub example: Option<Vec<str>>
+    /// For an abbreviation, the full word and its reading.
+    pub short_for: Option<Vec<str>> = .None
+}
+
+@derive(std.Json)
+pub struct Entry {
+    pub id: i64
+    pub kanji: Vec<str>
+    pub kana: Vec<str>
+    pub common: bool
+    pub senses: Vec<Sense>
+}
+
+/// What makes one entry likelier than another for a word in a sentence.
+pub struct Wanted {
+    /// Prefixes of JMdict part-of-speech tags.
+    pub pos: Vec<str> = []
+    pub lemma: str = ""
+    /// The reading of a word that is not inflected, else empty.
+    pub reading: str = ""
+}
+
+pub linear struct Dictionary { db: bsqlite.Database, tags: Map<str, str> }
+
+priv fn broken(e: bsqlite.Error) -> Fault { Fault { message: "The dictionary could not be read: ${bsqlite.error_text(e)}" } }
+
+pub fn Dictionary.open(path: str) -> Dictionary needs { std.sys.Fs } fails { Fault } {
+    // bsqlite refuses to open a symbolic link.
+    let real = try { std.sys.Fs.resolve(path)? } catch { _ => path.clone() }
+    let db = try { bsqlite.Database.open(real)? } catch { e => fail broken(e) }
+    errdefer bsqlite.Database.close(move db)
+    // The default keeps 8 MB of pages; a reading touches a few hundred.
+    try { let _ = db.exec("PRAGMA cache_size = -1024")? } catch { e => fail broken(e) }
+    let tags: Map<str, str> = Map.new()
+    let rows = try { db.query("SELECT value FROM meta WHERE key='tags'")? } catch { e => fail broken(e) }
+    if rows.cell(0, 0) is .Some(v) && v.as_str() is .Some(json) {
+        tags = try { read_tags(json)? } catch { _ => Map.new() }
+    }
+    Dictionary { db, tags }
+}
+
+priv fn read_tags(json: str) -> Map<str, str> fails { std.json.Bad } {
+    let bytes = std.bytes.of_str(json)
+    let out: Map<str, str> = Map.new()
+    let at: u64 = 0
+    // One flat object of strings.
+    while at < bytes.len() && bytes[at] != '"' { at += 1 }
+    while at < bytes.len() && bytes[at] == '"' {
+        let key = std.json.get_str(bytes.view_of(), mut at)?
+        while at < bytes.len() && bytes[at] != '"' { at += 1 }
+        let value = std.json.get_str(bytes.view_of(), mut at)?
+        out.insert(move key, move value)
+        while at < bytes.len() && bytes[at] != '"' { at += 1 }
+    }
+    out
+}
+
+pub fn Dictionary.close(move d: Dictionary) needs { std.sys.Fs } {
+    let Dictionary { db, .. } = move d
+    bsqlite.Database.close(move db)
+}
+
+pub fn Dictionary.tag(d: Dictionary, name: str) -> str { d.tags.lookup(name) ?? name.clone() }
+
+pub fn Dictionary.entry(mut d: Dictionary, id: i64) -> Option<Entry> needs { std.sys.Fs } {
+    let rows = try { d.db.query_params("SELECT data FROM entries WHERE id=?", [bsqlite.OwnedVal.Int(id)])? } catch { _ => return .None }
+    let .Some(value) = rows.cell(0, 0) else { return .None }
+    let .Some(packed) = value.as_blob() else { return .None }
+    let json = try { std.compress.deflate.inflate_zlib(packed, .{ max_out: 1048576 })? } catch { _ => return .None }
+    try { .Some(std.json.decode_bytes<Entry>(json.view_of())?) } catch { _ => .None }
+}
+
+priv fn Dictionary.ids(mut d: Dictionary, text: str) -> Vec<i64> needs { std.sys.Fs } {
+    let out: Vec<i64> = []
+    let rows = try { d.db.query_params("SELECT DISTINCT entry FROM forms WHERE text=?", [bsqlite.OwnedVal.text(text)])? } catch { _ => return out }
+    let i: u64 = 0
+    while rows.cell(i, 0) is .Some(v) { out.push(v.as_i64() ?? 0); i += 1 }
+    out
+}
+
+priv fn has_tag(senses: [Sense], prefixes: [str]) -> bool {
+    for s in senses { for p in s.pos { for want in prefixes { if p.starts_with(want) { return true } } } }
+    false
+}
+
+priv fn says_uk(e: Entry) -> bool { !e.senses.is_empty() && e.senses[0].misc.contains("uk") }
+
+priv fn score(e: Entry, text: str, w: Wanted) -> i64 {
+    let s: i64 = if e.common { 8 } else { 0 }
+    if has_tag(e.senses.view_of(), w.pos.view_of()) { s += 10 }
+    if !e.senses.is_empty() && has_tag(e.senses.view_of()[0..1], w.pos.view_of()) { s += 5 }
+    if e.kanji.contains(w.lemma) { s += 6 }
+    if !w.reading.is_empty() { for k in e.kana { if hiragana(k) == w.reading { s += 6; break } } }
+    let first = if e.kanji.is_empty() { !e.kana.is_empty() && e.kana[0] == text } else { e.kanji[0] == text }
+    if first { s += 6 }
+    if !has_kanji(text) && says_uk(e) { s += 6 }
+    s
+}
+
+priv struct Scored { score: i64, entry: Entry }
+
+/// The entries written or read as `text`, the likeliest first.
+pub fn Dictionary.lookup(mut d: Dictionary, text: str, limit: u64, w: Wanted) -> Vec<Entry> needs { std.sys.Fs } {
+    let found: Vec<Scored> = []
+    for id in d.ids(text) {
+        if d.entry(id) is .Some(e) { found.push(Scored { score: score(e, text, w), entry: e.clone() }) }
+    }
+    found.sort_by { a, b => b.score.cmp(a.score) }
+    let out: Vec<Entry> = []
+    for s in move found { if out.len() < limit { out.push(s.entry.clone()) } }
+    out
+}
+
+/// Whether `text` is worth reading as one word although the tokenizer split it. An adverb in に,
+/// such as 勝手に, counts even when it is rare.
+pub fn Dictionary.is_phrase(mut d: Dictionary, text: str) -> bool needs { std.sys.Fs } {
+    for e in d.lookup(text, 3, Wanted {}) {
+        if e.common || (!e.senses.is_empty() && e.senses[0].pos.contains("exp")) { return true }
+        if text.ends_with("に") && !e.senses.is_empty() && e.senses[0].pos.contains("adv") { return true }
+    }
+    false
+}
+
+/// Whether `text` is a common noun just as it is written.
+pub fn Dictionary.is_noun(mut d: Dictionary, text: str) -> bool needs { std.sys.Fs } {
+    for e in d.lookup(text, 3, Wanted {}) {
+        if e.common && !e.senses.is_empty() && e.senses[0].pos.contains("n") { return true }
+    }
+    false
+}
+
+/// The kanji's record as the JSON it is stored in.
+pub fn Dictionary.kanji(mut d: Dictionary, literal: str) -> Option<str> needs { std.sys.Fs } {
+    let rows = try { d.db.query_params("SELECT data FROM kanji WHERE literal=?", [bsqlite.OwnedVal.text(literal)])? } catch { _ => return .None }
+    let .Some(v) = rows.cell(0, 0) else { return .None }
+    if v.as_str() is .Some(s) { .Some(s.clone()) } else { .None }
+}

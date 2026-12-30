@@ -1,0 +1,635 @@
+/// The running program: commands, a reading from start to finish, and clicks on the strip.
+namespace yomibento.overlay
+
+pub struct App {
+    pub stage: Stage
+    pub view: View
+    pub fonts: Fonts
+    pub data: str
+    pub worker: Worker
+    pub settings: Settings = Settings {}
+    pub scene: Option<Scene>
+    pub monitor: Area = Area { x: 0, y: 0, w: 1280, h: 720 }
+    /// How large things are on this monitor, and that times the size chosen in the settings.
+    pub usual: f64 = 1.0
+    pub scale: f64 = 1.0
+    pub scroll: i64 = 0
+    /// Where this reading's strip is anchored, once the game's text is known.
+    pub spot: Option<Spot>
+    /// The middle of a strip that was moved by hand.
+    pub centre: Option<i32>
+    /// The right edge that stays while stepping from text to text, so that the arrows do too.
+    pub right: Option<i32>
+    /// The strip's corner on the desktop.
+    pub x: i32 = 0
+    pub y: i32 = 0
+    /// Where in the strip the mouse holds it, and whether it has moved yet.
+    pub grip: Option<(i64, i64)>
+    pub dragged: bool = false
+    /// The text with the marker around it.
+    pub marked: Option<u64>
+    pub shown_height: i64 = 0
+    /// The size of the picture being read.
+    pub picture_width: u64 = 0
+    pub picture_height: u64 = 0
+    /// The request in flight, and what has happened to it.
+    pub id: u64 = 0
+    pub request: str = ""
+    pub image: str = ""
+    pub waiting: bool = false
+    pub retried: bool = false
+    pub heard: u64 = 0
+    /// When a passing notice goes away, or 0.
+    pub until: u64 = 0
+    pub logged: str = ""
+    pub game: Game
+    pub quit: bool = false
+    pub debounce: Debounce
+    /// Which shortcuts are ours: 0 reads, 1 toggles.
+    pub keys: Vec<u64> = []
+    pub key_text: str = ""
+    pub listens: Keys = .Ours
+    /// When waiting for the keys of a new shortcut ends by itself.
+    pub listen_until: u64 = 0
+    /// Smooth entrance and slide animation (idle when `anim_start` is 0).
+    pub anim_start: u64 = 0
+    pub anim_from_y: i32 = 0
+    pub anim_fade: bool = false
+    pub anim_canvas: Option<Canvas>
+}
+
+priv const SECOND: u64 = 1_000_000_000
+priv const ANIM_NS: u64 = 160_000_000
+
+/// Reads the settings again and moves the grabs when the shortcuts changed.
+pub fn App.load_settings(mut a: App) needs { Host } {
+    a.settings = settings_from(read_or_empty("${a.data}/overlay.json"))
+    a.scale = a.usual * size_factor(a.settings.size)
+    a.grab_keys()
+    a.view.voice = std.sys.Fs.exists("${a.data}/models/tts/kokoro.onnx") ?? false
+        && (!(std.os.target() is .Linux) || study_program() is .Some(_))
+}
+
+priv fn App.grab_keys(mut a: App) needs { Host } {
+    let text = a.settings.read_key.clone()
+    if text == a.key_text { return }
+    a.key_text = move text
+    a.stage.ungrab()
+    a.keys = []
+    if a.stage.grab(0, a.settings.read_key) { a.keys.push(0) }
+}
+
+/// Lays the view out again and shows it: clear of the game's text while reading, else at the bottom.
+pub fn App.draw(mut a: App) needs { Host } {
+    // Nobody waits behind an error message.
+    if a.view.phase == .Failed { a.game.resume() }
+    let was_shown = a.stage.is_shown()
+    let prev_top = if a.scene is .Some(prev) { prev.top.to_i32() } else { 0 }
+    let prev_sheet_y = a.y + prev_top
+    let margin = (24.0 * a.scale).to_i64()
+    let widest = a.monitor.w.to_i64() - margin * 2
+    let reading = !a.view.settings && (a.view.phase == .Shown || a.view.phase == .Reading)
+    let known = a.view.phase == .Shown || a.view.blocks.len() > 1
+    if reading && known && a.spot.is_none() && put_back(a.settings.place, a.monitor) is .Some((centre, s)) {
+        a.centre = .Some(centre)
+        a.spot = .Some(s)
+    }
+    let up: Option<bool> = .Some(true)
+    if reading { up = if a.spot is .Some(s) { .Some(s.up) } else { .None } }
+    if reading && known && a.spot.is_none() {
+        let first = layout(a.view, mut a.fonts, a.scale, widest, .Some(true))
+        let found = spot(a.monitor, a.text_place(), first.height.to_i32(), (200.0 * a.scale).to_i32(), margin.to_i32(), margin.to_i32())
+        a.spot = .Some(found)
+        up = .Some(found.up)
+    }
+    let scene = layout(a.view, mut a.fonts, a.scale, widest, up)
+    let room = a.monitor.h.to_i64() - margin * 2
+    if (reading || a.centre.is_some()) && a.spot is .Some(s) {
+        room = s.room.to_i64() + if s.up { 0 } else { std.num.min(scene.top, std.num.max((s.edge - a.monitor.y).to_i64(), 0)) }
+    }
+    let height = std.num.min(scene.height, room)
+    a.scroll = std.num.clamp(a.scroll, 0, scene.height - height)
+    a.shown_height = height
+    let canvas = scene.paint(mut a.fonts, height, a.scroll, (24.0 * a.scale).to_i64(), a.stage.see_through())
+    let wide = scene.width.to_i32()
+    let x = (a.centre ?? a.monitor.x + a.monitor.w / 2) - wide / 2
+    if reading && a.right is .Some(r) { x = r - wide }
+    let y = a.monitor.y + a.monitor.h - height.to_i32() - margin.to_i32()
+    if reading || a.centre.is_some() {
+        // Until the text's place is known, a small sign at the top, away from where text usually is.
+        y = if a.spot is .Some(s) { s.canvas_top(height.to_i32(), scene.top.to_i32()) } else { a.monitor.y + margin.to_i32() }
+    }
+    let min_y = a.monitor.y
+    let max_y = std.num.max(a.monitor.y + a.monitor.h - height.to_i32(), a.monitor.y)
+    a.x = std.num.clamp(x, a.monitor.x, std.num.max(a.monitor.x + a.monitor.w - wide, a.monitor.x))
+    a.y = std.num.clamp(y, min_y, max_y)
+    let new_sheet_y = a.y + scene.top.to_i32()
+    let dy = prev_sheet_y - new_sheet_y
+    let dist = if dy < 0 { 0 - dy } else { dy }
+    if !was_shown {
+        let shift = (10.0 * a.scale).to_i32()
+        let from_y = std.num.clamp(if up ?? true { a.y + shift } else { a.y - shift }, min_y, max_y)
+        let fade = a.stage.see_through()
+        a.anim_start = std.sys.Clock.now()
+        a.anim_from_y = from_y
+        a.anim_fade = fade
+        let first_frame = if fade { canvas.faded(64) } else { Canvas { width: canvas.width, height: canvas.height, pixels: canvas.pixels.clone() } }
+        a.anim_canvas = .Some(move canvas)
+        a.stage.show(a.x, from_y, move first_frame)
+    } else if !a.dragged && dist >= 4 && dist <= 260 {
+        let from_y = std.num.clamp(a.y + dy, min_y, max_y)
+        a.anim_start = std.sys.Clock.now()
+        a.anim_from_y = from_y
+        a.anim_fade = false
+        a.anim_canvas = .None
+        a.stage.show(a.x, from_y, move canvas)
+    } else {
+        a.anim_start = 0
+        a.anim_canvas = .None
+        a.stage.show(a.x, a.y, move canvas)
+    }
+    a.scene = .Some(move scene)
+    if reading && a.view.blocks.len() > 1 { a.mark() }
+    // The settings page is not about the text: the frame goes until the line is back.
+    if a.view.settings && a.marked.is_some() {
+        a.marked = .None
+        a.stage.unmark()
+    }
+}
+
+/// Where the text being read is on the desktop.
+priv fn App.text_place(a: App) -> Option<Area> { on_screen(a.view.found().view_of(), a.picture_width, a.picture_height, a.monitor) }
+
+/// Frames the text being read, when there are others it could be.
+priv fn App.mark(mut a: App) needs { Host } {
+    if a.marked is .Some(n) && n == a.view.block { return }
+    a.marked = .Some(a.view.block)
+    let .Some(t) = a.text_place() else { a.stage.unmark(); return }
+    let air = (10.0 * a.scale).to_i64().to_i32()
+    let frame = marker((t.w + air * 2).to_i64(), (t.h + air * 2).to_i64(), a.scale, theme_of(a.settings.theme).colors)
+    a.stage.mark(t.x - air, t.y - air, frame)
+}
+
+/// Another text of the same picture: the strip's top right corner stays, unless the text is there.
+priv fn App.stay(mut a: App) {
+    let .Some(scene) = a.scene else { return }
+    let wide = scene.width.to_i32()
+    let top = scene.top.to_i32()
+    let sheet_y = a.y + top
+    let tall = a.shown_height.to_i32()
+    let covers = a.text_place() is .Some(t) && t.x < a.x + wide && t.x + t.w > a.x && t.y < a.y + tall && t.y + t.h > a.y
+    let room = a.monitor.y + a.monitor.h - sheet_y
+    if a.settings.place.is_empty() && covers || room < std.num.max(tall - top, (220.0 * a.scale).to_i32()) {
+        if a.settings.place.is_empty() { a.spot = .None }
+        return
+    }
+    a.spot = .Some(Spot { up: false, edge: sheet_y, room })
+    a.right = .Some(a.x + wide)
+}
+
+/// Follows the mouse that holds the strip.
+priv fn App.drag(mut a: App, across: i64, down: i64) needs { Host } {
+    let .Some(held) = a.grip else { return }
+    let .Some(scene) = a.scene else { return }
+    let x = (across - held.0).to_i32()
+    let y = (down - held.1).to_i32()
+    let far = (5.0 * a.scale).to_i32()
+    if !a.dragged && std.num.max(x - a.x, a.x - x) < far && std.num.max(y - a.y, a.y - y) < far { return }
+    if a.anim_start != 0 {
+        a.anim_start = 0
+        if std.mem.take(mut a.anim_canvas) is .Some(c) { a.stage.show(a.x, a.y, move c) }
+    }
+    a.dragged = true
+    a.x = std.num.clamp(x, a.monitor.x, std.num.max(a.monitor.x + a.monitor.w - scene.width.to_i32(), a.monitor.x))
+    a.y = std.num.clamp(y, a.monitor.y, std.num.max(a.monitor.y + a.monitor.h - a.shown_height.to_i32(), a.monitor.y))
+    a.stage.move_to(a.x, a.y)
+}
+
+/// The strip was let go. A strip with a line comes back to that place from now on.
+priv fn App.drop(mut a: App) needs { Host } {
+    a.grip = .None
+    a.dragged = false
+    let .Some(scene) = a.scene else { return }
+    let top = scene.top.to_i32()
+    let place = put_there(a.monitor, a.x, a.y + top, scene.width.to_i32(), a.shown_height.to_i32() - top)
+    if put_back(place, a.monitor) is .Some((centre, s)) {
+        a.centre = .Some(centre)
+        a.spot = .Some(s)
+        a.right = .None
+    }
+    a.until = 0
+    if a.view.settings || a.view.line.is_none() && a.view.phase != .Reading { return }
+    a.settings.place = place.clone()
+    a.view.prefs.place = move place
+    let _ = save_settings(a.data, a.settings)
+    a.draw()
+}
+
+/// Picks the monitor to appear on and its scale.
+pub fn App.aim(mut a: App, name: str) needs { Host } {
+    let all = a.stage.monitors()
+    let pick: u64 = 0
+    for i in 0..all.len() { if all[i].name == name { pick = i } }
+    a.monitor = all[pick].area
+    a.usual = a.stage.scale(all[pick])
+    a.scale = a.usual * size_factor(a.settings.size)
+    a.stage.aim(all[pick])
+}
+
+/// Takes the strip off the screen and gives its memory back.
+pub fn App.hide(mut a: App) needs { Host } {
+    a.anim_start = 0
+    a.anim_canvas = .None
+    a.stage.hide()
+    a.scene = .None
+    a.spot = .None
+    a.centre = .None
+    a.right = .None
+    a.marked = .None
+    a.grip = .None
+    a.dragged = false
+    a.fonts.free()
+    trim_memory()
+}
+
+/// A short message of its own, with no reading behind it.
+pub fn App.notice(mut a: App, text: str, off: bool, seconds: u64) needs { Host } {
+    a.close()
+    a.aim(target_monitor())
+    a.view.show_message(.Notice, text)
+    a.view.off_button = off
+    a.until = std.sys.Clock.now() + seconds * SECOND
+    a.draw()
+}
+
+pub fn App.fail(mut a: App, text: str) needs { Host } {
+    a.waiting = false
+    a.view.translating = false
+    // The worker may never have taken the picture.
+    if !a.image.is_empty() { remove_file(a.image) }
+    if a.view.line.is_none() { a.view.show_message(.Failed, text) }
+    if a.stage.is_shown() { a.draw() }
+}
+
+/// Closes the strip; a reading still under way is left to finish unheard.
+pub fn App.close(mut a: App) needs { Host } {
+    a.log_line()
+    a.stop_listening()
+    a.waiting = false
+    // No picture of the screen stays, also when the worker never took it.
+    if !a.image.is_empty() { remove_file(a.image) }
+    a.image = ""
+    a.until = 0
+    a.hide()
+    let voice = a.view.voice
+    a.view = View.new()
+    a.view.voice = voice
+    a.view.prefs = a.settings.clone()
+    a.game.resume()
+}
+
+/// Keeps the line that was read, for Study, once.
+priv fn App.log_line(mut a: App) needs { Host } {
+    let .Some(line) = a.view.line else { return }
+    if line.text.is_empty() || line.text == a.logged { return }
+    if a.add_to_inbox(std.json.encode(LineRecord { at: now_seconds(), text: line.text.clone(), translation: line.translation.clone() })) {
+        a.logged = line.text.clone()
+    } else { a.view.note = "Could not save: the line was not added to the inbox. Is the disk full?" }
+}
+
+priv fn now_seconds() -> i64 needs { Host } { std.sys.Clock.wall().ns / 1_000_000_000 }
+
+priv fn App.add_to_inbox(a: App, record: str) -> bool needs { Host } {
+    try { std.sys.Fs.make_dir_all(a.data)? } catch { std.sys.IoError { .. } => {} }
+    append_line("${a.data}/inbox.jsonl", record)
+}
+
+/// A new picture of the screen, read by the worker.
+pub fn App.read(mut a: App) needs { Host } {
+    a.load_settings()
+    let shown = a.stage.is_shown()
+    a.close()
+    // The compositor needs a few frames to take the strip off before the picture.
+    if shown { std.sys.Clock.sleep(std.time.millis(150)) }
+    let name = if a.settings.monitor.is_empty() { target_monitor() } else { a.settings.monitor.clone() }
+    a.aim(name)
+    if (std.sys.Env.var("YOMIBENTO_WORKER") ?? "").is_empty() && !has_models(a.data) {
+        a.view.show_message(.Failed, "The reading models are not installed. Run the Yomibento installer again.")
+        a.draw()
+        return
+    }
+    // A game holding the pointer would keep the strip from being clicked once stopped.
+    let held = a.settings.freeze && a.stage.pointer_held()
+    if a.settings.freeze && !held { a.game.freeze() }
+    a.id += 1
+    // A name of its own, so a reading still under way cannot take this one's picture.
+    a.image = "${runtime_dir()}/yomibento-${a.id}.rgba"
+    let picture = capture(name, a.image)
+    a.view.prefs = a.settings.clone()
+    let saved = saved_from(read_or_empty("${a.data}/saved.txt"))
+    let Saved { all, known } = move saved
+    a.view.saved = move all
+    a.view.known = move known
+    let size = match picture {
+        .Ok(found) => found
+        .Err(why) => {
+            remove_file(a.image)
+            a.view.show_message(.Failed, why)
+            a.draw()
+            return
+        }
+    }
+    a.picture_width = size.0
+    a.picture_height = size.1
+    a.view.start()
+    if held { a.view.note = "The game holds the mouse, so it was not paused." }
+    a.scroll = 0
+    a.draw()
+    a.request = std.json.encode(ReadRequest { id: a.id, image: a.image.clone(), width: size.0, height: size.1, translate: a.settings.translation != "off" })
+    a.ask()
+}
+
+priv fn has_models(data: str) -> bool needs { Host } {
+    for name in ["dictionary.sqlite", "models/ipadic.bin", "models/ocr/det.onnx", "models/ocr/rec.onnx"] {
+        if !(std.sys.Fs.exists("$data/$name") ?? false) { return false }
+    }
+    true
+}
+
+/// Sends the request in flight to the worker.
+priv fn App.ask(mut a: App) needs { Host } {
+    a.waiting = true
+    a.retried = false
+    a.heard = std.sys.Clock.now()
+    if a.worker.send(a.request) { return }
+    a.worker.stop()
+    if !a.worker.send(a.request) { a.fail("The reader could not be started.") }
+}
+
+/// What the worker said, or that it is gone.
+pub fn App.hear(mut a: App) needs { Host } {
+    let .Some(lines) = a.worker.receive() else {
+        if !a.waiting {
+            trim_memory()
+            return
+        }
+        // Once more with a new worker, if it died before taking the picture.
+        let can = !a.retried && (!a.request.contains("\"op\":\"read\"") || (std.sys.Fs.exists(a.image) ?? false))
+        if can && a.worker.send(a.request) {
+            a.retried = true
+            a.heard = std.sys.Clock.now()
+        } else { a.fail("The reader stopped unexpectedly. Press the shortcut to try again.") }
+        return
+    }
+    let changed = false
+    for text in lines {
+        let .Some(reply) = parse_reply(text) else { continue }
+        if !a.waiting || reply.id != a.id { continue }
+        a.heard = std.sys.Clock.now()
+        changed = true
+        if a.view.apply(reply) {
+            a.waiting = false
+            // Texts one only steps past are not kept; the one the strip closes on is.
+            if a.view.block == 0 { a.log_line() }
+        }
+    }
+    if changed && a.stage.is_shown() { a.draw() }
+}
+
+/// What a command from the socket or a grabbed key asks for.
+pub fn App.command(mut a: App, command: str) needs { Host } {
+    match command {
+        "read" | "toggle" => {
+            if !a.debounce.accept(command, std.sys.Clock.now()) { return }
+            if command == "toggle" && a.stage.is_shown() && a.view.phase != .Notice { a.close() }
+            else { a.read() }
+        }
+        "quit" => a.quit = true
+        "hello" => { a.load_settings(); a.notice("Yomibento is already running.", true, 10) }
+        "settings" => a.open_settings()
+        _ => {}
+    }
+}
+
+priv fn App.click(mut a: App, x: i64, y: i64) needs { Host } {
+    a.stop_listening()
+    let .Some(scene) = a.scene else { return }
+    let .Some(act) = scene.hit(x, y, a.scroll, a.shown_height) else {
+        if a.view.menu { a.view.menu = false; a.draw() }
+        return
+    }
+    let effect = a.view.act(act)
+    match effect {
+        .Redraw => a.draw()
+        .Close => a.close()
+        .Recapture => a.read()
+        .Off => a.quit = true
+        .Study => { a.open_study(); a.draw() }
+        .Say(text) => a.say(text)
+        .Settings => a.open_settings()
+        .Keep => {
+            a.keep_settings()
+            a.draw()
+        }
+        .Listen => {
+            if a.stage.take_keys() { a.listen_until = std.sys.Clock.now() + 15 * SECOND }
+            else {
+                a.view.listening = .None
+                a.view.problem = "Another program holds the keyboard. Try again with the game closed."
+            }
+            a.draw()
+        }
+        .Analyze(text) => {
+            a.scroll = 0
+            a.stay()
+            a.id += 1
+            a.request = std.json.encode(AnalyzeRequest { id: a.id, text: text.clone(), translate: a.settings.translation != "off" })
+            a.draw()
+            a.ask()
+        }
+        .Save { entry, word } => {
+            if a.view.line is .Some(line) {
+                if !a.add_to_inbox(std.json.encode(WordRecord { at: now_seconds(), entry, word: word.clone(), sentence: line.text.clone(), translation: line.translation.clone() })) {
+                    a.view.save_failed(entry)
+                    a.view.note = "Could not save: the word was not added to the inbox. Is the disk full?"
+                }
+            }
+            a.draw()
+        }
+    }
+}
+
+/// The settings page: in the open strip, or in one of its own.
+priv fn App.open_settings(mut a: App) needs { Host } {
+    a.load_settings()
+    if !a.stage.is_shown() {
+        a.aim(target_monitor())
+        a.view.show_message(.Notice, "")
+    }
+    a.until = 0
+    a.scroll = 0
+    a.view.prefs = a.settings.clone()
+    a.view.monitors = []
+    for m in a.stage.monitors() { a.view.monitors.push(m.name.clone()) }
+    a.view.keys = a.listens
+    a.view.problem = ""
+    a.view.settings = true
+    a.draw()
+}
+
+/// Uses and saves what the settings page says now.
+priv fn App.keep_settings(mut a: App) needs { Host } {
+    a.view.problem = if save_settings(a.data, a.view.prefs) { "" } else { "The settings could not be saved. Is the disk full?" }
+    // Nobody who just turned it off expects the game to stay still.
+    if a.settings.freeze && !a.view.prefs.freeze { a.game.resume() }
+    let before = a.settings.clone()
+    a.settings = a.view.prefs.clone()
+    if before.place != a.settings.place || before.size != a.settings.size {
+        a.scale = a.usual * size_factor(a.settings.size)
+        a.spot = .None
+        a.centre = .None
+        a.right = .None
+    }
+    if before.theme != a.settings.theme || before.size != a.settings.size { a.marked = .None }
+    a.grab_keys()
+}
+
+priv fn App.stop_listening(mut a: App) needs { Host } {
+    a.view.listening = .None
+    if a.listen_until == 0 { return }
+    a.listen_until = 0
+    a.stage.ignore_keys()
+}
+
+/// A key pressed while the settings page waits for a new shortcut.
+priv fn App.new_shortcut(mut a: App, mods: u32, name: str) needs { Host } {
+    let .Some(which) = a.view.listening else { return }
+    let text = shortcut_text(mods, name)
+    if text.is_empty() && name != "Escape" { return }
+    a.stop_listening()
+    if !text.is_empty() {
+        let before = a.view.prefs.clone()
+        a.view.prefs.read_key = text.clone()
+        a.keep_settings()
+        if !a.keys.contains(0) {
+            a.view.prefs = move before
+            a.keep_settings()
+            a.view.problem = "Another program already uses $text."
+        }
+    }
+    a.draw()
+}
+
+/// `yomibento-study study` from `PATH`, or from beside this program; elsewhere the app from the menu.
+priv fn App.open_study(mut a: App) needs { Host } {
+    if !(std.os.target() is .Linux) {
+        if Native.open_study() == 0 { a.view.show_message(.Failed, "Yomibento Study is not installed.") }
+        return
+    }
+    if study_program() is .Some(path) { start_apart(path, "study") }
+    else { a.view.show_message(.Failed, "Yomibento Study is not installed.") }
+}
+
+/// Study has the voice; it says the word and ends.
+priv fn App.say(mut a: App, text: str) needs { Host } {
+    if !(std.os.target() is .Linux) {
+        provide { std.mem.Arena } {
+            try {
+                let _ = Native.say(std.ffi.CStr.from_str(a.data)?, std.ffi.CStr.from_str(text)?)
+            } catch { std.Malformed { .. } => {} }
+        }
+        return
+    }
+    if study_program() is .Some(path) { start_apart(path, "say", text) }
+}
+
+priv fn study_program() -> Option<str> needs { Host } {
+    let places = (std.sys.Env.var("PATH") ?? "").split(":")
+    let me = try { std.sys.Process.self_path()? } catch { _ => "" }
+    if !me.is_empty() { places.push(try { std.path.parent(me)? } catch { _ => "." }) }
+    for dir in places {
+        let path = "$dir/yomibento-study"
+        if std.sys.Fs.exists(path) ?? false { return .Some(path) }
+    }
+    .None
+}
+
+pub fn App.happened(mut a: App, what: Happening) needs { Host } {
+    match what {
+        .Typed { mods, key } => a.new_shortcut(mods, key)
+        .Shortcut(_) => a.command("toggle")
+        .Command(word) => a.command(word)
+        .Worker => a.hear()
+        .Pressed { button, x, y, .. } => {
+            // Buttons 4 and 5 are the wheel.
+            if button == 4 || button == 5 {
+                let before = a.scroll
+                let step = (48.0 * a.scale).to_i64()
+                a.scroll += if button == 4 { 0 - step } else { step }
+                if before != a.scroll && a.stage.is_shown() { a.draw() }
+            } else if button == 1 { a.grip = .Some((x, y)) }
+        }
+        // A press that moves takes the strip along; one that stays is a click.
+        .Released => {
+            let held = a.grip
+            if a.dragged { a.drop() }
+            else {
+                a.grip = .None
+                if held is .Some(at) { a.click(at.0, at.1) }
+            }
+        }
+        .Moved { x, y, across, down } => {
+            if a.grip.is_some() { a.drag(across, down) }
+            else if a.scene is .Some(s) { a.stage.pointing(s.hit(x, y, a.scroll, a.shown_height).is_some()) }
+        }
+    }
+}
+
+/// How long the loop may sleep: forever, unless something is timed or animating.
+pub fn App.patience(a: App) -> i32 needs { Host } {
+    if a.anim_start != 0 { return 16 }
+    if a.until == 0 && a.listen_until == 0 && !a.waiting && !a.game.frozen() { return -1 }
+    1000
+}
+
+priv fn App.step_anim(mut a: App, now: u64) needs { Host } {
+    if !a.stage.is_shown() {
+        a.anim_start = 0
+        a.anim_canvas = .None
+        return
+    }
+    let elapsed = if now > a.anim_start { now - a.anim_start } else { 0 }
+    if elapsed >= ANIM_NS {
+        a.anim_start = 0
+        if std.mem.take(mut a.anim_canvas) is .Some(c) { a.stage.show(a.x, a.y, move c) }
+        else { a.stage.move_to(a.x, a.y) }
+        return
+    }
+    let t = elapsed.to_f64() / ANIM_NS.to_f64()
+    let inv = 1.0 - t
+    let ease = 1.0 - inv * inv * inv
+    let cy = a.anim_from_y + ((a.y - a.anim_from_y).to_f64() * ease + 0.5).to_i64().to_i32()
+    if a.anim_fade {
+        if a.anim_canvas is .Some(c) {
+            let alpha = std.num.clamp((64.0 + 191.0 * ease).to_i64(), 64, 255).to_u64().to_u32()
+            a.stage.show(a.x, cy, c.faded(alpha))
+        }
+    } else {
+        a.stage.move_to(a.x, cy)
+    }
+}
+
+pub fn App.tick(mut a: App) needs { Host } {
+    let now = std.sys.Clock.now()
+    if a.anim_start != 0 { a.step_anim(now) }
+    a.game.check()
+    if a.until != 0 && now >= a.until { a.close() }
+    if a.listen_until != 0 && now >= a.listen_until {
+        a.stop_listening()
+        a.draw()
+    }
+    if a.waiting && now > a.heard + 30 * SECOND {
+        a.worker.stop()
+        a.fail("The reader took too long. Press the shortcut to try again.")
+    }
+}

@@ -1,0 +1,246 @@
+/// A line of Japanese as learner-sized words with readings, meanings and grammar.
+namespace yomibento.reader
+
+pub struct Part { pub text: str, pub note: str }
+
+pub struct Word {
+    pub surface: str
+    /// Punctuation and Latin text: nothing but `surface` applies.
+    pub plain: bool = false
+    pub kana: str = ""
+    pub romaji: str = ""
+    pub base: str = ""
+    pub kind: str = ""
+    pub note: str = ""
+    pub parts: Vec<Part> = []
+    pub entries: Vec<Entry> = []
+    /// Kanji records, each already JSON.
+    pub kanji: Vec<str> = []
+}
+
+priv fn wanted_tags(pos: str) -> Vec<str> {
+    match pos {
+        "名詞" => ["n"], "代名詞" => ["pn"], "動詞" => ["v", "aux-v"], "形容詞" => ["adj-i", "aux-adj"],
+        "形状詞" => ["adj-na", "adj-no"], "副詞" => ["adv"], "連体詞" => ["adj-pn"], "接続詞" => ["conj"],
+        "感動詞" => ["int"], "助詞" => ["prt"], "助動詞" => ["aux", "cop"], "接頭辞" => ["pref"], "接尾辞" => ["suf"],
+        _ => [],
+    }
+}
+
+/// The dictionary spelling behind a word in kana that has several.
+priv fn usual_spelling(lemma: str) -> str {
+    match lemma {
+        "いる" => "居る", "ある" => "有る", "いう" => "言う", "くる" => "来る", "いく" => "行く", "する" => "為る",
+        "なる" => "成る", "できる" => "出来る", "こと" => "事", "もの" => "物", "ところ" => "所", "とき" => "時",
+        "いい" | "よい" => "良い", "ない" => "無い", "みる" => "見る", "ひと" => "人", "わけ" => "訳",
+        _ => lemma.clone(),
+    }
+}
+
+/// Greetings and joining words keep the old spelling of wa.
+priv fn said(surface: str, reading: str) -> str {
+    match surface {
+        "こんにちは" => "konnichiwa", "こんばんは" => "konbanwa", "では" => "dewa", "それでは" => "soredewa",
+        "または" => "matawa", "あるいは" => "aruiwa",
+        _ => romaji(reading),
+    }
+}
+
+priv struct Spoken { kana: str, latin: str }
+
+priv fn reading(t: Tok) -> Spoken {
+    if t.pos == "助詞" && (t.surface == "は" || t.surface == "へ" || t.surface == "を") {
+        let latin = if t.surface == "は" { "wa" } else if t.surface == "へ" { "e" } else { "o" }
+        return Spoken { kana: t.surface.clone(), latin }
+    }
+    let kana = if has_kanji(t.surface) { t.reading.clone() } else { hiragana(t.surface) }
+    let latin = said(t.surface, kana)
+    Spoken { kana, latin }
+}
+
+priv fn spoken(g: [Tok]) -> Spoken {
+    let readings = [reading(t) for t in g]
+    let kana = ""
+    for r in readings { kana.push(r.kana) }
+    let head = g[0]
+    if !head.phrase.is_empty() {
+        // Words of a set phrase are apart in romaji: ki o tsukete.
+        let latin = ""
+        let tail = ""
+        let changed = false
+        for i in 0..g.len() {
+            if i + 1 < head.head { latin.push(readings[i].latin); latin.push(" ") } else { tail.push(readings[i].kana) }
+            if i < head.head && g[i].pos == "助詞" { changed = true }
+        }
+        latin.push(romaji(tail))
+        let plain = ""
+        for t in g { plain.push(t.reading) }
+        if !changed && !has_kanji_in(g) && kana == plain { latin = romaji(kana) }
+        return Spoken { kana, latin }
+    }
+    let latin = if g.len() > 1 { romaji(kana) } else { readings[0].latin.clone() }
+    Spoken { kana, latin }
+}
+
+priv fn has_kanji_in(g: [Tok]) -> bool {
+    for t in g { if has_kanji(t.surface) { return true } }
+    false
+}
+
+priv fn note_of(g: [Tok], surface: str, previous: str) -> str {
+    let head = g[0]
+    if !head.note.is_empty() { return head.note.clone() }
+    if surface == "に" && previous == "よう" { return particle_note("に") }
+    if (head.pos == "助詞" || head.pos == "形状詞" || surface == "ん") && !extra_note(surface).is_empty()
+        && (surface != "そう" || head.sub == "助動詞語幹") {
+        return extra_note(surface)
+    }
+    if head.pos == "助動詞" && surface.starts_with("であ") { return "“is”, “was” (formal, written)" }
+    if head.pos == "助詞" {
+        if (surface == "に" || surface == "と") && head.sub == "副詞化" { return "turns the word before into an adverb." }
+        return particle_note(surface)
+    }
+    if head.pos == "助動詞" {
+        for found in [copula_note(surface), copula_note(head.lemma), ending_note(head.lemma)] {
+            if !found.is_empty() { return found.clone() }
+        }
+    }
+    ""
+}
+
+priv fn entries_of(mut d: Dictionary, g: [Tok], surface: str) -> Vec<Entry> needs { std.sys.Fs } {
+    let head = g[0]
+    let phrase = !head.phrase.is_empty()
+    let lemma: str = if phrase { head.phrase.clone() } else { head.lemma.clone() }
+    let usual = usual_spelling(lemma)
+    let wanted = Wanted {
+        pos: if phrase { [] } else { wanted_tags(head.pos) },
+        lemma: usual.clone(),
+        reading: if head.surface == head.lemma { head.reading.clone() } else { "" },
+    }
+    // A noun plus suffix can be a word of its own: try the longest form first.
+    let texts: Vec<str> = []
+    if !phrase && g.len() > 1 && (head.pos == "名詞" || head.pos == "接頭辞" || head.pos == "代名詞" || head.pos == "形状詞") {
+        texts.push(surface.clone())
+    }
+    texts.push(lemma.clone())
+    texts.push(usual.clone())
+    texts.push(hiragana(lemma))
+    // 食べすぎる, 食べ始める: a verb and the verb that extends it may be one entry.
+    for i in 1..g.len() {
+        if g[i].pos == "動詞" && g[i - 1].pos == "動詞" {
+            let joined = ""
+            for k in 0..i { joined.push(g[k].surface) }
+            joined.push(g[i].lemma)
+            try { std.Vec.insert(mut texts, 0, move joined)? } catch { _ => {} }
+        }
+    }
+    // お待ち: without the honorific.
+    if head.pos == "接頭辞" && g.len() > 1 { texts.push(g[1].lemma.clone()) }
+    if potential(head) is .Some(plain) { texts.push(plain.clone()) }
+    for honorific in ["お", "ご"] {
+        if lemma.starts_with(honorific) && lemma.len > honorific.len { texts.push(lemma[honorific.len..].clone()) }
+    }
+    for i in 0..texts.len() {
+        if i > 0 && texts[i] == texts[i - 1] { continue }
+        let found = d.lookup(texts[i], 4, wanted)
+        if !found.is_empty() { return found }
+    }
+    []
+}
+
+/// 動ける is "can move": the dictionary lists 動く.
+priv fn potential(t: Tok) -> Option<str> {
+    if t.pos != "動詞" || !t.lemma.ends_with("る") || t.lemma.len < 6 { return .None }
+    let stem: view str = t.lemma[..t.lemma.len - 3]
+    for (e, u) in [("え", "う"), ("け", "く"), ("げ", "ぐ"), ("せ", "す"), ("て", "つ"), ("ね", "ぬ"), ("べ", "ぶ"), ("め", "む"), ("れ", "る")] {
+        if stem.ends_with(e) {
+            let head: view str = stem[..stem.len - e.len]
+            return .Some("$head$u")
+        }
+    }
+    .None
+}
+
+priv fn lists(e: Entry, text: str) -> bool { e.kanji.contains(text) || e.kana.contains(text) }
+
+/// The words of one line.
+pub fn analyze(mut d: Dictionary, model: [u8], text: str) -> Vec<Word> needs { std.sys.Fs } {
+    let line = whole(mut d, tokens(model, text.replace("\n", "")))
+    let groups = group_with(mut d, move line)
+    let words: Vec<Word> = []
+    for g in groups {
+        let toks = g.toks.view_of()
+        let surface = ""
+        for t in toks { surface.push(t.surface) }
+        if !is_japanese(surface) {
+            words.push(Word { surface, plain: true })
+            continue
+        }
+        let head = toks[0]
+        let sound = spoken(toks)
+        let previous = if words.is_empty() { "" } else { words[words.len() - 1].surface.clone() }
+        let note = note_of(toks, surface, previous)
+        let parts: Vec<Part> = []
+        for i in head.head..toks.len() {
+            let t = toks[i]
+            let by_surface = t.surface == "たら" || t.surface == "だら" || t.surface == "なさい"
+            let meaning = ending_note(if by_surface { t.surface.clone() } else { t.lemma.clone() })
+            // The ある of である is part of "is", not a state.
+            let formal = t.lemma == "ある" && toks[i - 1].surface == "で"
+            if !meaning.is_empty() && !formal { parts.push(Part { text: t.surface.clone(), note: meaning }) }
+        }
+        let grammar_only = !note.is_empty() && (head.pos == "助動詞" || !extra_note(surface).is_empty())
+        let entries: Vec<Entry> = if grammar_only { [] } else { entries_of(mut d, toks, surface) }
+        let base: str = if head.phrase.is_empty() { head.lemma.clone() } else { head.phrase.clone() }
+        if potential(head) is .Some(plain) && !entries.is_empty() && !lists(entries[0], base) && lists(entries[0], plain) {
+            parts.push(Part { text: head.surface.clone(), note: "potential: “can do”" })
+        }
+        if !entries.is_empty() && !lists(entries[0], base) && entries[0].kanji.contains(surface) { base = surface.clone() }
+        if !entries.is_empty() && !lists(entries[0], base) && entries[0].kana.contains(surface) { base = surface.clone() }
+        let kanji: Vec<str> = []
+        let seen: Set<str> = Set.new()
+        for c: u32 in surface.chars() {
+            if !is_kanji(c) { continue }
+            let literal = std.text.from_scalar(c)
+            if !seen.insert(literal.clone()) { continue }
+            if d.kanji(literal) is .Some(k) { kanji.push(k.clone()) }
+        }
+        words.push(Word {
+            kana: if has_kanji(surface) || has_katakana(surface) { sound.kana.clone() } else { "" },
+            romaji: sound.latin.clone(),
+            base, kind: head.pos.clone(), note, parts, entries, kanji, surface,
+        })
+    }
+    words
+}
+
+/// A word written alone in hiragana (にほんご in a list or a menu) is often taken apart by the model:
+/// between two marks, tokens that together are one common word are put back together.
+priv fn whole(mut d: Dictionary, move line: Vec<Tok>) -> Vec<Tok> needs { std.sys.Fs } {
+    let out: Vec<Tok> = []
+    let at: u64 = 0
+    while at < line.len() {
+        let end = at
+        let joined = ""
+        while end < line.len() && line[end].pos != "補助記号" { joined.push(line[end].surface); end += 1 }
+        let kana = !joined.is_empty()
+        for c: u32 in joined.chars() { if !(c >= 0x3041 && c <= 0x3096) && c != 'ー' { kana = false } }
+        if kana && end > at + 1 && end <= at + 4 && d.is_noun(joined) {
+            out.push(Tok { surface: joined.clone(), lemma: joined.clone(), reading: joined.clone(), pos: "名詞" })
+        } else { for i in at..end { out.push(line[i].clone()) } }
+        if end < line.len() { out.push(line[end].clone()) }
+        at = end + 1
+    }
+    out
+}
+
+/// `group` asks the dictionary about set phrases through a closure, which cannot hold `mut d`,
+/// so the answers are gathered first.
+priv fn group_with(mut d: Dictionary, move line: Vec<Tok>) -> Vec<Group> needs { std.sys.Fs } {
+    let known: Set<str> = Set.new()
+    for text in phrase_candidates(line.view_of()) {
+        if d.is_phrase(text) { known.insert(text.clone()) }
+    }
+    group(move line, { text => known.contains(text) })
+}

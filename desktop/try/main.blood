@@ -1,0 +1,99 @@
+namespace yomibento.desktop.trial
+
+pub fn main() -> u8 {
+    provide { std.sys.Host } { provide { std.Unsafe } { provide { yomibento.desktop.Xlib, yomibento.desktop.XRes, yomibento.desktop.DBus, yomibento.desktop.Posix } { run() } } }
+}
+
+priv fn run() -> u8 needs { yomibento.desktop.Desktop, std.sys.Stdio } {
+    let args = std.os.args()
+    let what = if args.len() > 0 { args[0].clone() } else { "" }
+    if what == "cut" { return yomibento.desktop.run_cut(args.view_of()[1..args.len()]) }
+    if what == "guard" { return yomibento.desktop.guard(args.view_of()) }
+    try {
+        if what == "info" {
+            say("session ${yomibento.desktop.current_session()}")
+            let t = std.sys.Clock.now()
+            for m in yomibento.desktop.monitors()? { say("monitor ${m.name} ${m.x},${m.y} ${m.width}x${m.height} scale ${m.scale} primary ${m.primary}") }
+            say("monitors: ${ms(t)} ms")
+            let t2 = std.sys.Clock.now()
+            let w = yomibento.desktop.active_window()?
+            say("active_window: ${ms(t2)} ms")
+            if w is .Some(v) { show(v) } else { say("no active window") }
+        } else if what == "capture" {
+            let name = if args.len() > 1 { args[1].clone() } else { "" }
+            let out = if args.len() > 2 { args[2].clone() } else { "${yomibento.desktop.runtime_dir()?}/yomibento-try.rgba" }
+            say("before ${memory()}")
+            for i in 0..3 {
+                let t = std.sys.Clock.now()
+                let size = yomibento.desktop.capture_rgba(name, out)?
+                say("capture $i: ${size.width}x${size.height}, ${ms(t)} ms")
+            }
+            say("after ${memory()}")
+        } else if what == "spectacle" {
+            // The slow way on KDE, which otherwise only runs when KWin refuses.
+            let all = yomibento.desktop.monitors()?
+            let t = std.sys.Clock.now()
+            let p = yomibento.desktop.spectacle_picture(all.view_of(), yomibento.desktop.primary(all.view_of()), args[1])?
+            say("spectacle: ${p.width}x${p.height}, ${ms(t)} ms")
+        } else if what == "freeze" {
+            // freeze <seconds held> [limit] [twice]
+            let hold = number(args.view_of(), 1, 2)
+            let .Some(w) = yomibento.desktop.active_window()? else { say("no active window"); return 1 }
+            show(w)
+            let t = std.sys.Clock.now()
+            let f = yomibento.desktop.freeze_for(w, number(args.view_of(), 2, 300))?
+            say("frozen pid ${w.pid} in ${ms(t)} ms")
+            say(memory())
+            let none = Vec.filled<u8>(8, 0)
+            let _ = yomibento.desktop.Posix.poll(mut none.items.slice_mut(0, 8), 0, hold.to_i32() * 1000)
+            let t2 = std.sys.Clock.now()
+            f.resume()
+            say("resumed in ${ms(t2)} ms")
+            f.resume()
+            say("resumed again, frozen ${f.is_frozen()}")
+        } else {
+            say("use: info | capture [monitor] [file] | freeze [seconds] [limit]")
+            return 2
+        }
+        0
+    } catch {
+        yomibento.desktop.Unavailable { message } => { say("unavailable: $message"); 1 }
+        r => { say("refused: $r"); 3 }
+    }
+}
+
+priv fn say(line: str) needs { std.sys.Stdio } {
+    let l = line.clone()
+    l.push("\n")
+    try { std.sys.Stdio.write_out(std.bytes.of_str(l).view_of())? } catch { std.sys.IoError { .. } => {} }
+}
+
+priv fn show(w: yomibento.desktop.Window) needs { std.sys.Stdio } {
+    say("window pid ${w.pid} class '${w.class}' title '${w.title}' on ${w.monitor} at ${w.x},${w.y} ${w.width}x${w.height} fullscreen ${w.fullscreen} covers ${w.covers} shell ${w.shell} x11 ${w.x11}")
+}
+
+priv fn ms(since: u64) -> u64 needs { std.sys.Clock } { (std.sys.Clock.now() - since) / 1_000_000 }
+
+priv fn number(args: [str], i: u64, otherwise: u64) -> u64 {
+    if i >= args.len() { return otherwise }
+    try { std.num.parse_u64(args[i])? } catch {
+        std.Malformed { .. } => otherwise
+        std.Overflow { .. } => otherwise
+    }
+}
+
+priv fn memory() -> str needs { std.sys.Fs } {
+    let out = "memory:"
+    try {
+        for line in std.sys.Fs.read_text("/proc/self/status")?.split("\n") {
+            if line.starts_with("VmRSS") || line.starts_with("VmHWM") || line.starts_with("RssAnon") || line.starts_with("Threads") {
+                out.push(" ")
+                out.push(line.replace("\t", ""))
+            }
+        }
+    } catch {
+        std.sys.IoError { .. } => {}
+        std.Malformed { .. } => {}
+    }
+    out
+}

@@ -1,0 +1,77 @@
+/// SentencePiece's normaliser: replaces the longest known prefix at each point (full width, half
+/// width kana, ligatures, control characters; here NFKC), by a table kept as a Darts-clone double
+/// array. Then spaces become `▁`, without any at the ends or two in a row, and one goes in front.
+namespace yomibento.translate
+
+struct Normaliser { units: Vec<u32>, replacements: Vec<u8> }
+
+fn Normaliser.none() -> Normaliser { Normaliser { units: [], replacements: [] } }
+
+/// The map: the size of the trie, the trie, then the replacements, each ending in a zero byte.
+fn Normaliser.parse(map: [u8]) -> Normaliser fails { std.Malformed } {
+    if map.len < 4 { fail std.Malformed { at: 0 } }
+    let size = u32_at(map, 0).to_u64()
+    if size > map.len - 4 || size % 4 != 0 { fail std.Malformed { at: 0 } }
+    let units: Vec<u32> = Vec.with_capacity(size / 4)
+    for i in 0..size / 4 { units.push(u32_at(map, 4 + i * 4)) }
+    Normaliser { units, replacements: map[4 + size..map.len].to_vec() }
+}
+
+priv fn child_base(unit: u32) -> u64 { ((unit >> 10) << ((unit & 512) >> 6)).to_u64() }
+
+/// The longest entry that starts at `from`: how many bytes it takes and where its replacement is.
+priv fn Normaliser.longest(n: Normaliser, text: str, from: u64) -> (u64, u64) {
+    let (length, value) = (0u64, 0u64)
+    if n.units.len() == 0 { return (length, value) }
+    let node = child_base(n.units[0])
+    for i in from..text.len() {
+        let byte = text.byte(i)
+        node ^= byte.to_u64()
+        if node >= n.units.len() { break }
+        let unit = n.units[node]
+        if (unit & 0x800000ff) != byte.to_u32() { break }
+        node ^= child_base(unit)
+        if (unit & 256) != 0 && node < n.units.len() {
+            length = i - from + 1
+            value = (n.units[node] & 0x7fffffff).to_u64()
+        }
+    }
+    (length, value)
+}
+
+/// The text so far, and whether it ends in a space (or has nothing yet).
+priv struct Output { text: str = "", space: bool = true }
+
+/// Appends one character. The first one that is not a space brings the `▁` in front.
+priv fn Output.put(mut out: Output, c: std.text.Char) {
+    if c == 32 {
+        if !out.space { out.text.push("▁") }
+        out.space = true
+    } else {
+        if out.text.is_empty() { out.text.push("▁") }
+        out.text.push_char(c)
+        out.space = false
+    }
+}
+
+fn Normaliser.apply(n: Normaliser, text: str) -> str {
+    let out = Output {}
+    let at: u64 = 0
+    while at < text.len() {
+        let (length, value) = n.longest(text, at)
+        if length > 0 {
+            let end = value
+            while end < n.replacements.len() && n.replacements[end] != 0 { end += 1 }
+            for c in std.text.from_utf8_lossy(n.replacements[value..std.num.max(value, end)]).chars() { out.put(c) }
+            at += length
+        } else {
+            let decoded = std.text.decode_char(text, at)
+            out.put(decoded.c)
+            at += decoded.len
+        }
+    }
+    let done: str = std.mem.take(mut out.text)
+    let end = done.len()
+    while end >= 3 && done[0..end].ends_with("▁") { end -= 3 }
+    done[0..end].clone()
+}

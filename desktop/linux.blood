@@ -1,0 +1,124 @@
+namespace yomibento.desktop
+
+/// Everything this package asks of the system. A program's `main` provides, on top of `std.sys.Host`:
+/// `provide { std.Unsafe } { provide { Xlib, XRes, DBus, Posix } { .. } }`.
+pub bundle Desktop = { Xlib, XRes, DBus, Posix, std.Unsafe, std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process }
+
+priv fn var(name: str) -> str needs { std.sys.Env } { std.sys.Env.var(name) ?? "" }
+
+pub fn current_session() -> Session needs { std.sys.Env } {
+    session(var("WAYLAND_DISPLAY"), var("DISPLAY"), var("XDG_SESSION_TYPE"), var("XDG_CURRENT_DESKTOP"))
+}
+
+/// The per-user directory that lives in memory; pictures and scripts go nowhere else.
+pub fn runtime_dir() -> str needs { std.sys.Env } fails { Unavailable } {
+    let dir = var("XDG_RUNTIME_DIR")
+    if dir.is_empty() { fail unavailable("XDG_RUNTIME_DIR is not set.") }
+    dir
+}
+
+priv fn open_x() -> X needs { Xlib } fails { Unavailable } {
+    let .Some(x) = X.open() else { fail unavailable("The X display could not be opened.") }
+    x
+}
+
+pub fn monitors() -> Vec<Monitor> needs { Desktop } fails { Unavailable } {
+    if current_session() == .KdeWayland {
+        let Desk { monitors, .. } = kwin_desk()?
+        return move monitors
+    }
+    let x = open_x()?
+    defer x.close()
+    x.monitors()
+}
+
+/// The monitors and the window in front, asked for at once.
+priv fn desk() -> Desk needs { Desktop } fails { Unavailable } {
+    if current_session() != .KdeWayland {
+        let x = open_x()?
+        defer x.close()
+        let monitors = x.monitors()
+        let window = x.active(monitors.view_of())
+        return Desk { monitors: move monitors, window: move window }
+    }
+    let found = kwin_desk()?
+    let window: Option<Window> = .None
+    if found.window is .Some(w) { window = .Some(seen_by_x(w, found.monitors.view_of())) }
+    Desk { monitors: found.monitors.clone(), window: move window, bars: found.bars.clone() }
+}
+
+/// Games under Proton are X windows: XWayland tells their id, and which process is really behind them.
+priv fn seen_by_x(w: Window, monitors: [Monitor]) -> Window needs { Desktop } {
+    let pid = w.pid
+    let id: u64 = 0
+    let maximized = w.maximized
+    if X.open() is .Some(x) {
+        if x.active(monitors) is .Some(seen) && x.claimed_pid(seen.x11) == w.pid {
+            pid = seen.pid
+            id = seen.x11
+            maximized = maximized || seen.maximized
+        }
+        x.close()
+    }
+    Window { pid, x11: id, title: w.title.clone(), class: w.class.clone(), monitor: w.monitor.clone(), x: w.x, y: w.y, width: w.width, height: w.height, fullscreen: w.fullscreen, maximized, decorated: w.decorated, covers: w.covers, shell: w.shell }
+}
+
+/// The window in front, or none. Outside KDE on Wayland only X windows are seen.
+pub fn active_window() -> Option<Window> needs { Desktop } fails { Unavailable } {
+    let Desk { window, .. } = desk()?
+    move window
+}
+
+/// Writes a monitor's pixels to `path` as RGBA without gaps, readable by this user
+/// alone, and answers their size. An empty name means the monitor with the window in front.
+pub fn capture_rgba(monitor: str, path: str) -> Size needs { Desktop } fails { Unavailable } {
+    // Xlib's big buffers go straight back to the system when freed, not into the C library's keeping.
+    let _ = Posix.mallopt(-3, 131072)
+    let now = current_session()
+    if now == .KdeWayland {
+        let found = if monitor.is_empty() { desk()? } else { kwin_desk()? }
+        let shown = if found.window is .Some(w) { w.monitor.clone() } else { "" }
+        let name = chosen(found.monitors.view_of(), monitor, shown)?
+        let size = try { kwin_picture(name, path)? } catch {
+            Unavailable { .. } => spectacle_picture(found.monitors.view_of(), name, path)?
+        }
+        for m in found.monitors { if m.name == name { blank(path, size, m, found.bars.view_of()) } }
+        return size
+    }
+    let x = open_x()?
+    defer x.close()
+    let all = x.monitors()
+    let shown = if monitor.is_empty() && x.active(all.view_of()) is .Some(w) { w.monitor.clone() } else { "" }
+    let name = chosen(all.view_of(), monitor, shown)?
+    for m in all {
+        if m.name != name { continue }
+        if now == .OtherWayland { return wayland_picture(x, all.view_of(), m, path)? }
+        let size = x.picture(m, path)?
+        blank(path, size, m, x.bars().view_of())
+        return size
+    }
+    fail unavailable("There is no monitor to take a picture of.")
+}
+
+/// `capture_rgba` into memory.
+pub fn capture(monitor: str) -> Picture needs { Desktop } fails { Unavailable } {
+    let path = "${runtime_dir()?}/yomibento-${Posix.getpid()}.rgba"
+    let size = capture_rgba(monitor, path)?
+    let failed = "The picture could not be read back."
+    try {
+        let pixels = std.sys.Fs.read(path)?
+        std.sys.Fs.remove(path)?
+        Picture { width: size.width, height: size.height, pixels: move pixels }
+    } catch { std.sys.IoError { .. } => fail unavailable(failed) }
+}
+
+/// The slow way, for a program KWin does not trust: all monitors in one file, cut to one.
+pub fn spectacle_picture(all: [Monitor], name: str, path: str) -> Size needs { Desktop } fails { Unavailable } {
+    let shot = "$path.bmp"
+    // Spectacle may leave a part of a picture behind when it fails.
+    defer { try { std.sys.Fs.remove(shot)? } catch { std.sys.IoError { .. } => {} } }
+    let command = std.sys.argv_command(["spectacle", "-b", "-n", "-f", "-o", shot.clone()])
+    command.timeout_ns = 8_000_000_000
+    try { let _ = std.sys.Process.run(command)? } catch { std.sys.IoError { .. } | std.sys.Nonzero { .. } => fail unavailable("The screen could not be captured (Spectacle did not answer).") }
+    cut(shot, all, name, path)?
+}

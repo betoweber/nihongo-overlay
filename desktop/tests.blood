@@ -1,0 +1,164 @@
+namespace yomibento.desktop
+
+priv fn screen(name: str, x: i32, primary: bool) -> Monitor { Monitor { name: name.clone(), x, y: 0, width: 1920, height: 1080, scale: 1.0, primary } }
+
+priv fn window(pid: u32, class: str, full: bool) -> Window {
+    Window { pid, title: "", class: class.clone(), monitor: "", x: 0, y: 0, width: 800, height: 600, fullscreen: full, covers: false, maximized: false, decorated: false, shell: false, x11: 0 }
+}
+
+priv fn entry(pid: u32, ppid: u32, name: str, exe: str) -> Process { Process { pid, ppid, start: 1, state: 'S', name: name.clone(), exe: exe.clone() } }
+
+/// A desktop with Steam, a Proton game with its helpers, a browser, and us.
+priv fn table() -> Vec<Process> {
+    [
+        entry(1, 0, "systemd", "systemd"), entry(10, 1, "plasmashell", "plasmashell"), entry(20, 1, "steam", "steam")
+        entry(21, 20, "reaper", "reaper"), entry(22, 21, "steam.exe", "wine64-preloader"), entry(23, 22, "Game.exe", "wine64-preloader")
+        entry(24, 23, "CrashReporter.e", "wine64-preloader"), entry(25, 23, "winedevice.exe", "wine64-preloader"), entry(26, 25, "child of device", "x")
+        entry(27, 23, "wineserver", "wineserver"), entry(30, 10, "firefox", "firefox"), entry(40, 1, "sh", "bash"), entry(41, 40, "yomibento", "yomibento")
+        entry(42, 41, "yomibento", "yomibento"), entry(50, 1, "yomibento", "yomibento")
+    ]
+}
+
+priv fn why(pid: u32, class: str, full: bool) -> Option<Refusal> { refusal(window(pid, class, full), 41, table().view_of()) }
+
+test "a full screen game may be frozen" {
+    assert why(23, "steam_app_1234", true).is_none()
+    let w = window(23, "game.exe", false)
+    w.covers = true
+    assert refusal(w, 41, table().view_of()).is_none()
+}
+
+test "what must keep running is refused, with the reason" {
+    assert why(0, "", true) == Option.Some(.NoProcess)
+    assert why(999, "", true) == Option.Some(.Gone)
+    assert why(23, "game", false) == Option.Some(.NotFullScreen)
+    assert why(10, "org.kde.plasmashell", true) == Option.Some(.System)
+    assert why(27, "", true) == Option.Some(.System)
+    assert why(30, "org.mozilla.firefox", true) == Option.Some(.Browser)
+    assert why(20, "steam", true) == Option.Some(.Launcher)
+    assert why(23, "org.kde.konsole", true) == Option.Some(.Terminal)
+    // Ourselves: the process, the shell that started it, its worker, and a second copy.
+    for pid in [41u32, 40u32, 42u32, 50u32] { assert why(pid, "", true) == Option.Some(.Ourselves) }
+    let desktop = window(23, "", true)
+    desktop.shell = true
+    assert refusal(desktop, 41, table().view_of()) == Option.Some(.System)
+}
+
+test "the game's tree leaves out wine's own processes" {
+    let found = tree(table().view_of(), 23, 41)
+    assert found.len() == 2
+    assert found[0] == 23
+    assert found[1] == 24
+    // wineserver, winedevice and what hangs under it keep running, and so does a launcher's part.
+    assert !found.contains(27) && !found.contains(25) && !found.contains(26)
+    assert !tree(table().view_of(), 21, 41).contains(22)
+}
+
+test "stat lines with spaces and brackets in the name" {
+    let p = parse_stat("42 (My (cool) Game) S 7 42 42 0 -1 4194560 1 0 0 0 0 0 0 0 20 0 1 0 12345 100 5 18446744073709551615", 42, "game")
+    assert p.is_some()
+    if p is .Some(v) {
+        assert v.name == "My (cool) Game"
+        assert v.ppid == 7 && v.start == 12345 && v.state == 'S'
+    }
+    assert parse_stat("garbage", 1, "").is_none()
+}
+
+test "the monitor of a window and the one to picture" {
+    let all: Vec<Monitor> = [screen("A", 0, false), screen("B", 1920, true)]
+    assert monitor_at(all.view_of(), 100, 100, 500, 500) == "A"
+    assert monitor_at(all.view_of(), 1800, 0, 1000, 500) == "B"
+    assert monitor_at(all.view_of(), 9000, 0, 10, 10) == "B"
+    assert covers(all.view_of(), 1920, 0, 1920, 1080)
+    assert !covers(all.view_of(), 1920, 0, 1920, 1040)
+    assert chosen(all.view_of(), "", "A")? == "A"
+    assert chosen(all.view_of(), "", "")? == "B"
+    assert chosen(all.view_of(), "A", "B")? == "A"
+    assert (try chosen(all.view_of(), "C", "")) is .Err(_)
+}
+
+test "the session kind" {
+    assert session("wayland-0", ":0", "wayland", "KDE") == .KdeWayland
+    assert session("wayland-0", ":0", "wayland", "ubuntu:GNOME") == .OtherWayland
+    assert session("", ":0", "", "KDE") == .X11
+    assert session("wayland-0", ":0", "x11", "") == .X11
+    assert session("", "", "tty", "") == .None
+}
+
+test "what KWin reports" {
+    let d = parse_report("screen\tDP-1\t-1920\t0\t1920\t1080\t1.5\t0\nscreen\teDP-1\t0\t0\t1280\t800\t1\t1\nwindow\t77\t1\t-1920\t0\t1920\t1080\t0\tsteam_app_1\tA Game\t0\t0")?
+    assert d.monitors.len() == 2
+    assert d.monitors[0].x == -1920
+    assert d.window.is_some()
+    if d.window is .Some(w) {
+        assert w.pid == 77 && w.fullscreen && w.covers && !w.shell
+        assert w.monitor == "DP-1"
+        assert w.title == "A Game"
+    }
+    assert (try parse_report("nonsense")) is .Err(_)
+}
+
+test "pixels become opaque RGBA without gaps" {
+    // Two rows of one BGRA pixel, with four bytes of padding.
+    let p: Vec<u8> = [1, 2, 3, 0, 9, 9, 9, 9, 4, 5, 6, 7, 9, 9, 9, 9]
+    to_rgba(mut p, 1, 2, 8, .Bgr)
+    assert p.len() == 8
+    assert p[0] == 3 && p[1] == 2 && p[2] == 1 && p[3] == 255 && p[4] == 6 && p[7] == 255
+    // Ten bits of full red, as BGR30 keeps it.
+    let deep: Vec<u8> = [255, 3, 0, 0]
+    to_rgba(mut deep, 1, 1, 4, .Rgb30Low)
+    assert deep[0] == 255 && deep[1] == 0 && deep[2] == 0
+}
+
+test "one monitor is cut out of a picture of all of them" {
+    provide { std.sys.Host } {
+        try {
+            let dir = std.r#test.TempDir.with_prefix("yomibento-cut")?
+            defer dir.close()?
+            // Two monitors of 2x1 side by side at twice their size: red, then blue.
+            let shot: Vec<u8> = []
+            for b in std.bytes.of_str("P6\n8 2\n255\n") { shot.push(b) }
+            for _ in 0..2 {
+                for x in 0..8 { for c in [if x < 4 { 255u8 } else { 0 }, 0, if x < 4 { 0u8 } else { 255 }] { shot.push(c) } }
+            }
+            std.sys.Fs.write("${dir.path()}/shot", shot)?
+            assert run_cut(["${dir.path()}/shot", "${dir.path()}/out", "4", "2", "0", "2", "1"]) == 0
+            let out = std.sys.Fs.read("${dir.path()}/out")?
+            assert out.len() == 4 * 2 * 4
+            for i in 0..8 { assert out[i * 4] == 0 && out[i * 4 + 2] == 255 && out[i * 4 + 3] == 255 }
+            assert run_cut(["${dir.path()}/none", "${dir.path()}/out", "4", "2", "0", "2", "1"]) == 1
+        } catch { std.sys.IoError { .. } => assert false }
+    }
+}
+
+test "a picture's address becomes its path" {
+    assert path_of_uri("file:///home/a/Imagens/Captura%20de%20tela%C3%A3.png") == "/home/a/Imagens/Captura de tela\u{E3}.png"
+    assert path_of_uri("https://x/y") == "" && path_of_uri("file:///a%2") == "/a%2" && path_of_uri("file:///a%zz") == ""
+}
+
+test "a covering window passes for a game only when bare and not maximized" {
+    let all: Vec<Process> = []
+    all.push(Process { pid: 50, ppid: 1, start: 1, state: 'S', name: "editor", exe: "editor" })
+    let report = "screen\tA\t0\t0\t1920\t1080\t1\t1\nwindow\t50\t0\t0\t0\t1920\t1080\t0\teditor\tText\t"
+    for tail in ["1\t0", "0\t1", "0\t0"] {
+        let line = report.clone()
+        line.push(tail)
+        let desk = parse_report(line)?
+        let .Some(w) = desk.window else { assert false; return }
+        let why = refusal(w, 9999, all.view_of())
+        if tail == "0\t0" { assert why.is_none() } else { assert why is .Some(r) && r == .NotFullScreen }
+    }
+}
+
+test "panels are left out of the picture" {
+    let m = Monitor { x: 1080, y: 363, ..screen("A", 0, true) }
+    let size = Size { width: 3840, height: 2160 }
+    // Along the top, at twice the size; the neighbour's panel is not in this picture.
+    assert hidden_part(Area { x: 1080, y: 363, width: 1920, height: 48 }, m, size) == Option.Some(Area { x: 0, y: 0, width: 3840, height: 96 })
+    assert hidden_part(Area { x: 0, y: 0, width: 1080, height: 48 }, m, size).is_none()
+    assert hidden_part(Area { x: 1080, y: 363, width: 1920, height: 1080 }, m, size).is_none()
+    assert under(Area { x: 0, y: 1040, width: 1920, height: 40 }, [Area { x: 0, y: 0, width: 1920, height: 1080 }])
+    assert !under(Area { x: 0, y: 1040, width: 1920, height: 40 }, [Area { x: 1920, y: 0, width: 1920, height: 1080 }])
+    let desk = parse_report("screen\tA\t0\t0\t1920\t1080\t1\t1\nbar\t0\t1040\t1920\t40")?
+    assert desk.bars.len() == 1 && desk.bars[0].y == 1040
+}

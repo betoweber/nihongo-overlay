@@ -1,0 +1,101 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <!-- Yomibento Logo (corrected unified tapered pointed-tip cut-sausage legs) -->
+
+  <!-- Game-pad bento pick (identical to icon-1.svg) -->
+  <g id="bento-pick">
+    <path d="M 326 146 L 374 98" stroke="#261D47" stroke-width="26" stroke-linecap="round"/>
+    <path d="M 326 146 L 374 98" stroke="#FFD65C" stroke-width="11" stroke-linecap="round"/>
+    <g transform="translate(400 76) rotate(32)">
+      <rect x="-58" y="-34" width="116" height="68" rx="34" fill="#8CD3FF" stroke="#261D47" stroke-width="14"/>
+      <rect x="-39" y="-6.5" width="32" height="13" rx="3.5" fill="#261D47"/>
+      <rect x="-29.5" y="-16" width="13" height="32" rx="3.5" fill="#261D47"/>
+      <circle cx="15" cy="9" r="10.5" fill="#FF8FB1" stroke="#261D47" stroke-width="4.5"/>
+      <circle cx="35" cy="-7" r="10.5" fill="#FFD65C" stroke="#261D47" stroke-width="4.5"/>
+    </g>
+  </g>
+
+  <!-- Back cut legs (same canonical tapered curled pointed tip in deeper red) + warm inner core -->
+  <g id="back-legs">
+    <ellipse cx="256" cy="348" rx="64" ry="34" fill="#F4B8A0" stroke="#261D47" stroke-width="15"/>
+  </g>
+
+  <!-- Side cut legs (canonical tapered curled pointed tip; red casing upper, pale cut meat underside) -->
+  <g id="side-legs">
+    <!-- Far-left side leg -->
+    <path d="M 162 250 C 122 284 78 302 44 294 C 70 338 124 346 174 308 Z" fill="#FFE2CC"/>
+    <path d="M 166 246 C 124 282 78 302 44 294 C 82 316 126 312 170 278 Z" fill="#F04A3A"/>
+    <path d="M 162 250 C 122 284 78 302 44 294 C 70 338 124 346 174 308"
+          fill="none" stroke="#261D47" stroke-width="16" stroke-linecap="round" stroke-linejoin="round"/>
+
+    <!-- Far-right side leg -->
+    <path d="M 350 250 C 390 284 434 302 468 294 C 442 338 388 346 338 308 Z" fill="#FFE2CC"/>
+    <path d="M 346 246 C 388 282 434 302 468 294 C 430 316 386 312 342 278 Z" fill="#F04A3A"/>
+    <path d="M 350 250 C 390 284 434 302 468 294 C 442 338 388 346 338 308"
+          fill="none" stroke="#261D47" stroke-width="16" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+
+  <!-- Main Plump Cocktail-Sausage Body + 2 Front Legs (EXACT same tapered curled pointed-tip standard!) -->
+  <g id="main-wiener">
+    <path d="M 150 264
+             L 150 192
+             C 150 116 194 78 256 78
+             C 318 78 362 116 362 192
+             L 362 264
+             C 362 320 384 374 418 408
+             C 364 428 306 396 278 344
+             C 268 326 262 314 256 314
+             C 250 314 244 326 234 344
+             C 206 396 148 428 94 408
+             C 128 374 150 320 150 264 Z"
+          fill="#F04A3A"/>
+
+    <!-- Pale cream-peach cut insides tapering cleanly into the front pointed tips -->
+    <path d="M 252 314
+             C 242 324 232 346 214 372
+             C 188 408 142 426 94 408
+             C 140 398 182 372 208 328
+             C 222 306 238 296 250 302
+             C 254 304 254 310 252 314 Z"
+          fill="#FFE2CC"/>
+    <path d="M 260 314
+             C 270 324 280 346 298 372
+             C 324 408 370 426 418 408
+             C 372 398 330 372 304 328
+             C 290 306 274 296 262 302
+             C 258 304 258 310 260 314 Z"
+          fill="#FFE2CC"/>
+
+    <!-- Clean dark outer contour (stroke-linejoin="round" gives subtle soft tip rounding) -->
+    <path d="M 150 264
+             L 150 192
+             C 150 116 194 78 256 78
+             C 318 78 362 116 362 192
+             L 362 264
+             C 362 320 384 374 418 408
+             C 364 428 306 396 278 344
+             C 268 326 262 314 256 314
+             C 250 314 244 326 234 344
+             C 206 396 148 428 94 408
+             C 128 374 150 320 150 264 Z"
+          fill="none" stroke="#261D47" stroke-width="16" stroke-linejoin="round"/>
+
+    <!-- Crisp knife-cut notch at central V-apex -->
+    <path d="M 256 298 L 256 314" stroke="#261D47" stroke-width="12" stroke-linecap="round"/>
+
+    <!-- Glossy cocktail-wiener highlight arc -->
+    <path d="M 180 182 C 180 140 200 110 232 102"
+          fill="none" stroke="#FFF8EC" stroke-width="16" stroke-linecap="round"/>
+    <circle cx="180" cy="208" r="8" fill="#FFF8EC"/>
+  </g>
+
+  <!-- Simple Cute Face (identical to icon-1.svg) -->
+  <g id="face">
+    <ellipse cx="190" cy="236" rx="20" ry="12" fill="#FF8FB1"/>
+    <ellipse cx="322" cy="236" rx="20" ry="12" fill="#FF8FB1"/>
+    <ellipse cx="214" cy="206" rx="13" ry="15" fill="#261D47"/>
+    <circle cx="209" cy="200" r="4.8" fill="#FFF8EC"/>
+    <ellipse cx="298" cy="206" rx="13" ry="15" fill="#261D47"/>
+    <circle cx="293" cy="200" r="4.8" fill="#FFF8EC"/>
+    <path d="M 242 218 Q 256 234 270 218" fill="none" stroke="#261D47" stroke-width="11" stroke-linecap="round"/>
+  </g>
+</svg>

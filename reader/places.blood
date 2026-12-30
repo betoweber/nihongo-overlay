@@ -1,0 +1,41 @@
+/// Where the files are.
+namespace yomibento.reader
+
+pub struct Places {
+    pub ocr: str
+    pub ipadic: str
+    pub runtime: str
+    pub dictionary: str
+    pub translator: str
+    pub ctranslate: str
+}
+
+priv fn set(name: str) -> Option<str> needs { std.sys.Env } {
+    if std.sys.Env.var(name) is .Some(v) && !v.is_empty() { .Some(v.clone()) } else { .None }
+}
+
+/// `$YOMIBENTO_DATA`, else the data folder that yomibento/config.py uses.
+pub fn data_dir() -> str needs { std.sys.Env } {
+    if set("YOMIBENTO_DATA") is .Some(d) { return d.clone() }
+    let os = std.os.target_os()
+    let home = set("HOME") ?? ""
+    let base: str = if os == 2u8 { set("LOCALAPPDATA") ?? "$home/AppData/Local" }
+        else if os == 1u8 { "$home/Library/Application Support" }
+        else { set("XDG_DATA_HOME") ?? "$home/.local/share" }
+    "$base/yomibento"
+}
+
+pub fn Places.find() -> Places needs { std.sys.Env } {
+    let data = data_dir()
+    let os = std.os.target_os()
+    let library = if os == 2u8 { "onnxruntime.dll" } else if os == 1u8 { "libonnxruntime.dylib" } else { "libonnxruntime.so" }
+    let ctranslate = if os == 2u8 { "ctranslate2.dll" } else if os == 1u8 { "libctranslate2.dylib" } else { "libctranslate2.so" }
+    Places {
+        ocr: "$data/models/ocr",
+        ipadic: "$data/models/ipadic.bin",
+        runtime: "$data/lib/$library",
+        dictionary: set("YOMIBENTO_DICTIONARY") ?? "$data/dictionary.sqlite",
+        translator: "$data/models/sugoi",
+        ctranslate: "$data/lib/$ctranslate",
+    }
+}

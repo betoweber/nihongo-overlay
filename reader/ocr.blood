@@ -1,0 +1,166 @@
+/// Text recognition with PP-OCRv6, through `ocr.c`. The steps follow RapidOCR's defaults, with lines
+/// as upright boxes, since text in a game is rarely tilted.
+namespace yomibento.reader
+
+pub shareable extern service Ocr {
+    fn open(library: [u8], det: [u8], rec: [u8], threads: i32, mut why: [u8]) -> u64 = "yomibento_reader_ocr_open"
+    fn close(engine: u64) = "yomibento_reader_ocr_close"
+    fn detect(engine: u64, rgba: [u8], width: i64, height: i64, tw: i64, th: i64, mut map: [f32], mut why: [u8]) -> i32 = "yomibento_reader_ocr_detect"
+    fn read(engine: u64, rgba: [u8], width: i64, left: i64, top: i64, right: i64, bottom: i64, turned: i32, drawn: i64, padded: i64, mut labels: [i64], mut sure: [f32], mut why: [u8]) -> i64 = "yomibento_reader_ocr_read"
+}
+
+/// The two loaded models and the characters that the recognizer's classes stand for. Call `close`
+/// after the last reading.
+pub struct Engine { priv raw: u64, priv characters: Vec<str> }
+
+@derive(Copy)
+pub struct Page { pub width: u64, pub height: u64 }
+
+/// The longer side of the picture that the detector sees.
+priv const DETECT_SIDE: f32 = 1440.0
+priv const THRESH: f32 = 0.3
+priv const BOX_THRESH: f32 = 0.5
+priv const UNCLIP: f32 = 1.6
+/// Lines read with less confidence are icons and ornaments more often than text.
+priv const SURE: f32 = 0.8
+priv const MAX_BOXES: u64 = 200
+priv const PAD: i64 = 20
+priv const HIGH: i64 = 48
+priv const NARROWEST: i64 = 320
+priv const WIDEST: i64 = 3200
+
+priv fn reason(buffer: [u8]) -> Fault {
+    let n: u64 = 0
+    while n < buffer.len && buffer[n] != 0 { n += 1 }
+    Fault { message: "Text recognition failed: ${std.text.from_utf8_lossy(buffer[0..n])}" }
+}
+
+pub fn Engine.open(places: Places) -> Engine needs { std.sys.Fs, Ocr } fails { Fault } {
+    let dir = places.ocr
+    let missing = Fault { message: "Text recognition is missing files in $dir. Run models.py." }
+    let det = try { std.sys.Fs.read("$dir/det.onnx")? } catch { _ => fail missing }
+    let rec = try { std.sys.Fs.read("$dir/rec.onnx")? } catch { _ => fail missing }
+    let characters = try { std.sys.Fs.read_text("$dir/dict.txt")? } catch { _ => fail missing }
+    let name = std.bytes.Bytes.with_capacity(places.runtime.len + 1)
+    name.push_str(places.runtime)
+    name.push_byte(0)
+    let why: [u8; 512] = [0u8; 512]
+    let raw = Ocr.open(name.view_of(), det.view_of(), rec.view_of(), 2, mut why)
+    if raw == 0 { fail reason(why) }
+    Engine { raw, characters: [c.clone() for c in characters.split("\n")] }
+}
+
+pub fn Engine.close(e: Engine) needs { Ocr } { Ocr.close(e.raw) }
+
+priv fn round(v: f32) -> i64 { (v + 0.5).floor().to_i64() }
+priv fn within(v: i64, high: u64) -> i64 { std.num.max(0i64, std.num.min(v, high.to_i64())) }
+
+priv fn Engine.detect(e: Engine, rgba: [u8], page: Page) -> Vec<Rect> needs { Ocr } fails { Fault } {
+    let (pw, ph) = (page.width.to_f32(), page.height.to_f32())
+    let ratio = std.num.min(1.0f32, DETECT_SIDE / std.num.max(pw, ph))
+    let w = std.num.max(32i64, round(pw * ratio / 32.0) * 32).to_u64()
+    let h = std.num.max(32i64, round(ph * ratio / 32.0) * 32).to_u64()
+    let map: Vec<f32> = Vec.filled(w * h, 0.0)
+    let why: [u8; 512] = [0u8; 512]
+    if Ocr.detect(e.raw, rgba, page.width.to_i64(), page.height.to_i64(), w.to_i64(), h.to_i64(), mut map, mut why) == 0 { fail reason(why) }
+    regions(map.view_of(), w, h, page)
+}
+
+/// Each connected region of the detector's map becomes one line box, as in PaddleOCR's
+/// DBPostProcess, which first widens the mask by one point right and down.
+pub fn regions(map: [f32], w: u64, h: u64, page: Page) -> Vec<Rect> {
+    let mask: Vec<bool> = Vec.filled(w * h, false)
+    for y in 0..h {
+        for x in 0..w {
+            mask[y * w + x] = map[y * w + x] > THRESH || (x > 0 && map[y * w + x - 1] > THRESH)
+                || (y > 0 && map[(y - 1) * w + x] > THRESH) || (x > 0 && y > 0 && map[(y - 1) * w + x - 1] > THRESH)
+        }
+    }
+    let stack: Vec<u64> = []
+    let boxes: Vec<Rect> = []
+    for start in 0..w * h {
+        if !mask[start] { continue }
+        let (x0, y0, x1, y1) = (w, h, 0u64, 0u64)
+        stack.push(start)
+        mask[start] = false
+        while !stack.is_empty() {
+            let p = stack[stack.len() - 1]
+            stack.truncate(stack.len() - 1)
+            let (x, y) = (p % w, p / w)
+            x0 = std.num.min(x0, x)
+            x1 = std.num.max(x1, x)
+            y0 = std.num.min(y0, y)
+            y1 = std.num.max(y1, y)
+            for ny in (if y == 0 { 0 } else { y - 1 })..std.num.min(y + 2, h) {
+                for nx in (if x == 0 { 0 } else { x - 1 })..std.num.min(x + 2, w) {
+                    let n = ny * w + nx
+                    if mask[n] { mask[n] = false; stack.push(n) }
+                }
+            }
+        }
+        if std.num.min(x1 - x0, y1 - y0) < 3 { continue }
+        let sum: f32 = 0.0
+        for y in y0..y1 + 1 { for x in x0..x1 + 1 { sum += map[y * w + x] } }
+        if sum / ((x1 - x0 + 1) * (y1 - y0 + 1)).to_f32() < BOX_THRESH { continue }
+        // The detector draws a shrunk core of each line. Grow it back by the same rule.
+        let (bw, bh) = ((x1 - x0).to_f32(), (y1 - y0).to_f32())
+        let grow = bw * bh * UNCLIP / (2.0 * (bw + bh))
+        let (fx, fy) = (page.width.to_f32() / w.to_f32(), page.height.to_f32() / h.to_f32())
+        let box = Rect {
+            left: within(round((x0.to_f32() - grow) * fx), page.width), top: within(round((y0.to_f32() - grow) * fy), page.height),
+            right: within(round((x1.to_f32() + grow) * fx), page.width), bottom: within(round((y1.to_f32() + grow) * fy), page.height),
+        }
+        if box.right > box.left && box.bottom > box.top { boxes.push(box) }
+        if boxes.len() >= MAX_BOXES { break }
+    }
+    boxes
+}
+
+/// The text of the steps' best classes: repeats collapse and blanks (class 0) drop. With it, the
+/// mean probability of the characters kept.
+pub fn decode(characters: [str], labels: [i64], sure: [f32]) -> (str, f32) {
+    let text = ""
+    let total: f32 = 0.0
+    let n: u64 = 0
+    for t in 0..labels.len {
+        if labels[t] == 0 || (t > 0 && labels[t] == labels[t - 1]) { continue }
+        // The class after the last character is a space.
+        let at = (labels[t] - 1).to_u64()
+        text.push(if at < characters.len && !characters[at].is_empty() { characters[at].clone() } else { " " })
+        total += sure[t]
+        n += 1
+    }
+    (text, if n == 0 { 0.0f32 } else { total / n.to_f32() })
+}
+
+/// Reads the line in `box`, or `.None` when it is not surely text.
+priv fn Engine.read(e: Engine, rgba: [u8], page: Page, box: Rect) -> Option<Seen> needs { Ocr } fails { Fault } {
+    // A thin first or last character, such as 一, can fall outside the detector's box.
+    let room = std.num.min(box.right - box.left, box.bottom - box.top) * PAD / 100
+    let box = if (box.bottom - box.top) * 2 >= (box.right - box.left) * 3 { box } else {
+        Rect { left: std.num.max(0i64, box.left - room), right: std.num.min(page.width.to_i64(), box.right + room), ..box }
+    }
+    let (cw, ch) = (box.right - box.left, box.bottom - box.top)
+    // A tall box is a vertical line.
+    let turned = ch * 2 >= cw * 3
+    let (along, across) = if turned { (ch, cw) } else { (cw, ch) }
+    let drawn = std.num.min((along * HIGH + across - 1) / across, WIDEST)
+    let padded = std.num.max(drawn, NARROWEST)
+    let labels: Vec<i64> = Vec.filled(padded.to_u64(), 0)
+    let sure: Vec<f32> = Vec.filled(padded.to_u64(), 0.0)
+    let why: [u8; 512] = [0u8; 512]
+    let steps = Ocr.read(e.raw, rgba, page.width.to_i64(), box.left, box.top, box.right, box.bottom,
+        if turned { 1 } else { 0 }, drawn, padded, mut labels, mut sure, mut why)
+    if steps < 0 { fail reason(why) }
+    let (text, score) = decode(e.characters.view_of(), labels.view_of()[0..steps.to_u64()], sure.view_of()[0..steps.to_u64()])
+    if score < SURE { return .None }
+    .Some(Seen { text, at: box })
+}
+
+/// Every line on the page. One at a time with the recognizer on several threads: as fast as
+/// several lines at once, and a third less memory.
+pub fn recognize(e: Engine, rgba: [u8], page: Page) -> Vec<Seen> needs { Ocr } fails { Fault } {
+    let out: Vec<Seen> = []
+    for box in e.detect(rgba, page)? { if e.read(rgba, page, box)? is .Some(line) { out.push(line.clone()) } }
+    out
+}

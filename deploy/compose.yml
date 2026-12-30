@@ -1,0 +1,19 @@
+# YOMIBENTO_PASSWORD goes in deploy/.env (at least 12 characters). Put an HTTPS proxy in front, or use the tunnel below.
+services:
+  yomibento:
+    build: { context: .., dockerfile: deploy/Dockerfile }
+    restart: unless-stopped
+    ports: ["127.0.0.1:8777:8777"]
+    environment:
+      YOMIBENTO_PASSWORD: ${YOMIBENTO_PASSWORD:?set it in deploy/.env}
+    volumes: ["study:/data"]
+  # Only with `--profile cloudflare`: a way in through Cloudflare, with no open port (deploy/cloudflare/README.md).
+  tunnel:
+    profiles: [cloudflare]
+    image: docker.io/cloudflare/cloudflared:latest
+    restart: unless-stopped
+    command: tunnel --no-autoupdate run
+    environment:
+      TUNNEL_TOKEN: ${CLOUDFLARE_TUNNEL_TOKEN:-}
+volumes:
+  study:

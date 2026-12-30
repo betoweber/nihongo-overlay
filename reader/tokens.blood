@@ -1,0 +1,124 @@
+/// IPADIC morphemes under the part-of-speech names that the grouping rules and Study use.
+namespace yomibento.reader
+
+pub struct Tok {
+    pub surface: str
+    pub lemma: str
+    /// Hiragana.
+    pub reading: str
+    pub pos: str
+    pub sub: str = ""
+    /// Set for a dialect expression, which the grammar tables do not cover.
+    pub note: str = ""
+    /// Set on the first token of a set phrase: the phrase, and how many tokens lead up to and
+    /// include the first of its last word.
+    pub phrase: str = ""
+    pub head: u64 = 1
+}
+
+priv const CONTRACTIONS: str = " ちゃう じゃう とく どく てる でる とる ちまう じまう "
+priv const SUFFIXES: str = " やすい にくい づらい がたい "
+
+priv fn listed(list: str, s: str) -> bool { list.contains(" $s ") }
+
+/// Readings that IPADIC gives in their formal or rarer form.
+priv fn usual_reading(surface: str, reading: str) -> str {
+    // IPADIC reads ぶっ殺す as ぶっとばす.
+    if surface.starts_with("ぶっ殺") { return reading.replace("ぶっとば", "ぶっころ") }
+    match surface {
+        "私" => "わたし",
+        "日本" => "にほん",
+        "日本語" => "にほんご",
+        "日本人" => "にほんじん",
+        "明日" => "あした",
+        "昨日" => "きのう",
+        "一人" => "ひとり",
+        "二人" => "ふたり",
+        "他" => "ほか",
+        "入口" | "入り口" => "いりぐち",
+        _ => reading.clone(),
+    }
+}
+
+pub fn Tok.from_ipadic(t: jisho.token.Token) -> Tok {
+    let (p, q, r) = (t.pos[0].clone(), t.pos[1].clone(), t.pos[2].clone())
+    let pos = match p {
+        "名詞" => if q == "代名詞" { "代名詞" } else if q == "接尾" { "接尾辞" }
+            else if q == "形容動詞語幹" || r == "形容動詞語幹" || r == "助動詞語幹" { "形状詞" }
+            else if q == "非自立" && (t.surface == "ん" || t.surface == "の") { "助詞" } else { "名詞" },
+        "動詞" => if q == "接尾" || listed(CONTRACTIONS, t.base_form) { "助動詞" } else { "動詞" },
+        "形容詞" => if q == "接尾" || listed(SUFFIXES, t.base_form) { "接尾辞" } else { "形容詞" },
+        "接頭詞" => "接頭辞",
+        "記号" => "補助記号",
+        "フィラー" => "感動詞",
+        "その他" => "感動詞",
+        _ => p.clone(),
+    }
+    let sub = if (p == "動詞" || p == "形容詞") && q == "非自立" { "非自立可能" } else if r == "助動詞語幹" { "助動詞語幹" } else { q.clone() }
+    let spoken = if t.reading == "*" { hiragana(t.surface) } else { hiragana(t.reading) }
+    Tok { surface: t.surface.clone(), lemma: t.base_form.clone(), reading: usual_reading(t.surface, spoken), pos: pos.clone(), sub }
+}
+
+/// Places where IPADIC's choice is usually wrong.
+priv fn repair(mut t: Tok, before: [Tok]) {
+    // 雨が降りそう is 降る, not 降りる.
+    if t.lemma == "降りる" && t.surface.starts_with("降り") {
+        for i in (if before.len > 3 { before.len - 3 } else { 0 })..before.len {
+            if before[i].surface == "雨" || before[i].surface == "雪" { t.lemma = "降る"; t.reading = "ふり" }
+        }
+    }
+    // ちゃう after a verb is てしまう; on its own it is 違う, as they say in Kansai.
+    if t.lemma == "ちゃう" && (before.is_empty() || before[before.len - 1].pos != "動詞") {
+        t.lemma = "違う"
+        t.pos = "動詞"
+        t.note = "Kansai: “is not”, “wrong” (= 違う)."
+    }
+    if t.surface == "やっ" && before.len > 0 && before[before.len - 1].surface == "そう" {
+        t.lemma = "や"
+        t.pos = "助動詞"
+    }
+    if t.surface == "で" && before.len > 0 && (before[before.len - 1].surface == "へん" || before[before.len - 1].surface == "あかん") {
+        t.pos = "助詞"
+        t.note = "Kansai: emphasis, like よ."
+    }
+    // そんなわけない has the noun わけ.
+    if t.surface == "わけ" && t.lemma == "わける" && before.len > 0 && before[before.len - 1].pos == "連体詞" {
+        t.pos = "名詞"; t.sub = ""; t.lemma = "わけ"
+    }
+    if t.pos == "名詞" && (t.surface == "わし" || t.surface == "わて") { t.pos = "代名詞" }
+}
+
+priv fn hour(number: str, reading: str) -> str {
+    match number {
+        "四" | "４" | "4" => "よ", "七" | "７" | "7" => "しち", "九" | "９" | "9" => "く", _ => reading.clone(),
+    }
+}
+
+/// The tokens of one line. A number written in several digits or kanji stays one token.
+pub fn tokens(model: [u8], text: str) -> Vec<Tok> {
+    let out: Vec<Tok> = []
+    for piece in pieces(text) {
+        if piece.fixed is .Some(t) { out.push(t.clone()); continue }
+        for raw in jisho.token.tokenize(model, piece.text) {
+            let number = raw.pos[1] == "数"
+            let t = Tok.from_ipadic(raw)
+            repair(mut t, out.view_of())
+            let at = if out.is_empty() { 0 } else { out.len() - 1 }
+            let after_number = !out.is_empty() && out[at].sub == "数"
+            if number && after_number {
+                out[at].surface.push(t.surface)
+                out[at].lemma.push(t.lemma)
+                out[at].reading.push(t.reading)
+            } else if after_number && t.surface == "人" && (out[at].surface == "一" || out[at].surface == "二") {
+                out[at].reading = if out[at].surface == "一" { "ひとり" } else { "ふたり" }
+                out[at].surface.push("人")
+                out[at].lemma.push("人")
+                out[at].sub = ""
+            } else {
+                if after_number && t.surface == "時" { out[at].reading = hour(out[at].surface, out[at].reading) }
+                out.push(move t)
+            }
+        }
+    }
+    out
+}

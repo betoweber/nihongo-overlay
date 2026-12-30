@@ -1,0 +1,267 @@
+/// What the strip is showing, and how replies and clicks change it. No host access.
+namespace yomibento.overlay
+
+@derive(Copy, Eq)
+pub enum Phase { Notice, Reading, Shown, Failed }
+
+@derive(Copy, Eq)
+pub enum Act {
+    Word(u64), Save, Say, Page(u64), Reveal, Others, Block(u64), Menu, Study, Off, Close, Recapture,
+    Settings, Language(u64), Reading(u64), Translation(u64), Monitor(u64), Theme(u64), Size(u64), Freeze, Key(u64), Done,
+    /// The text before or after this one on the screen, and the strip back to where it goes by itself.
+    Up, Down, Unplace
+}
+
+/// What a click asks the program to do beyond redrawing. `Keep` is for changed settings, `Listen` for
+/// the keys of a new shortcut.
+pub enum Effect { Redraw, Close, Recapture, Study, Off, Settings, Keep, Listen, Analyze(str), Save { entry: i64, word: str }, Say(str) }
+
+pub struct View {
+    pub phase: Phase = .Notice
+    pub message: str = ""
+    pub off_button: bool = false
+    pub blocks: Vec<str> = []
+    pub block: u64 = 0
+    /// The blocks' numbers from the top of the screen to its bottom; empty when theirs is that order.
+    pub order: Vec<u64> = []
+    /// Where each of them is in the picture, when the reader says.
+    pub boxes: Vec<Vec<i64>> = []
+    /// A short warning under the line.
+    pub note: str = ""
+    pub line: Option<Line>
+    pub translating: bool = false
+    pub revealed: bool = false
+    pub picked: Option<u64>
+    pub page: u64 = 0
+    pub others: bool = false
+    pub menu: bool = false
+    /// The settings in use, and whether their page is what the strip shows.
+    pub prefs: Settings = Settings {}
+    pub settings: bool = false
+    pub monitors: Vec<str> = []
+    pub keys: Keys = .Ours
+    /// The shortcut being changed: 0 to read, 1 to show or hide.
+    pub listening: Option<u64>
+    /// What went wrong on the settings page.
+    pub problem: str = ""
+    pub saved: Set<i64>
+    pub known: Set<i64>
+    /// Whether a word can be said aloud here (by Yomibento Study's voice).
+    pub voice: bool = false
+}
+
+pub fn View.new() -> View {
+    View { line: .None, picked: .None, listening: .None, saved: Set.new(), known: Set.new() }
+}
+
+pub fn View.show_message(mut v: View, phase: Phase, message: str) {
+    v.phase = phase
+    v.message = message.clone()
+    v.menu = false
+    v.line = .None
+}
+
+/// A new reading or a new block: everything about the previous line goes.
+pub fn View.start(mut v: View) {
+    v.phase = .Reading
+    v.line = .None
+    v.picked = .None
+    v.page = 0
+    v.revealed = false
+    v.others = false
+    v.menu = false
+    v.translating = false
+    v.off_button = false
+    v.note = ""
+}
+
+/// A save that did not reach the disk: the word is not marked as saved.
+pub fn View.save_failed(mut v: View, entry: i64) {
+    let _ = v.saved.remove(entry)
+}
+
+pub const NOTHING: str = "No Japanese text found on this screen."
+
+/// Takes one reply to the request in flight. True once that request is finished.
+pub fn View.apply(mut v: View, r: Reply) -> bool {
+    match r.event {
+        "blocks" => {
+            v.blocks = r.blocks.clone()
+            v.block = 0
+            v.boxes = r.boxes.clone()
+            v.order = if v.boxes.len() == v.blocks.len() { down_the_screen(v.boxes.view_of()) } else { [] }
+            if v.blocks.is_empty() { v.show_message(.Failed, NOTHING) }
+        }
+        "line" => {
+            if r.line is .Some(line) {
+                if line.words.is_empty() { v.show_message(.Failed, NOTHING) }
+                else {
+                    v.phase = .Shown
+                    v.translating = v.prefs.translation != "off" && line.translation.is_empty()
+                    v.line = .Some(line.clone())
+                }
+            }
+        }
+        "translation" => {
+            v.translating = false
+            if v.line is .Some(line) {
+                let next = line.clone()
+                next.translation = r.text.clone()
+                v.line = .Some(move next)
+            }
+        }
+        "done" => {
+            v.translating = false
+            if v.phase == .Reading { v.show_message(.Failed, NOTHING) }
+            return true
+        }
+        "error" => {
+            v.translating = false
+            if v.line.is_none() { v.show_message(.Failed, if r.message.is_empty() { "Reading failed." } else { r.message }) }
+            return true
+        }
+        _ => {}
+    }
+    false
+}
+
+/// Where the text being read is in the picture, or nothing.
+pub fn View.found(v: View) -> Vec<i64> { if v.block < v.boxes.len() { v.boxes[v.block].clone() } else { [] } }
+
+/// The entry and first sense of each page of the picked word.
+pub fn pages(w: Word) -> Vec<(u64, u64)> {
+    let out: Vec<(u64, u64)> = []
+    for i in 0..w.entries.len() {
+        let n = std.num.max(w.entries[i].senses.len(), 1)
+        let first: u64 = 0
+        while first < n {
+            out.push((i, first))
+            first += SENSES_A_PAGE
+        }
+    }
+    move out
+}
+
+pub const SENSES_A_PAGE: u64 = 3
+
+pub fn View.word(v: View) -> Option<Word> {
+    let .Some(i) = v.picked else { return .None }
+    let .Some(line) = v.line else { return .None }
+    if i < line.words.len() { .Some(line.words[i].clone()) } else { .None }
+}
+
+pub fn View.is_saved(v: View, w: Word) -> bool {
+    for e in w.entries { if v.saved.contains(e.id) { return true } }
+    false
+}
+
+pub fn View.act(mut v: View, act: Act) -> Effect {
+    let menu = v.menu
+    v.menu = false
+    match act {
+        .Word(i) => {
+            v.picked = if v.picked is .Some(p) && p == i { .None } else { .Some(i) }
+            v.page = 0
+        }
+        .Page(n) => v.page = n
+        .Reveal => v.revealed = true
+        .Others => v.others = !v.others
+        .Block(i) => return v.show_block(i)
+        .Up | .Down => {
+            let (at, count) = v.place()
+            if count > 1 {
+                let next = (at + if act == .Up { count - 1 } else { 1 }) % count
+                return v.show_block(if v.order.is_empty() { next } else { v.order[next] })
+            }
+        }
+        .Unplace => {
+            v.prefs.place = ""
+            return .Keep
+        }
+        .Size(i) => return v.choose(size_choices(), i, act)
+        .Menu => v.menu = !menu
+        .Study => return .Study
+        .Off => return .Off
+        .Close => return .Close
+        .Recapture => return .Recapture
+        .Settings => return .Settings
+        .Language(i) => return v.choose(language_choices(), i, act)
+        .Reading(i) => return v.choose(reading_choices(), i, act)
+        .Translation(i) => return v.choose(translation_choices(), i, act)
+        .Monitor(i) => return v.choose(monitor_choices(v), i, act)
+        .Theme(i) => {
+            let all = themes()
+            if i >= all.len() { return .Redraw }
+            v.prefs.theme = all[i].id.clone()
+            return .Keep
+        }
+        .Freeze => {
+            v.prefs.freeze = !v.prefs.freeze
+            return .Keep
+        }
+        .Key(which) => {
+            v.listening = .Some(which)
+            return .Listen
+        }
+        .Done => {
+            v.settings = false
+            // Back to the line, or away when the page was opened on its own.
+            if v.phase == .Notice || v.phase == .Failed { return .Close }
+        }
+        .Say => {
+            if v.word() is .Some(w) {
+                let all = pages(w)
+                let said = if v.page < all.len() && !w.entries[all[v.page].0].kana.is_empty() { w.entries[all[v.page].0].kana[0].clone() }
+                    else if !w.kana.is_empty() { w.kana.clone() }
+                    // The particles は and へ are said wa and e.
+                    else if w.r#type == "助詞" && w.surface.ends_with("は") { "${w.surface[0..w.surface.len() - 3]}わ" }
+                    else if w.r#type == "助詞" && w.surface.ends_with("へ") { "${w.surface[0..w.surface.len() - 3]}え" }
+                    else { w.surface.clone() }
+                if !said.is_empty() { return .Say(move said) }
+            }
+        }
+        .Save => {
+            if v.word() is .Some(w) {
+                let all = pages(w)
+                if v.page < all.len() {
+                    let id = w.entries[all[v.page].0].id
+                    if v.saved.insert(id) {
+                        return .Save { entry: id, word: if w.base.is_empty() { w.surface.clone() } else { w.base.clone() } }
+                    }
+                }
+            }
+        }
+    }
+    .Redraw
+}
+
+/// Where the text being read is among all of them, counted from 0, and how many there are.
+pub fn View.place(v: View) -> (u64, u64) {
+    if v.order.is_empty() { return (v.block, v.blocks.len()) }
+    for i in 0..v.order.len() { if v.order[i] == v.block { return (i, v.order.len()) } }
+    (0, v.order.len())
+}
+
+priv fn View.show_block(mut v: View, i: u64) -> Effect {
+    if i < v.blocks.len() && i != v.block {
+        let text = v.blocks[i].clone()
+        v.start()
+        v.block = i
+        return .Analyze(move text)
+    }
+    v.others = false
+    .Redraw
+}
+
+priv fn View.choose(mut v: View, all: Vec<Choice>, i: u64, act: Act) -> Effect {
+    if i >= all.len() { return .Redraw }
+    let value = all[i].value.clone()
+    match act {
+        .Language(_) => v.prefs.language = move value
+        .Reading(_) => v.prefs.reading = move value
+        .Translation(_) => v.prefs.translation = move value
+        .Size(_) => v.prefs.size = move value
+        _ => v.prefs.monitor = move value
+    }
+    .Keep
+}

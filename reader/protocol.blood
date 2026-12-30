@@ -1,0 +1,67 @@
+/// The lines of the worker protocol (docs/architecture.md).
+namespace yomibento.reader
+
+pub struct Request {
+    pub id: i64
+    pub op: str
+    pub image: str = ""
+    pub width: u64 = 0
+    pub height: u64 = 0
+    pub text: str = ""
+    pub translate: bool = false
+}
+
+pub fn Request.parse(line: str) -> Request fails { std.json.Bad } {
+    let c = std.json.Cursor.new(std.bytes.of_str(line).view_of())
+    Request {
+        id: c.i64_or("id", 0)?,
+        op: c.str_or("op", "")?,
+        image: c.str_or("image", "")?,
+        width: c.u64_or("width", 0)?,
+        height: c.u64_or("height", 0)?,
+        text: c.str_or("text", "")?,
+        translate: c.bool_or("translate", false)?,
+    }
+}
+
+priv fn quote(s: str) -> str { std.json.encode(s.clone()) }
+
+priv fn list(items: [str]) -> str { "[${std.text.join(items.to_vec(), ",")}]" }
+
+priv fn strings(items: [str]) -> str { list([quote(s) for s in items].view_of()) }
+
+priv fn sense_json(s: Sense, d: Dictionary) -> str {
+    let pos = [d.tag(p) for p in s.pos]
+    let misc = [d.tag(m) for m in s.misc]
+    let example = if s.example is .Some(e) { strings(e.view_of()) } else { "null" }
+    let full = if s.short_for is .Some(f) { strings(f.view_of()) } else { "null" }
+    "{\"pos_text\":${strings(pos.view_of())},\"misc_text\":${strings(misc.view_of())},\"gloss\":${strings(s.gloss.view_of())},\"info\":${strings(s.info.view_of())},\"example\":$example,\"short_for\":$full}"
+}
+
+priv fn entry_json(e: Entry, d: Dictionary) -> str {
+    let senses = [sense_json(s, d) for s in e.senses]
+    "{\"id\":${e.id},\"kanji\":${strings(e.kanji.view_of())},\"kana\":${strings(e.kana.view_of())},\"common\":${e.common},\"senses\":${list(senses.view_of())}}"
+}
+
+pub fn word_json(w: Word, d: Dictionary) -> str {
+    if w.plain { return "{\"surface\":${quote(w.surface)},\"plain\":true}" }
+    let parts = ["{\"text\":${quote(p.text)},\"note\":${quote(p.note)}}" for p in w.parts]
+    let entries = [entry_json(e, d) for e in w.entries]
+    "{\"surface\":${quote(w.surface)},\"kana\":${quote(w.kana)},\"romaji\":${quote(w.romaji)},\"base\":${quote(w.base)},\"type\":${quote(w.kind)},\"note\":${quote(w.note)},\"parts\":${list(parts.view_of())},\"entries\":${list(entries.view_of())},\"kanji\":${list(w.kanji.view_of())}}"
+}
+
+/// `box` is where the first block is, as x, y, width and height; absent when there is no block.
+pub fn blocks_event(id: i64, blocks: [Found]) -> str {
+    let texts = [b.text.clone() for b in blocks]
+    let places = ["[${b.around.left},${b.around.top},${b.around.right - b.around.left},${b.around.bottom - b.around.top}]" for b in blocks]
+    "{\"id\":$id,\"event\":\"blocks\",\"blocks\":${strings(texts.view_of())},\"boxes\":${list(places.view_of())}}"
+}
+
+/// `words` are already JSON.
+pub fn line_event(id: i64, text: str, words: [str]) -> str {
+    "{\"id\":$id,\"event\":\"line\",\"line\":{\"text\":${quote(text)},\"words\":${list(words)}}}"
+}
+
+pub fn translation_event(id: i64, text: str) -> str { "{\"id\":$id,\"event\":\"translation\",\"text\":${quote(text)}}" }
+pub fn done_event(id: i64) -> str { "{\"id\":$id,\"event\":\"done\"}" }
+pub fn error_event(id: i64, message: str) -> str { "{\"id\":$id,\"event\":\"error\",\"message\":${quote(message)}}" }

@@ -1,0 +1,173 @@
+/// `yomibento`: the strip over the game.
+namespace yomibento.overlay
+
+priv const HELP: str = "yomibento          start in the background
+yomibento read     read the Japanese on screen
+yomibento toggle   read, or close the strip
+yomibento settings open the settings
+yomibento quit     close the program
+yomibento shrink SOURCE TARGET   make the translation model smaller
+"
+
+pub fn main() -> u8 {
+    provide { std.sys.Host } {
+        let args = std.os.args()
+        let mode = if args.len() > 0 { args[0].clone() } else { "" }
+        // The guard of a frozen game comes before anything else.
+        if mode == "guard" {
+            if std.os.target() is .Linux { provide { yomibento.desktop.Posix } { return yomibento.desktop.guard(args.view_of()) } }
+            let pid = if args.len() == 2 { try { std.num.parse_u64(args[1])? } catch { _ => 0 } } else { 0 }
+            provide { std.Unsafe } { provide { Native } { return Native.guard(pid.to_u32()).to_u8() } }
+        }
+        if mode == "cut" { return yomibento.desktop.run_cut(args[1..args.len()]) }
+        // Makes the translation model smaller; the installer's script runs it.
+        if mode == "shrink" {
+            if args.len() != 3 {
+                std.sys.Stdio.eprintln("use: yomibento shrink SOURCE TARGET")
+                return 2
+            }
+            try { yomibento.translate.shrink(args[1], args[2])? } catch {
+                yomibento.translate.Error { message } => {
+                    std.sys.Stdio.eprintln("yomibento: $message")
+                    return 1
+                }
+            }
+            return 0
+        }
+        // Study asks for the notes of the words in Portuguese, one a line.
+        if mode == "portuguese" {
+            let asked = std.bytes.Bytes.new()
+            loop {
+                let got = try { std.sys.Stdio.read_in(mut asked)? } catch { _ => 0 }
+                if got == 0 { break }
+            }
+            for line in std.text.from_utf8_lossy(asked.view_of()).split("\n") {
+                if line.is_empty() { continue }
+                let said = say("pt", line)
+                said.push("\n")
+                try { std.sys.Stdio.write_out(std.bytes.of_str(said).view_of())? } catch { _ => return 1 }
+            }
+            return 0
+        }
+        // The models and their libraries are only ever loaded in the worker.
+        if mode == "worker" {
+            provide { std.os.Libc, std.tasks.PoolTasks, yomibento.reader.Native } { return yomibento.reader.run_worker() }
+        }
+        provide { std.Unsafe } {
+            provide { Xlib, Xcb, XCallbacks, Sys, FreeType, Native, yomibento.desktop.Xlib, yomibento.desktop.XRes, yomibento.desktop.DBus, yomibento.desktop.Posix } { run() }
+        }
+    }
+}
+
+priv fn run() -> u8 needs { Host, std.sys.Stdio } {
+    let args = std.os.args()
+    let word = if args.len() > 0 { args[0].clone() } else { "" }
+    match word {
+        "" | "read" | "toggle" | "settings" | "quit" => {}
+        _ => {
+            std.sys.Stdio.eprintln(HELP)
+            return if word == "--help" || word == "-h" { 0 } else { 2 }
+        }
+    }
+    if runtime_dir().is_empty() {
+        complain("The session has no private folder (XDG_RUNTIME_DIR on Linux). A desktop session sets it.")
+        return 1
+    }
+    let socket = "${runtime_dir()}/yomibento.sock"
+    let command = if word.is_empty() { "hello" } else { word.clone() }
+    if send_command(socket, command) || word == "quit" { return 0 }
+    let server: i32 = -1
+    if std.os.target() is .Linux {
+        if (std.sys.Env.var("YOMIBENTO_FOREGROUND") ?? "").is_empty() && !detach() { return 0 }
+        // Two shortcuts pressed together must not make two programs.
+        let lock = open_file("${runtime_dir()}/yomibento.lock", 2 | 0x40)
+        if lock < 0 || Sys.flock(lock, 6) != 0 { return tell_the_first(socket, command) }
+        if listen_at(socket) is .Some(s) { server = s } else {
+            complain("Cannot listen at $socket.")
+            return 1
+        }
+    }
+    let stage = try { Stage.open(server)? } catch {
+        Absent.Running => return tell_the_first(socket, command)
+        Absent.NoDisplay => {
+            complain("There is no display. It needs X11, or XWayland in a Wayland session.")
+            remove_file(socket)
+            return 1
+        }
+    }
+    remove_pictures(runtime_dir())
+    let (font, index) = find_font()
+    let fonts = Fonts.new(font, index)
+    // An empty panel would say nothing about what is wrong.
+    if !fonts.japanese() {
+        complain(if std.os.target() is .Linux { "There is no Japanese font. Install Noto Sans CJK (noto-fonts-cjk or fonts-noto-cjk)." }
+            else { "There is no Japanese font. Add the Japanese supplemental fonts in Settings, System, Optional features." })
+        if std.os.target() is .Linux { remove_file(socket) }
+        return 1
+    }
+    fonts.free()
+    if std.os.target() is .Linux { std.sys.Process.ignore_sigpipe() }
+    let app = App { stage: move stage, view: View.new(), fonts: move fonts, data: data_dir(), worker: Worker.new(), spot: .None, centre: .None, right: .None, grip: .None, marked: .None, scene: .None, anim_canvas: .None, debounce: Debounce.new(), game: Game.running() }
+    let desktop = std.sys.Env.var("XDG_CURRENT_DESKTOP") ?? ""
+    // The installer sets the shortcuts up in these two.
+    let own = desktop.contains("KDE") || desktop.contains("GNOME")
+    let session = yomibento.desktop.current_session()
+    let wayland = (std.os.target() is .Linux) && (session == .KdeWayland || session == .OtherWayland)
+    app.listens = if own { .Desktop } else if wayland { .Unbound } else { .Ours }
+    app.load_settings()
+    if word.is_empty() {
+        let grabbed = app.keys.contains(0)
+        let text = welcome(own, wayland, grabbed, app.settings.read_key)
+        // A desktop that asks whether we may see the screen does so now and not in the middle of a game.
+        if (std.os.target() is .Linux) && session == .OtherWayland { let _ = capture("", "${runtime_dir()}/yomibento-0.rgba"); remove_file("${runtime_dir()}/yomibento-0.rgba") }
+        app.notice(text, false, if own || !wayland && grabbed { 6 } else { 12 })
+    }
+    else { app.command(word) }
+    while !app.quit {
+        for what in app.stage.wait(app.worker.fd(), app.patience()) { if !app.quit { app.happened(what) } }
+        app.tick()
+    }
+    app.close()
+    app.worker.stop()
+    if std.os.target() is .Linux { remove_file(socket) }
+    0
+}
+
+/// Another copy was faster; it does what this one was asked.
+priv fn tell_the_first(socket: str, command: str) -> u8 needs { Host } {
+    std.sys.Clock.sleep(std.time.millis(300))
+    let _ = send_command(socket, command)
+    0
+}
+
+/// Says why the program ends, where the user sees it.
+priv fn complain(text: str) needs { Host, std.sys.Stdio } {
+    let lang = settings_from(read_or_empty("${data_dir()}/overlay.json")).language.clone()
+    let why = say(lang, "Yomibento cannot start. ${say(lang, text)}")
+    std.sys.Stdio.eprintln(why)
+    if std.os.target() is .Linux {
+        start_apart("notify-send", why)
+        return
+    }
+    provide { std.mem.Arena } { try { Native.alert(std.ffi.CStr.from_str(why)?) } catch { std.Malformed { .. } => {} } }
+}
+
+/// Pictures of the screen that an earlier run, killed or crashed, left in memory.
+priv fn remove_pictures(dir: str) needs { Host } {
+    try {
+        for e in std.sys.Fs.list(dir)? {
+            if picture_of_ours(e.name) { remove_file("$dir/${e.name}") }
+        }
+    } catch { std.sys.IoError { .. } => {} }
+}
+
+/// Goes into the background. False in the process that was started, which then ends.
+priv fn detach() -> bool needs { Host } {
+    let pid = Sys.fork()
+    if pid != 0 { return pid < 0 }
+    let _ = Sys.setsid()
+    let null = open_file("/dev/null", 2)
+    let _ = Sys.dup2(null, 0)
+    let _ = Sys.dup2(null, 1)
+    true
+}

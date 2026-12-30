@@ -1,0 +1,167 @@
+namespace yomibento.desktop
+
+// How a portal is asked, and that GNOME lets only the program in front ask, follow eduardozf/Bloodshot
+// (MIT), app/portal.blood and app/wayland.blood; see third_party/shots/LICENSE.
+
+priv const PORTAL: str = "org.freedesktop.portal.Desktop"
+priv const PORTAL_PATH: str = "/org/freedesktop/portal/desktop"
+/// The name of our `.desktop` file, under which the desktop files our permission.
+priv const APP: str = "yomibento"
+
+/// What came of asking for a picture: the file with it, a no, or nobody to ask.
+priv enum Asked { Got(str), Refused, Missing }
+
+/// The whole desktop, outside KDE on Wayland: from `grim` where the compositor lets it, else from the
+/// desktop portal, which may ask the user first. Writes one monitor of it to `path`.
+pub fn wayland_picture(x: X, all: [Monitor], m: Monitor, path: str) -> Size needs { Desktop } fails { Unavailable } {
+    let shot = "$path.shot"
+    defer { drop_file(shot) }
+    if grim(m, shot) { return cut(shot, [Monitor { name: m.name.clone(), x: 0, y: 0, width: m.width, height: m.height, scale: 1.0, primary: true }], m.name, path)? }
+    let began = std.sys.Clock.now()
+    let found = ask()
+    // Nobody answers a question this fast: there was none, only a no.
+    if found is .Refused && std.sys.Clock.now() - began < 700_000_000 { found = ask_from_the_front(x) }
+    match found {
+        .Got(file) => {
+            defer { drop_file(file) }
+            cut(file, all, m.name, path)?
+        }
+        .Refused => fail unavailable("The desktop did not allow a picture of the screen. Allow it for Yomibento in the system settings, under Apps, then try again.")
+        .Missing => fail unavailable("This desktop gives no pictures of the screen. Install grim, or your desktop's xdg-desktop-portal.")
+    }
+}
+
+priv fn drop_file(path: str) needs { std.sys.Fs } {
+    try { std.sys.Fs.remove(path)? } catch { std.sys.IoError { .. } => {} }
+}
+
+priv fn grim(m: Monitor, path: str) -> bool needs { Desktop } {
+    let command = std.sys.argv_command(["grim", "-t", "ppm", "-g", "${m.x},${m.y} ${m.width}x${m.height}", path.clone()])
+    command.timeout_ns = 5_000_000_000
+    try {
+        let _ = std.sys.Process.run(command)?
+        true
+    } catch { std.sys.IoError { .. } | std.sys.Nonzero { .. } => false }
+}
+
+/// GNOME shows its question only for the program in front, and remembers a no: so the old answer goes,
+/// and we come to the front for a moment.
+priv fn ask_from_the_front(x: X) -> Asked needs { Desktop } {
+    forget_answer()
+    let w = x.front_window(APP)
+    std.sys.Clock.sleep(std.time.millis(400))
+    let found = ask()
+    x.drop_window(w)
+    if found is .Got(first) {
+        // It may still show the question on its way out.
+        drop_file(first)
+        std.sys.Clock.sleep(std.time.millis(350))
+        return ask()
+    }
+    found.clone()
+}
+
+priv fn forget_answer() needs { Desktop } {
+    let store = "org.freedesktop.impl.portal.PermissionStore"
+    try {
+        let c = connect()?
+        provide { std.mem.Arena } {
+            let m = new_call(store, "/org/freedesktop/impl/portal/PermissionStore", store, "DeletePermission")?
+            if call_with(c, m, ["screenshot", "screenshot", APP]) is .Some(r) { DBus.unref(r) }
+        }
+        disconnect(c)
+    } catch { Unavailable { .. } => {} }
+}
+
+/// Asks the desktop for a picture and waits for it, or for the user, up to a minute.
+priv fn ask() -> Asked needs { Desktop } {
+    let c = try { connect()? } catch { Unavailable { .. } => return .Missing }
+    defer disconnect(c)
+    provide { std.mem.Arena } {
+        try {
+            // Portals before 1.20 lack this and find the name out themselves.
+            let us = new_call(PORTAL, PORTAL_PATH, "org.freedesktop.host.portal.Registry", "Register")?
+            if ask_with_options(c, us, APP) is .Some(r) { DBus.unref(r) }
+            let picture = new_call(PORTAL, PORTAL_PATH, "org.freedesktop.portal.Screenshot", "Screenshot")?
+            let .Some(r) = ask_with_options(c, picture, "") else { return .Missing }
+            DBus.unref(r)
+        } catch { Unavailable { .. } => return .Missing }
+    }
+    let until = std.sys.Clock.now() + 60_000_000_000
+    while std.sys.Clock.now() < until {
+        while DBus.next(c) is .Some(m) {
+            // This connection asked for nothing else.
+            let ours = DBus.member(m) is .Some(n) && (n.to_str() ?? "") == "Response"
+            let file = if ours { path_of_uri(answered_uri(m)) } else { "" }
+            DBus.unref(m)
+            if ours { return if file.is_empty() { .Refused } else { .Got(file) } }
+        }
+        if DBus.pump(c, 200) == 0 { return .Missing }
+    }
+    .Refused
+}
+
+/// A call with one text and an empty `a{sv}` of options.
+priv fn ask_with_options(c: Conn, m: Message, text: str) -> Option<Message> needs { DBus, std.mem.Arena } {
+    let it = Vec.filled<u8>(ITER, 0)
+    let list = Vec.filled<u8>(ITER, 0)
+    DBus.append_to(m, mut it.items.slice_mut(0, ITER))
+    add_text(mut it, text)
+    try {
+        let _ = DBus.open(mut it.items.slice_mut(0, ITER), 'a', .Some(std.ffi.CStr.from_str("{sv}")?), mut list.items.slice_mut(0, ITER))
+        let _ = DBus.finish(mut it.items.slice_mut(0, ITER), mut list.items.slice_mut(0, ITER))
+    } catch { std.Malformed { .. } => {} }
+    // The portal may have to start first.
+    let reply = DBus.ask(c, m, 5000, 0)
+    DBus.unref(m)
+    reply
+}
+
+/// The `uri` in a `Response(u, a{sv})`; empty unless the number is 0.
+priv fn answered_uri(m: Message) -> str needs { DBus } {
+    let it = Vec.filled<u8>(ITER, 0)
+    let list = Vec.filled<u8>(ITER, 0)
+    let pair = Vec.filled<u8>(ITER, 0)
+    let value = Vec.filled<u8>(ITER, 0)
+    if DBus.read_from(m, mut it.items.slice_mut(0, ITER)) == 0 || DBus.kind(mut it.items.slice_mut(0, ITER)) != 'u' { return "" }
+    let code: u32 = 1
+    DBus.number(mut it.items.slice_mut(0, ITER), mut code)
+    if code != 0 || DBus.step(mut it.items.slice_mut(0, ITER)) == 0 || DBus.kind(mut it.items.slice_mut(0, ITER)) != 'a' { return "" }
+    DBus.enter(mut it.items.slice_mut(0, ITER), mut list.items.slice_mut(0, ITER))
+    while DBus.kind(mut list.items.slice_mut(0, ITER)) == 'e' {
+        DBus.enter(mut list.items.slice_mut(0, ITER), mut pair.items.slice_mut(0, ITER))
+        if text_at(mut pair) == "uri" && DBus.step(mut pair.items.slice_mut(0, ITER)) != 0 {
+            DBus.enter(mut pair.items.slice_mut(0, ITER), mut value.items.slice_mut(0, ITER))
+            return text_at(mut value)
+        }
+        if DBus.step(mut list.items.slice_mut(0, ITER)) == 0 { break }
+    }
+    ""
+}
+
+/// The file behind `file:///home/a%20b`, or nothing.
+pub fn path_of_uri(uri: str) -> str {
+    if !uri.starts_with("file:///") { return "" }
+    let b = std.bytes.of_str(uri)
+    let out: Vec<u8> = []
+    let i: u64 = 7
+    while i < b.len() {
+        if b[i] == '%' && i + 2 < b.len() {
+            let .Some(high) = digit(b[i + 1]) else { return "" }
+            let .Some(low) = digit(b[i + 2]) else { return "" }
+            out.push(high * 16 + low)
+            i += 3
+        } else {
+            out.push(b[i])
+            i += 1
+        }
+    }
+    std.text.from_utf8(out) ?? ""
+}
+
+priv fn digit(b: u8) -> Option<u8> {
+    if b >= '0' && b <= '9' { .Some(b - '0') }
+    else if b >= 'a' && b <= 'f' { .Some(b - 'a' + 10) }
+    else if b >= 'A' && b <= 'F' { .Some(b - 'A' + 10) }
+    else { .None }
+}

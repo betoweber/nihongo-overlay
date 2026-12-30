@@ -1,0 +1,5 @@
+/// The tokenizer of Jisho Lens.
+Package {
+    name: "jisho"
+    src: "."
+}

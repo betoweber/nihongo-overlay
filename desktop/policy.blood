@@ -1,0 +1,122 @@
+namespace yomibento.desktop
+
+/// Why a window's process is left running.
+@derive(Copy, Eq, Show)
+pub enum Refusal {
+    NoProcess
+    NotFullScreen
+    Ourselves
+    /// The compositor, the desktop shell, or a part of Wine that other programs rely on.
+    System
+    Browser
+    Terminal
+    Launcher
+    /// The process ended.
+    Gone
+    NotAllowed
+    /// The guard that would wake it again could not be started.
+    NoGuard
+}
+
+pub struct Process { pub pid: u32, pub ppid: u32, pub start: u64, pub state: u8, pub name: str, pub exe: str }
+
+priv const SYSTEM: str = " systemd init kwin_wayland kwin_wayland_wrapper kwin_x11 kwin gamescope gamescope-wl gamescope-session xwayland xorg x gnome-shell mutter sway hyprland weston labwc wayfire river cosmic-comp openbox i3 xfwm4 marco muffin cinnamon plasmashell plasma_session ksmserver gnome-session-binary xfce4-panel xfdesktop krunner kded5 kded6 pipewire wireplumber pulseaudio dbus-daemon dbus-broker xdg-desktop-portal wineserver wineserver64 services.exe winedevice.exe plugplay.exe explorer.exe rpcss.exe svchost.exe conhost.exe tabtip.exe wineboot.exe explorer applicationframehost dwm searchhost startmenuexperiencehost shellexperiencehost textinputhost lockapp logonui taskmgr finder dock windowserver systemuiserver controlcenter loginwindow "
+priv const BROWSERS: str = " firefox firefox-bin firefox-esr librewolf waterfox floorp zen zen-bin chrome chromium chromium-browser google-chrome brave brave-browser vivaldi vivaldi-bin opera msedge microsoft-edge epiphany falkon konqueror qutebrowser safari arc "
+priv const TERMINALS: str = " konsole yakuake gnome-terminal gnome-terminal-server kgx ptyxis kitty alacritty foot wezterm wezterm-gui ghostty xterm uxterm urxvt st tilix terminator xfce4-terminal lxterminal qterminal terminology bash zsh fish sh tmux windowsterminal cmd powershell pwsh terminal iterm2 "
+priv const LAUNCHERS: str = " steam steamwebhelper steam.sh steam.exe reaper srt-bwrap bwrap pressure-vessel pv-adverb proton lutris heroic bottles itch faugus-launcher playnite epicgameslauncher.exe galaxyclient.exe battle.net.exe upc.exe eadesktop.exe discord epicgameslauncher epicgameslauncher-mac-shipping galaxyclient steam_osx crossover "
+
+priv fn lower(s: str) -> str {
+    let out = std.bytes.of_str(s)
+    for i in 0..out.len() { if out[i] >= 65 && out[i] <= 90 { out[i] = out[i] + 32 } }
+    std.text.from_utf8(out) ?? ""
+}
+
+/// Whether a name is on a list. The kernel keeps only the first 15 bytes of a process name.
+priv fn listed(list: str, name: str) -> bool {
+    if name.is_empty() || name.contains(" ") { return false }
+    let n = lower(name)
+    for entry in list.split(" ") {
+        if entry == n || (n.len() == 15 && entry.len() > 15 && entry.starts_with(n)) { return true }
+    }
+    false
+}
+
+/// The kind a process or window belongs to, by any of its names.
+pub fn kind_of(name: str, exe: str, class: str) -> Option<Refusal> {
+    let parts = class.split(".")
+    let tail = if parts.len() > 0 { parts[parts.len() - 1].clone() } else { "" }
+    for n in [name.clone(), exe.clone(), class.clone(), tail] {
+        if listed(SYSTEM, n) { return .Some(.System) }
+        if listed(BROWSERS, n) { return .Some(.Browser) }
+        if listed(TERMINALS, n) { return .Some(.Terminal) }
+        if listed(LAUNCHERS, n) { return .Some(.Launcher) }
+    }
+    .None
+}
+
+priv fn find(all: [Process], pid: u32) -> Option<u64> {
+    for i in 0..all.len() { if all[i].pid == pid { return .Some(i) } }
+    .None
+}
+
+/// Whether `pid` is `from` or one of the processes `from` came from.
+priv fn line_of(all: [Process], from: u32, pid: u32) -> bool {
+    let at = from
+    for _ in 0..64 {
+        if at == pid { return true }
+        let .Some(i) = find(all, at) else { return false }
+        at = all[i].ppid
+        if at == 0 { return false }
+    }
+    false
+}
+
+/// Why this window must not be frozen, or none when it may. `me` is our own process.
+pub fn refusal(w: Window, me: u32, all: [Process]) -> Option<Refusal> {
+    if w.pid <= 1 { return .Some(.NoProcess) }
+    if w.shell { return .Some(.System) }
+    let .Some(i) = find(all, w.pid) else { return .Some(.Gone) }
+    if line_of(all, me, w.pid) || line_of(all, w.pid, me) { return .Some(.Ourselves) }
+    if find(all, me) is .Some(mine) && !all[mine].exe.is_empty() && all[mine].exe == all[i].exe { return .Some(.Ourselves) }
+    if kind_of(all[i].name, all[i].exe, w.class) is .Some(why) { return .Some(why) }
+    // A maximized window can cover a monitor too (no panel there): only a bare one passes for a game.
+    if !w.fullscreen && !(w.covers && !w.decorated && !w.maximized) { return .Some(.NotFullScreen) }
+    .None
+}
+
+/// The process and everything it started, leaving out (with their own children) the ones that must
+/// keep running. Parents come before children.
+pub fn tree(all: [Process], root: u32, me: u32) -> Vec<u32> {
+    let out: Vec<u32> = [root]
+    let next: u64 = 0
+    while next < out.len() {
+        let parent = out[next]
+        for p in all {
+            if p.ppid == parent && p.pid != me && !out.contains(p.pid) && kind_of(p.name, p.exe, "").is_none() { out.push(p.pid) }
+        }
+        next = next + 1
+    }
+    out
+}
+
+/// Reads `/proc/<pid>/stat`: the name may hold spaces and brackets, so it ends at the last `)`.
+pub fn parse_stat(text: str, pid: u32, exe: str) -> Option<Process> {
+    let bytes = std.bytes.of_str(text)
+    let open: u64 = 0
+    let close: u64 = 0
+    for i in 0..bytes.len() {
+        if bytes[i] == '(' && open == 0 { open = i }
+        if bytes[i] == ')' { close = i }
+    }
+    if open == 0 || close <= open || close + 2 >= bytes.len() { return .None }
+    let name: view str = text[open + 1..close]
+    let rest: view str = text[close + 2..text.len()]
+    let f = rest.trim().split(" ")
+    if f.len() < 20 { return .None }
+    try {
+        .Some(Process { pid, ppid: std.num.parse_u64(f[1])?.to_u32(), start: std.num.parse_u64(f[19])?, state: std.bytes.of_str(f[0])[0], name: name.to_owned(), exe: exe.clone() })
+    } catch {
+        std.Malformed { .. } => .None
+        std.Overflow { .. } => .None
+    }
+}

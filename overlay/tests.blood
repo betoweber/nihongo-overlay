@@ -1,0 +1,851 @@
+namespace yomibento.overlay
+
+priv fn word(surface: str, romaji: str) -> Word {
+    Word { surface: surface.clone(), kana: "", romaji: romaji.clone(), entries: [], kanji: [], parts: [] }
+}
+
+priv fn shown() -> View {
+    let v = View.new()
+    v.start()
+    let r = parse_reply(r#"{"id":1,"event":"line","line":{"text":"村を","words":[{"surface":"村","kana":"むら","romaji":"mura","entries":[{"id":5,"senses":[{"gloss":["village"]},{"gloss":["b"]},{"gloss":["c"]},{"gloss":["d"]}]},{"id":6}]},{"surface":"を","romaji":"o"},{"surface":"。","plain":true}]}}"#)
+    if r is .Some(reply) { let _ = v.apply(reply) }
+    move v
+}
+
+test "replies are read, with what may be null left out or null" {
+    let r = parse_reply(r#"{"id":3,"event":"line","line":{"text":"a","words":[{"surface":"a","kanji":[{"literal":"a","jlpt":null,"grade":2}],"entries":[{"id":1,"senses":[{"example":null}]}]}]}}"#)
+    assert r.is_some()
+    assert parse_reply("not json").is_none()
+}
+
+test "only whole lines are taken from the pipe" {
+    let pending = std.bytes.of_str("{a}\n{b}\n{c")
+    let lines = take_lines(mut pending)
+    assert lines.len() == 2
+    assert lines[1] == "{b}"
+    assert pending.len() == 2
+}
+
+test "a line goes from reading to shown, translating until the translation comes" {
+    let v = shown()
+    assert v.phase == .Shown
+    assert v.translating
+    let done = parse_reply(r#"{"id":1,"event":"translation","text":"A village."}"#)
+    if done is .Some(reply) { let _ = v.apply(reply) }
+    assert !v.translating
+    assert v.line is .Some(line) && line.translation == "A village."
+}
+
+test "an empty screen says so" {
+    let v = View.new()
+    v.start()
+    if parse_reply(r#"{"id":1,"event":"blocks","blocks":[]}"#) is .Some(r) { let _ = v.apply(r) }
+    assert v.phase == .Failed
+    assert v.message == NOTHING
+}
+
+test "senses are paged and saving takes the entry on screen, once" {
+    let v = shown()
+    let _ = v.act(.Word(0))
+    assert v.word() is .Some(w) && pages(w).len() == 3
+    let _ = v.act(.Page(2))
+    let first = v.act(.Save)
+    assert first is .Save { entry, .. } && entry == 6
+    let second = v.act(.Save)
+    assert second is .Redraw
+    let _ = v.act(.Word(0))
+    assert v.picked.is_none()
+}
+
+test "what stands with a word follows the reading setting" {
+    let v = shown()
+    let w = Word { surface: "村", kana: "むら", romaji: "mura", entries: [Entry { id: 5, kanji: [], kana: [], senses: [] }], kanji: [], parts: [] }
+    let (above, below) = readings(v, w)
+    assert above == "むら" && below == "mura"
+    v.prefs.reading = "unknown"
+    let _ = v.known.insert(5)
+    let (a2, b2) = readings(v, w)
+    assert a2.is_empty() && b2.is_empty()
+    v.prefs.reading = "none"
+    let (a3, _) = readings(v, w)
+    assert a3.is_empty()
+    let (a4, b4) = readings(v, word("を", "o"))
+    assert a4.is_empty() && b4.is_empty()
+}
+
+test "text wraps at spaces and between Japanese characters, never before a full stop" {
+    provide { FreeType, Native, std.Unsafe } {
+        let fonts = Fonts.fake()
+        let en = wrap(mut fonts, "to rescue from harm", 10, 60)
+        assert en.len() == 2 && en[0] == "to rescue"
+        let ja = wrap(mut fonts, "村は静かだ。", 10, 50)
+        assert ja.len() == 2 && ja[1] == "だ。"
+        let long = wrap(mut fonts, "abcdefghij", 10, 20)
+        assert long.len() == 3
+    }
+}
+
+test "everything laid out stays inside the strip" {
+    provide { FreeType, Native, std.Unsafe } {
+        let fonts = Fonts.fake()
+        let v = shown()
+        let _ = v.act(.Word(0))
+        v.blocks = ["a", "b"]
+        let _ = v.act(.Others)
+        v.menu = true
+        let scales: Vec<f64> = [1.0, 2.0]
+        for scale in scales {
+            let s = layout(v, mut fonts, scale, 700, .Some(true))
+            assert s.width <= 700
+            for h in s.hits { assert h.x >= 0 && h.x + h.w <= s.width && h.y + h.h <= s.height }
+            for h in s.fixed_hits { assert h.x >= 0 && h.x + h.w <= s.width && h.y + h.h <= s.height }
+        }
+    }
+}
+
+test "clicks land on what was drawn, also scrolled" {
+    let s = Scene { width: 100, height: 100, hits: [Hit { x: 0, y: 50, w: 10, h: 10, act: .Save }], fixed_hits: [Hit { x: 0, y: 0, w: 10, h: 10, act: .Close }] }
+    assert s.hit(1, 1, 0, 100) is .Some(a) && a == .Close
+    assert s.hit(1, 35, 20, 100) is .Some(b) && b == .Save
+    assert s.hit(1, 35, 0, 100).is_none()
+}
+
+test "settings keep their defaults for what is missing or broken" {
+    let s = settings_from(r#"{"reading":"kana","extra":1}"#)
+    assert s.reading == "kana" && s.translation == "show" && s.read_key == "Ctrl+Alt+J"
+    assert settings_from("{oops").reading == "romaji"
+}
+
+test "saved words and which are known" {
+    let s = saved_from("12\n34 known\n\nx\n")
+    assert s.all.len() == 2 && s.known.contains(34) && !s.known.contains(12)
+}
+
+test "the inbox lines have the agreed keys" {
+    let line = std.json.encode(WordRecord { at: 1, entry: 2, word: "村", sentence: "村を", translation: "" })
+    assert line == r#"{"type":"word","at":1,"entry":2,"word":"村","sentence":"村を","translation":""}"#
+}
+
+test "shortcuts are parsed, and one press never acts twice" {
+    assert parse_keys("Ctrl+Alt+J") is .Some(k) && k.0 == CTRL | ALT && k.1 == "j"
+    assert parse_keys("Ctrl+").is_none()
+    assert parse_keys("Ctrl+Alt").is_none()
+    let b = Bound { code: 44, mods: CTRL | ALT }
+    assert b.matches(44, CTRL | ALT | NUM | LOCK)
+    assert !b.matches(44, CTRL | ALT | SHIFT)
+    let d = Debounce.new()
+    assert d.accept("read", 1_000_000_000)
+    assert !d.accept("read", 1_100_000_000)
+    assert d.accept("toggle", 1_200_000_000)
+    assert d.accept("toggle", 2_000_000_000)
+}
+
+test "text grows with Xft.dpi, else with the monitor's height" {
+    assert dpi_of("Xft.antialias:\t1\nXft.dpi:\t144\n") == 144
+    assert scale_for(144, 2160) == 1.5
+    assert scale_for(96, 2160) == 2.0
+    assert scale_for(0, 800) == 1.0
+}
+
+fn screen() -> Area { Area { x: 0, y: 0, w: 1920, h: 1080 } }
+
+fn placed(text_y: i32, text_h: i32, height: i32) -> Spot {
+    spot(screen(), .Some(Area { x: 400, y: text_y, w: 1100, h: text_h }), height, 200, 24, 24)
+}
+
+test "the strip goes above text in the lower half and below text at the top" {
+    let over = placed(800, 180, 150)
+    assert over.up && over.edge == 776 && over.room == 752
+    assert over.top(150) + 150 == 776 && over.top(500) + 500 == 776
+    let under = placed(60, 180, 150)
+    assert !under.up && under.edge == 264 && under.top(150) == 264 && under.room == 792
+    // In the middle there is room on both sides, and above wins.
+    assert placed(450, 180, 150).up
+    // Above has room only without a picked word; below has room for one.
+    assert !placed(280, 100, 200).up
+}
+
+test "where the text leaves no room the strip hides as little of it as it can" {
+    let low = placed(100, 900, 300)
+    assert !low.up && low.edge == 24
+    let top_heavy = placed(0, 900, 300)
+    assert top_heavy.up && top_heavy.edge == 1056 && top_heavy.room == 1032
+}
+
+test "without a box the strip stays at the bottom of its monitor" {
+    let s = spot(Area { x: 1920, y: 100, w: 1280, h: 800 }, .None, 150, 200, 24, 24)
+    assert s.up && s.edge == 876 && s.room == 752
+}
+
+test "the text's place in the picture becomes a place on the monitor" {
+    let b: Vec<i64> = [300, 600, 900, 120]
+    let monitor = Area { x: 1920, y: 0, w: 1280, h: 720 }
+    assert on_screen(b.view_of(), 1920, 1080, monitor) is .Some(a) && a.x == 2120 && a.y == 400 && a.w == 600 && a.h == 80
+    assert on_screen(b.view_of(), 0, 0, monitor).is_none()
+    assert parse_reply(r#"{"id":1,"event":"blocks","blocks":["a"],"boxes":[[1,2,3,4]]}"#) is .Some(r) && r.boxes.len() == 1 && r.boxes[0].len() == 4
+    assert parse_reply(r#"{"id":1,"event":"blocks","blocks":[]}"#) is .Some(n) && n.boxes.is_empty()
+}
+
+test "the start notice names a key only where one will work" {
+    assert welcome(true, true, false, "Ctrl+Alt+J").contains("Press Ctrl+Alt+J")
+    assert welcome(false, false, true, "Ctrl+Alt+J").contains("Press")
+    assert welcome(false, false, false, "Ctrl+Alt+J").contains("bind the command “yomibento toggle”")
+    assert welcome(false, true, true, "Ctrl+Alt+J").contains("bind the command “yomibento toggle”")
+}
+
+test "a picked word grows the strip away from the fixed edge and leaves the sentence in place" {
+    provide { FreeType, Native, std.Unsafe } {
+        let fonts = Fonts.fake()
+        let v = shown()
+        let before = layout(v, mut fonts, 1.0, 1400, .Some(true))
+        let _ = v.act(.Word(0))
+        let after = layout(v, mut fonts, 1.0, 1400, .Some(true))
+        assert after.height > before.height && after.part.to > after.part.from
+        // The words keep their distance from the bottom.
+        assert before.height - first_word(before) == after.height - first_word(after)
+        // Cut short, only the detail scrolls and the words are still under the pointer.
+        let height = after.height - 60
+        let y = first_word(after) - 60 + 1
+        let x = word_left(after) + 1
+        assert after.hit(x, y, 0, height) is .Some(a) && a == .Word(0)
+        assert after.hit(x, y, 60, height) is .Some(b) && b == .Word(0)
+        let below = layout(v, mut fonts, 1.0, 1400, .Some(false))
+        assert first_word(below) == first_word(before)
+    }
+}
+
+fn first_word(s: Scene) -> i64 {
+    for h in s.hits { if h.act == .Word(0) { return h.y } }
+    -1
+}
+
+fn word_left(s: Scene) -> i64 {
+    for h in s.hits { if h.act == .Word(0) { return h.x } }
+    -1
+}
+
+test "a failed save takes the mark back, and a new line drops the warning" {
+    let v = shown()
+    let _ = v.saved.insert(7)
+    v.save_failed(7)
+    assert !v.saved.contains(7)
+    v.note = "Could not save"
+    v.start()
+    assert v.note.is_empty()
+}
+
+test "only our pictures are cleared at start" {
+    assert picture_of_ours("yomibento-3.rgba") && picture_of_ours("yomibento-812.bmp")
+    assert !picture_of_ours("yomibento.sock") && !picture_of_ours("other.rgba")
+}
+
+test "a line that does not fit is not added to the inbox" {
+    provide { std.Unsafe } {
+        provide { Sys, Native } {
+            assert !append_line("/dev/full", "{}")
+        }
+    }
+}
+
+test "a choice on the settings page is kept, and Done goes back to the line" {
+    let v = shown()
+    v.settings = true
+    let kept = v.act(.Reading(2))
+    assert kept is .Keep && v.prefs.reading == "unknown"
+    let _ = v.act(.Translation(1))
+    let _ = v.act(.Freeze)
+    assert v.prefs.translation == "tap" && v.prefs.freeze
+    let done = v.act(.Done)
+    assert done is .Redraw && !v.settings && v.line.is_some()
+    let alone = View.new()
+    alone.settings = true
+    let away = alone.act(.Done)
+    assert away is .Close
+}
+
+test "an unplugged monitor stays in the list while it is chosen" {
+    let v = View.new()
+    v.monitors = ["DP-1", "DP-2"]
+    assert monitor_choices(v).len() == 3
+    v.prefs.monitor = "HDMI-1"
+    assert monitor_choices(v).len() == 4
+    let _ = v.act(.Monitor(2))
+    assert v.prefs.monitor == "DP-2" && monitor_choices(v).len() == 3
+    let _ = v.act(.Monitor(0))
+    assert v.prefs.monitor.is_empty()
+}
+
+test "a new shortcut is a whole one that can be read back" {
+    assert shortcut_text(CTRL | ALT | SHIFT | NUM, "j") == "Ctrl+Alt+Shift+J"
+    assert shortcut_text(0, "F9") == "F9"
+    assert shortcut_text(SUPER, "space") == "Meta+space"
+    for key in ["j", "Control_L", "Shift_L", "F", "Fcircumflex", ""] { assert shortcut_text(0, key).is_empty() }
+    assert shortcut_text(CTRL, "Alt_L").is_empty() && shortcut_text(SHIFT, "a").is_empty()
+    assert parse_keys(shortcut_text(CTRL | ALT, "7")) is .Some(k) && k.0 == CTRL | ALT && k.1 == "7"
+}
+
+test "the settings page stays inside the strip, with every choice in reach" {
+    provide { FreeType, Native, std.Unsafe } {
+        let fonts = Fonts.fake()
+        let v = View.new()
+        v.settings = true
+        v.monitors = ["DP-1", "HDMI-A-1"]
+        let widths: Vec<i64> = [1400, 420]
+        for widest in widths {
+            let s = layout(v, mut fonts, 1.0, widest, .Some(true))
+            assert s.width <= widest
+            // Languages 2, readings 4, translation 3, monitors 3, themes 5, sizes 3, pause, one shortcut, Done.
+            assert s.hits.len() == 23
+            for h in s.hits { assert h.x >= 0 && h.y >= 0 && h.y + h.h <= s.height }
+        }
+    }
+}
+
+test "settings are written as they are read" {
+    provide { std.sys.Host, std.Unsafe } {
+        provide { Sys, Native } {
+            try {
+                let scratch = std.r#test.TempDir.with_prefix("yomibento-settings")?
+                defer scratch.close()?
+                let dir = "${scratch.path()}/new"
+                assert save_settings(dir, Settings { reading: "none", freeze: true })
+                assert save_settings(dir, Settings { reading: "kana", freeze: true })
+                let s = settings_from(read_or_empty("$dir/overlay.json"))
+                assert s.reading == "kana" && s.freeze && s.toggle_key == "Ctrl+Alt+Shift+J"
+                // A file where the folder should be.
+                assert !save_settings("$dir/overlay.json", s)
+            } catch { std.sys.IoError { .. } => assert false }
+        }
+    }
+}
+
+test "what Windows and macOS say is read" {
+    assert happening("key 1") is .Some(.Shortcut(1))
+    assert happening("typed 12 j") is .Some(.Typed { mods: 12, key: "j" })
+    assert happening("button 5 0 -3 7 -8") is .Some(.Pressed { button: 5, x: 0, y: -3, across: 7, down: -8 })
+    assert happening("move 10 20 -30 40") is .Some(.Moved { x: 10, y: 20, across: -30, down: 40 })
+    assert happening("up") is .Some(.Released)
+    assert happening("command read") is .Some(.Command("read"))
+    assert happening("worker") is .Some(.Worker)
+    assert happening("").is_none()
+    let all = monitors_from("DISPLAY1\t0\t0\t2560\t1440\t150\nDELL U27 2\t-1920\t0\t1920\t1080\t100\n")
+    assert all.len() == 2 && all[0].scale == 1.5 && all[1].name == "DELL U27 2" && all[1].area.x == -1920
+}
+
+test "a strip put somewhere by hand comes back there" {
+    let m = Area { x: 1920, y: 100, w: 1080, h: 1920 }
+    // Near the bottom its lower edge stays, near the top its upper one.
+    let low = put_there(m, 1960, 1700, 880, 200)
+    let .Some((centre, s)) = put_back(low, m) else { assert false; return }
+    assert s.up && centre >= 2398 && centre <= 2400 && s.top(200) >= 1697 && s.top(200) <= 1700
+    let high = put_there(m, 1960, 200, 880, 200)
+    let .Some((_, t)) = put_back(high, m) else { assert false; return }
+    assert !t.up && t.edge >= 198 && t.edge <= 200 && t.room > 1700
+    // On another monitor it is the same part of the screen, and nonsense is no place.
+    let .Some((middle, u)) = put_back(low, Area { x: 0, y: 0, w: 1920, h: 1080 }) else { assert false; return }
+    assert u.up && middle > 800 && middle < 880 && u.edge <= 1080
+    for text in ["", "up", "up a b", "left 10 10"] { assert put_back(text, m).is_none() }
+}
+
+test "stepping goes down the screen, whatever the reader thought likeliest" {
+    let boxes: Vec<Vec<i64>> = [[500, 700, 90, 20], [10, 40, 90, 20], [300, 40, 90, 20], [10, 900, 90, 20]]
+    let order = down_the_screen(boxes.view_of())
+    assert order.len() == 4 && order[0] == 1 && order[1] == 2 && order[2] == 0 && order[3] == 3
+    let v = View.new()
+    if parse_reply(r#"{"id":1,"event":"blocks","blocks":["a","b"],"boxes":[[5,90,9,9],[5,10,9,9]]}"#) is .Some(r) { let _ = v.apply(r) }
+    assert v.found()[1] == 90
+    assert v.act(.Down) is .Analyze(next) && next == "b"
+    assert v.found()[1] == 10
+}
+
+test "only a program that covers its monitor is stopped" {
+    let .Some(game) = front_from("4120\tDISPLAY1\t1\tVA-11 Hall A.exe") else { assert false; return }
+    assert game.pid == 4120 && game.is_game()
+    for text in ["4120\tDISPLAY1\t0\tVA-11 Hall A.exe", "4120\tDISPLAY1\t1\tchrome.exe", "501\tDISPLAY1\t1\tGoogle Chrome", "501\tDISPLAY1\t1\tFinder", "4120\tDISPLAY1\t1\tExplorer.EXE", "4120\tDISPLAY1\t1\tsteam.exe", "4120\tDISPLAY1\t1\t", "4\tDISPLAY1\t1\tx.exe"] {
+        let .Some(other) = front_from(text) else { assert false; return }
+        assert !other.is_game()
+    }
+    assert front_from("").is_none()
+}
+
+test "a theme there is not becomes the usual one" {
+    assert settings_from(r#"{"theme":"neon"}"#).theme == "grape"
+    assert settings_from("{}").theme == "grape"
+    assert settings_from(r#"{"theme":"tako"}"#).theme == "tako"
+    assert theme_of("neon").id == "grape" && theme_of("").id == "grape"
+    assert themes().len() == 5
+}
+
+/// A channel of an sRGB colour as light.
+fn light(channel: u32) -> f64 {
+    let c = (channel & 255).to_f64() / 255.0
+    if c <= 0.04045 { c / 12.92 } else { std.f64.pow((c + 0.055) / 1.055, 2.4) }
+}
+
+/// WCAG's contrast between two colours, 1 to 21.
+fn contrast(a: u32, b: u32) -> f64 {
+    let one = 0.2126 * light(a >> 16) + 0.7152 * light(a >> 8) + 0.0722 * light(a)
+    let two = 0.2126 * light(b >> 16) + 0.7152 * light(b >> 8) + 0.0722 * light(b)
+    (std.num.max(one, two) + 0.05) / (std.num.min(one, two) + 0.05)
+}
+
+fn apart(a: u32, b: u32) -> u32 {
+    let total: u32 = 0
+    let shifts: [u32; 3] = [16, 8, 0]
+    for shift in shifts {
+        let x = a >> shift & 255
+        let y = b >> shift & 255
+        total += if x > y { x - y } else { y - x }
+    }
+    total
+}
+
+test "every theme can be read, and tells the kinds of word apart" {
+    for t in themes() {
+        let c = t.colors
+        let grounds: [u32; 3] = [c.panel, c.card, c.line]
+        for ground in grounds {
+            assert contrast(c.ink, ground) >= 4.5 && contrast(c.soft, ground) >= 4.5 && contrast(c.romaji, ground) >= 4.5
+        }
+        let texts: [u32; 8] = [c.noun, c.verb, c.adjective, c.other, c.particle, c.good, c.warn, c.bad]
+        for color in texts {
+            assert contrast(color, c.panel) >= 4.5 && contrast(color, c.card) >= 4.5
+        }
+        let marks: [u32; 7] = [c.noun, c.verb, c.adjective, c.other, c.particle, c.good, c.warn]
+        for mark in marks { assert contrast(c.on_mark, mark) >= 4.5 }
+        assert contrast(c.on_primary, c.primary) >= 4.5
+        let kinds: [u32; 5] = [c.noun, c.verb, c.adjective, c.other, c.particle]
+        for i in 0..5 { for j in i + 1..5 { assert apart(kinds[i], kinds[j]) >= 60 } }
+    }
+}
+
+test "a chosen theme is kept, saved and read back" {
+    let v = View.new()
+    v.settings = true
+    let kept = v.act(.Theme(2))
+    assert kept is .Keep && v.prefs.theme == "matcha"
+    let none = v.act(.Theme(9))
+    assert none is .Redraw && v.prefs.theme == "matcha"
+    provide { std.sys.Host, std.Unsafe } {
+        provide { Sys, Native } {
+            try {
+                let scratch = std.r#test.TempDir.with_prefix("yomibento-theme")?
+                defer scratch.close()?
+                assert save_settings(scratch.path(), v.prefs)
+                assert settings_from(read_or_empty("${scratch.path()}/overlay.json")).theme == "matcha"
+            } catch { std.sys.IoError { .. } => assert false }
+        }
+    }
+}
+
+test "the plain theme has no mascot and no room kept for it" {
+    provide { FreeType, Native, std.Unsafe } {
+        let fonts = Fonts.fake()
+        let line = shown()
+        let message = View.new()
+        message.show_message(.Failed, NOTHING)
+        let page = View.new()
+        page.settings = true
+        line.prefs.theme = "plain"
+        message.prefs.theme = "plain"
+        page.prefs.theme = "plain"
+        assert mascots(layout(line, mut fonts, 1.0, 1400, .Some(true))) == 0
+        assert mascots(layout(message, mut fonts, 1.0, 1400, .Some(true))) == 0
+        assert mascots(layout(page, mut fonts, 1.0, 1400, .Some(true))) == 0
+        assert layout(line, mut fonts, 1.0, 1400, .Some(true)).top == 0
+        line.prefs.theme = "grape"
+        let usual = layout(line, mut fonts, 1.0, 1400, .Some(true))
+        assert mascots(usual) == 1 && usual.top > 0
+    }
+}
+
+fn mascots(s: Scene) -> u64 {
+    let n: u64 = 0
+    for item in s.items { if item is .Mascot { .. } { n += 1 } }
+    for item in s.fixed { if item is .Mascot { .. } { n += 1 } }
+    n
+}
+
+test "on a short screen the settings scroll between their title and Done, which stays in reach" {
+    provide { FreeType, Native, std.Unsafe } {
+        let fonts = Fonts.fake()
+        let v = View.new()
+        v.settings = true
+        v.monitors = ["DP-1", "HDMI-A-1"]
+        v.problem = "Another program already uses Meta+E."
+        let s = layout(v, mut fonts, 1.0, 1232, .Some(true))
+        let room = 672
+        let over = s.height - room
+        assert over > 0 && s.part.to - s.part.from - over >= 48
+        for h in s.hits {
+            if h.act == .Done {
+                for scroll in [0i64, over] {
+                    assert s.hit(h.x + 1, h.y - over + 1, scroll, room) is .Some(a) && a == .Done
+                }
+            }
+            // The last control is reached by scrolling to the end, the first without scrolling.
+            if h.act == .Key(0) {
+                assert s.hit(h.x + 1, h.y - over + 1, over, room) is .Some(a) && a == .Key(0)
+            }
+            if h.act == .Reading(0) {
+                assert s.hit(h.x + 1, h.y + 1, 0, room) is .Some(a) && a == .Reading(0)
+            }
+        }
+        // Something says that more follows, and no longer at the end.
+        let at = s.part.to - over + 3
+        let spot = (at * s.width + s.width / 2 - 9 + 1).to_u64()
+        let top = s.paint(mut fonts, room, 0, 24, true)
+        let end = s.paint(mut fonts, room, over, 24, true)
+        assert top.pixels[spot] != end.pixels[spot]
+    }
+}
+
+/// A line of words that cannot be picked, as an address or a name is split.
+fn latin(text: str, pieces: Vec<str>) -> View {
+    let v = View.new()
+    v.start()
+    let words: Vec<Word> = []
+    for p in pieces { words.push(Word { surface: p.clone(), kana: "", romaji: "", entries: [], kanji: [], parts: [], plain: true }) }
+    v.line = .Some(Line { text: text.clone(), words })
+    v.phase = .Shown
+    move v
+}
+
+/// Where each of the words starts, in the order they were drawn.
+fn starts(s: Scene) -> Vec<(i64, i64, str)> {
+    let out: Vec<(i64, i64, str)> = []
+    for item in s.items { if item is .Text { x, y, text, .. } { out.push((x, y, text.clone())) } }
+    move out
+}
+
+fn offers(hits: Vec<Hit>, act: Act) -> bool {
+    for h in hits { if h.act == act { return true } }
+    false
+}
+
+test "words that are not Japanese stand apart only where the line has a space" {
+    provide { FreeType, Native, std.Unsafe } {
+        let fonts = Fonts.fake()
+        let v = latin("https://x.com/ next　one", ["https", "://", "x", ".", "com", "/", "next", "one"])
+        let at = starts(layout(v, mut fonts, 1.0, 1400, .Some(true)))
+        assert at.len() == 8
+        for i in 1..8 {
+            let gap = at[i].0 - at[i - 1].0 - fonts.width(at[i - 1].2, 30)
+            assert gap == if i >= 6 { 8 } else { 0 }
+        }
+    }
+}
+
+test "a piece wider than the strip is wrapped, not cut" {
+    provide { FreeType, Native, std.Unsafe } {
+        let fonts = Fonts.fake()
+        let long = ""
+        for _ in 0..20 { long.push("abcdefghij") }
+        let s = layout(latin(long, [long.clone()]), mut fonts, 1.0, 500, .Some(true))
+        let at = starts(s)
+        assert at.len() > 1
+        let whole = ""
+        for part in at {
+            assert part.0 >= 0 && part.0 + fonts.width(part.2, 30) <= s.width
+            whole.push(part.2)
+        }
+        assert whole == long
+    }
+}
+
+test "a row with no readings is only as tall as its text" {
+    provide { FreeType, Native, std.Unsafe } {
+        let fonts = Fonts.fake()
+        let pieces: Vec<str> = []
+        let text = ""
+        for _ in 0..30 {
+            pieces.push("word")
+            text.push("word ")
+        }
+        let at = starts(layout(latin(text, pieces), mut fonts, 1.0, 500, .Some(true)))
+        let rows: Vec<i64> = []
+        for w in at { if rows.is_empty() || rows[rows.len() - 1] != w.1 { rows.push(w.1) } }
+        assert rows.len() > 2
+        for i in 1..rows.len() { assert rows[i] - rows[i - 1] == 44 }
+    }
+}
+
+test "several texts are stepped through from the top of the screen down, round and round" {
+    let v = shown()
+    v.blocks = ["a", "b", "c"]
+    v.order = [2, 0, 1]
+    let (at, count) = v.place()
+    assert at == 1 && count == 3
+    let down = v.act(.Down)
+    assert down is .Analyze(second) && second == "b"
+    assert v.block == 1 && v.phase == .Reading && v.blocks.len() == 3 && v.order.len() == 3
+    let round = v.act(.Down)
+    assert round is .Analyze(third) && third == "c" && v.block == 2
+    let back = v.act(.Up)
+    assert back is .Analyze(again) && again == "b"
+    // Without an order, theirs is used.
+    v.order = []
+    let own = v.act(.Down)
+    assert own is .Analyze(next) && next == "c"
+    let single = shown()
+    single.blocks = ["a"]
+    let stay = single.act(.Down)
+    assert stay is .Redraw && single.phase == .Shown
+    // A new picture of the screen brings texts of its own.
+    v.order = [1, 0]
+    if parse_reply(r#"{"id":2,"event":"blocks","blocks":["x","y"]}"#) is .Some(r) { let _ = v.apply(r) }
+    assert v.order.is_empty()
+}
+
+test "the counter stands beside the menu while a line is shown or being read" {
+    provide { FreeType, Native, std.Unsafe } {
+        let fonts = Fonts.fake()
+        let v = shown()
+        let alone = layout(v, mut fonts, 1.0, 1400, .Some(true))
+        assert !offers(alone.fixed_hits, .Up) && !offers(alone.fixed_hits, .Down)
+        v.blocks = ["一", "二", "三", "四"]
+        v.order = [1, 0, 2, 3]
+        for reading in 0..2 {
+            if reading == 1 { let _ = v.act(.Down) }
+            let s = layout(v, mut fonts, 1.0, 1400, .Some(true))
+            assert offers(s.fixed_hits, .Up) && offers(s.fixed_hits, .Down) && offers(s.fixed_hits, .Menu)
+            let says = false
+            for item in s.fixed { if item is .Text { text, .. } && text == if reading == 0 { "2/4" } else { "3/4" } { says = true } }
+            assert says
+        }
+    }
+}
+
+test "the strip says it can be dragged, and the menu sends it back to its own place" {
+    provide { FreeType, Native, std.Unsafe } {
+        let fonts = Fonts.fake()
+        let v = shown()
+        v.menu = true
+        let s = layout(v, mut fonts, 1.0, 1400, .Some(true))
+        assert !offers(s.fixed_hits, .Unplace)
+        // The grip: a bar in the middle of the top edge, which is not a button.
+        let grip = false
+        for item in s.fixed { if item is .Box { x, y, w, h, .. } && x + w / 2 == s.width / 2 && y < s.top + 12 && h < 8 { grip = true } }
+        assert grip
+        assert s.hit(s.width / 2, s.top + 5, 0, s.height).is_none()
+        v.prefs.place = "120 340"
+        let placed = layout(v, mut fonts, 1.0, 1400, .Some(true))
+        assert offers(placed.fixed_hits, .Unplace)
+        assert settings_from(std.json.encode(v.prefs)).place == "120 340"
+        v.menu = true
+        let back = v.act(.Unplace)
+        assert back is .Keep && v.prefs.place.is_empty() && !v.menu
+    }
+}
+
+test "the size is small, normal or large" {
+    assert size_factor("small") == 0.85 && size_factor("normal") == 1.0 && size_factor("large") == 1.25
+    assert size_factor("huge") == 1.0 && size_factor("") == 1.0
+    assert settings_from("{}").size == "normal" && settings_from(r#"{"size":"huge"}"#).size == "normal"
+    assert settings_from(r#"{"size":"small"}"#).size == "small"
+    let v = View.new()
+    v.settings = true
+    let kept = v.act(.Size(2))
+    assert kept is .Keep && v.prefs.size == "large"
+    let none = v.act(.Size(3))
+    assert none is .Redraw && v.prefs.size == "large"
+}
+
+test "the marker is a frame in the theme's colour with a faint tint, and nothing outside it" {
+    for t in themes() {
+        let m = marker(200, 80, 1.0, t.colors)
+        assert m.width == 200 && m.height == 80 && m.pixels.len() == 16000
+        assert m.pixels[0] == 0
+        let inside = m.pixels[40 * 200 + 100] >> 24
+        assert inside > 0 && inside <= 20
+        // From the side: a dark edge, then the colour.
+        let edge = m.pixels[40 * 200]
+        assert edge >> 24 > 150 && edge & 255 < 40
+        assert m.pixels[40 * 200 + 2] == 0xFF000000 | t.colors.primary
+        for pixel in m.pixels {
+            let alpha = pixel >> 24
+            assert pixel & 255 <= alpha && pixel >> 8 & 255 <= alpha && pixel >> 16 & 255 <= alpha
+        }
+    }
+    let big = marker(60, 40, 2.0, theme_of("grape").colors)
+    assert big.pixels[20 * 60 + 4] == 0xFF000000 | theme_of("grape").colors.primary
+    assert marker(3, 2, 1.0, theme_of("milk").colors).pixels.len() == 6
+    assert marker(0, -5, 1.0, theme_of("milk").colors).pixels.is_empty()
+}
+
+fn crossed(a: Hit, b: Hit) -> bool { a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h }
+
+test "on a narrow portrait screen nothing to click lies on anything else" {
+    provide { FreeType, Native, std.Unsafe } {
+        let fonts = Fonts.fake()
+        let v = View.new()
+        v.start()
+        if parse_reply(r#"{"id":1,"event":"line","line":{"text":"勇者よ、この村を救ってくれないか。","translation":"O hero, will you not save this village?","words":[{"surface":"勇者","kana":"ゆうしゃ","romaji":"yuusha","type":"名詞","entries":[{"id":1,"kanji":["勇者"],"kana":["ゆうしゃ"],"common":true,"senses":[{"gloss":["hero","brave person"],"pos_text":["noun"]}]},{"id":2}],"kanji":[{"literal":"勇","meaning":["courage"],"on":["ユウ"],"strokes":9,"grade":4,"jlpt":1},{"literal":"者","meaning":["someone","person"],"strokes":8,"grade":3,"jlpt":3}]},{"surface":"よ","romaji":"yo","type":"助詞"},{"surface":"、","plain":true},{"surface":"この","romaji":"kono"},{"surface":"村","kana":"むら","romaji":"mura"},{"surface":"を","romaji":"o"},{"surface":"救ってくれないか","kana":"すくってくれないか","romaji":"sukutte kurenai ka"},{"surface":"。","plain":true}]}}"#) is .Some(r) { let _ = v.apply(r) }
+        assert v.phase == .Shown
+        for _ in 0..14 { v.blocks.push("村は静かだ。") }
+        let _ = v.act(.Word(0))
+        let widths: Vec<i64> = [1032, 600, 460]
+        let others: Vec<bool> = [false, true]
+        let ways: Vec<bool> = [true, false]
+        for widest in widths {
+            for listed in others {
+                for up in ways {
+                    v.others = listed
+                    let s = layout(v, mut fonts, 1.0, widest, .Some(up))
+                    assert s.width <= widest
+                    let all: Vec<Hit> = []
+                    for h in s.hits { all.push(h.clone()) }
+                    for h in s.fixed_hits { all.push(h.clone()) }
+                    for i in 0..all.len() {
+                        assert all[i].x >= 0 && all[i].x + all[i].w <= s.width && all[i].y + all[i].h <= s.height
+                        for j in i + 1..all.len() { assert !crossed(all[i], all[j]) }
+                    }
+                    for item in s.items { if item is .Text { x, size, text, .. } { assert x >= 0 && x + fonts.width(text, size) <= s.width } }
+                }
+            }
+        }
+    }
+}
+
+test "stepping keeps the strip as tall, so that the arrows stay under the pointer" {
+    provide { FreeType, Native, std.Unsafe } {
+        let fonts = Fonts.fake()
+        let v = shown()
+        v.blocks = ["村を。", "村。"]
+        let before = layout(v, mut fonts, 1.0, 1400, .Some(true))
+        let _ = v.act(.Down)
+        let on_the_way = layout(v, mut fonts, 1.0, 1400, .Some(true))
+        assert on_the_way.height == before.height && on_the_way.width == before.width
+    }
+}
+
+test "each drawing of the mascot shows at every size, a peeking head resting on the edge" {
+    let all: [Art; 8] = [.PeekHappy, .PeekJoy, .PeekThink, .PeekOops, .FaceHappy, .FaceJoy, .FaceThink, .FaceOops]
+    let widths: [i64; 3] = [40, 57, 160]
+    for art in all {
+        let (across, down) = art.size()
+        for w in widths {
+            let h = w * down / across
+            let c = Canvas.new(w.to_u64(), h.to_u64())
+            c.art(0, 0, w, art)
+            let drawn: u64 = 0
+            for p in c.pixels { if p >> 24 > 128 { drawn += 1 } }
+            assert drawn > c.pixels.len() / 8
+            // A whole body stands clear of the bottom too; a peeking head rests on it.
+            let along: u64 = 0
+            for x in 0..c.width { if c.pixels[(c.height - 1) * c.width + x] >> 24 > 128 { along += 1 } }
+            if down == across { assert along == 0 } else { assert along > c.width / 4 }
+        }
+    }
+}
+
+test "a drawing outside the canvas is left out, not wrapped round" {
+    let c = Canvas.new(40, 40)
+    c.art(-200, 0, 64, .FaceHappy)
+    c.art(0, 100, 64, .FaceHappy)
+    for p in c.pixels { assert p == 0 }
+    c.art(-20, -20, 64, .FaceHappy)
+    let drawn: u64 = 0
+    for p in c.pixels { if p != 0 { drawn += 1 } }
+    assert drawn > 0
+}
+
+priv fn at(c: Canvas, x: i64, y: i64) -> u32 { c.pixels[y.to_u64() * c.width + x.to_u64()] }
+
+test "without transparency the strip keeps its round corners and the clear band" {
+    provide { FreeType, Native, std.Unsafe } {
+        let fonts = Fonts.fake()
+        let s = layout(shown(), mut fonts, 1.0, 1400, .Some(true))
+        let flat = s.paint(mut fonts, s.height, 0, 24, false)
+        assert s.top > 0 && at(flat, 0, 0) == 0 && at(flat, s.width / 4, s.top - 1) == 0
+        assert at(flat, 0, s.top) == 0 && at(flat, s.width - 1, s.height - 1) == 0
+        assert at(flat, s.width / 4, s.top) >> 24 == 255 && at(flat, s.width / 2, s.top + 30) >> 24 == 255
+        // Nothing is left half there where the window's shape keeps it.
+        for p in flat.pixels { assert p >> 24 < 128 || p >> 24 == 255 }
+    }
+}
+
+test "the window's shape is each row's runs, alike rows joined" {
+    let on: u32 = 0xFF000000
+    let half: u32 = 0x80000000
+    let faint: u32 = 0x7F000000
+    // A head on the edge, a sheet with a corner missing, and an empty row at each end.
+    let picture: [u32; 30] = [
+        0, 0, 0, 0, 0, 0,
+        0, on, on, faint, on, 0,
+        0, on, half, 0, on, 0,
+        on, on, on, on, on, on,
+        0, 0, 0, 0, 0, 0,
+    ]
+    let found = parts(picture, 6, 5)
+    let want: [u64; 12] = [1, 1, 2, 2, 4, 1, 1, 2, 0, 3, 6, 1]
+    assert found.len() == 24
+    for i in 0..12 { assert std.bytes.load_u16_le(found.view_of(), i * 2).to_u64() == want[i] }
+    let empty: [u32; 4] = [0, 0, faint, 0]
+    assert parts(empty, 2, 2).is_empty()
+}
+
+test "switching to plain keeps the sheet at the same spot on both edges" {
+    provide { FreeType, Native, std.Unsafe } {
+        let fonts = Fonts.fake()
+        let v = View.new()
+        v.settings = true
+        v.prefs.theme = "grape"
+        let with_mascot = layout(v, mut fonts, 1.0, 1400, .Some(true))
+        v.prefs.theme = "plain"
+        let without = layout(v, mut fonts, 1.0, 1400, .Some(true))
+        assert with_mascot.top > 0 && without.top == 0
+        // Anchored by the top edge: the sheet starts at the exact same y.
+        let down = Spot { up: false, edge: 300, room: 700 }
+        assert down.canvas_top(with_mascot.height.to_i32(), with_mascot.top.to_i32()) + with_mascot.top.to_i32() == 300
+        assert down.canvas_top(without.height.to_i32(), without.top.to_i32()) + without.top.to_i32() == 300
+        // Anchored by the bottom edge: the sheet ends at the exact same y.
+        let up = Spot { up: true, edge: 900, room: 800 }
+        assert up.canvas_top(with_mascot.height.to_i32(), with_mascot.top.to_i32()) + with_mascot.height.to_i32() == 900
+        assert up.canvas_top(without.height.to_i32(), without.top.to_i32()) + without.height.to_i32() == 900
+    }
+}
+
+test "fading a canvas scales premultiplied pixels cleanly" {
+    let c = Canvas.new(2, 1)
+    c.pixels[0] = 0xFF804020
+    c.pixels[1] = 0
+    let half = c.faded(128)
+    assert half.pixels[1] == 0
+    let a = half.pixels[0] >> 24
+    assert a >= 127 && a <= 129
+    assert (half.pixels[0] >> 16 & 255) <= a && (half.pixels[0] >> 8 & 255) <= a && (half.pixels[0] & 255) <= a
+    assert c.faded(0).pixels[0] == 0
+    assert c.faded(255).pixels[0] == 0xFF804020
+}
+
+test "the loudspeaker says the entry's reading, and particles as they sound" {
+    let v = View.new()
+    let words: Vec<Word> = [Word { surface: "村", kana: "むら", r#type: "名詞" }, Word { surface: "は", r#type: "助詞" }]
+    v.line = .Some(Line { text: "村は", words })
+    v.picked = .Some(0)
+    assert match v.act(.Say) { .Say(text) => text == "むら", _ => false }
+    v.picked = .Some(1)
+    assert match v.act(.Say) { .Say(text) => text == "わ", _ => false }
+}
+
+test "stepping through the meanings keeps the strip as tall and the arrows in sight" {
+    provide { FreeType, Native, std.Unsafe } {
+        let fonts = Fonts.fake()
+        let v = shown()
+        let short = Entry { id: 1, kana: ["むら"], senses: [Sense { gloss: ["village"], example: .None }] }
+        let long = Entry { id: 2, kana: ["むら"], senses: [Sense { gloss: ["a"], example: .None }, Sense { gloss: ["b"], example: .None }, Sense { gloss: ["c"], example: .None }] }
+        v.line = .Some(Line { text: "村", words: [Word { surface: "村", kana: "むら", r#type: "名詞", entries: [short, long] }] })
+        v.picked = .Some(0)
+        for up in [true, false] {
+            v.page = 0
+            let first = layout(v, mut fonts, 1.0, 1400, .Some(up))
+            v.page = 1
+            let second = layout(v, mut fonts, 1.0, 1400, .Some(up))
+            assert first.height == second.height
+            let at = first.part.to
+            // Not among what scrolls.
+            for h in first.hits { if h.act is .Page(_) { assert h.y >= at } }
+        }
+    }
+}

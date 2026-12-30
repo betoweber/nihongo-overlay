@@ -1,0 +1,98 @@
+namespace yomibento.translate
+
+priv fn toy() -> Spm needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed } {
+    Spm.parse(std.sys.Fs.read("translate/testdata/toy.model")?.view_of())?
+}
+
+test "text is cut into pieces as the sentencepiece package cuts it" {
+    provide { std.sys.SystemFs } {
+        let spm = toy()?
+        for (text, pieces) in [
+            ("こんにちは。", "▁ こ ん に ち は 。"),
+            ("今日はいい天気ですね。", "▁ 今 日 は い い 天 気 で す ね 。"),
+            ("  村の北に　古い塔がある。  ", "▁ 村 の 北 に ▁ 古 い 塔 が あ る 。"),
+            ("ﾚﾍﾞﾙが上がった！", "▁ レ ベ ル が 上 が っ た !"),
+            ("ＡＢＣ　１２３", "▁ A B C ▁ 1 2 3"),
+            ("㌔㍍①…〜～", "▁ キロメ ー ト ル 1 ...〜～"),
+            ("a\tb\u{200b}c\u{1}d\u{a0}e", "▁ a ▁ b ▁ c d ▁ e"),
+            ("未知の漢字😀と記号★★", "▁ 未知 の 漢字😀と記号★★"),
+            ("", ""),
+            (" 　 ", ""),
+            ("ゔぁ ﾊ\u{ff9f} か\u{3099}", "▁ ゔぁ ▁ パ ▁ が"),
+        ] {
+            assert std.text.join(spm.encode(text), " ") == pieces
+        }
+    }
+}
+
+test "a broken tokenizer model is refused" {
+    provide { std.sys.SystemFs } {
+        let bytes = std.sys.Fs.read("translate/testdata/toy.model")?
+        for size in [0u64, 3, 1000, bytes.len() / 2] {
+            assert try { let _ = Spm.parse(bytes.view_of()[0..size])?; false } catch { std.Malformed { .. } => true }
+        }
+    }
+}
+
+test "English pieces become text, and the ends are cleaned as in Python" {
+    assert detokenize("▁The ▁tower . </s>") == "The tower."
+    assert detokenize("▁ ▁a <unk> ▁b 🚲") == "a ⁇  b🚲"
+    assert clean(detokenize("▁“ Run ! ” ▁-")) == "Run!"
+    assert clean("<unk>- - ") == ""
+}
+
+test "lines and spaces are Python's" {
+    let lines = split_lines("a\r\nb\n\nc\u{2028}d\u{85}e")
+    assert std.text.join(lines, "|") == "a|b|c|d|e"
+    assert trim_spaces("　 x y \t") == "x y"
+    assert trim_spaces("　\t ").is_empty()
+}
+
+test "shrink writes the same bytes as yomibento/shrink.py" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv } {
+        let scratch = std.r#test.TempDir.with_prefix("yomibento-shrink")?
+        defer scratch.close()?
+        let target = std.path.join(scratch.path(), "model.bin")
+        shrink("translate/testdata/tiny.bin", target)?
+        let expected = std.sys.Fs.read("translate/testdata/tiny.small.bin")?
+        assert std.sys.Fs.read(target)? == expected
+        // A small model stays as it is, also in place.
+        shrink(target, target)?
+        assert std.sys.Fs.read(target)? == expected
+        for broken in ["translate/testdata/toy.model", "translate/testdata/none"] {
+            assert try { shrink(broken, target)?; false } catch { Error { .. } => true }
+        }
+        assert std.sys.Fs.read(target)? == expected
+    }
+}
+
+/// Where the model and the library are: `YOMIBENTO_DATA` as the program has it. `.None` when absent.
+priv fn installed() -> Option<(str, str)> needs { std.sys.Fs, std.sys.Env } {
+    let data = std.sys.Env.var("YOMIBENTO_DATA") ?? "${std.sys.Env.var("HOME") ?? ""}/.local/share/yomibento"
+    let model = "$data/models/sugoi"
+    let library = "$data/lib/libctranslate2.so"
+    if !(std.sys.Fs.exists("$model/model.bin") ?? false) || !(std.sys.Fs.exists(library) ?? false) { return .None }
+    .Some((model, library))
+}
+
+test "opening without a model fails with a reason" {
+    provide { Ct2, std.sys.SystemFs } {
+        let message = try { Translator.open("translate/testdata/none", "none.so")?.close(); "" } catch { Error { message } => message }
+        assert message.starts_with("no translation model")
+    }
+}
+
+/// Needs the installed model, and `libyomibento_ct2.so` beside the library.
+test "the installed model translates, and a missing library is a reason" {
+    provide { Ct2, std.sys.SystemFs, std.sys.SystemEnv } {
+        if installed() is .Some(found) {
+            let message = try { Translator.open(found.0, "none.so")?.close(); "" } catch { Error { message } => message }
+            assert message.contains("none.so")
+            let t = Translator.open(found.0, found.1)?
+            assert t.translate("こんにちは。")? == "It's good to see you."
+            assert t.translate("こんにちは。\n\n今日はいい天気ですね。")? == "It's good to see you. It's a nice day today."
+            assert t.translate(" \n　")? == ""
+            t.close()
+        }
+    }
+}

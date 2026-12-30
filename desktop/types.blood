@@ -1,0 +1,39 @@
+namespace yomibento.desktop
+
+/// Positions and sizes are in desktop units. `capture` answers real pixels, `scale` times as many.
+pub struct Monitor { pub name: str, pub x: i32, pub y: i32, pub width: i32, pub height: i32, pub scale: f64, pub primary: bool }
+
+/// A rectangle in desktop units.
+@derive(Copy, Eq)
+pub struct Area { pub x: i32, pub y: i32, pub width: i32, pub height: i32 }
+
+/// The window in front.
+pub struct Window {
+    pub pid: u32
+    pub title: str
+    pub class: str
+    pub monitor: str
+    pub x: i32
+    pub y: i32
+    pub width: i32
+    pub height: i32
+    pub fullscreen: bool
+    /// Hides its whole monitor, whether or not it calls itself full screen.
+    pub covers: bool
+    pub maximized: bool
+    /// Has a title bar or border.
+    pub decorated: bool
+    /// A panel or the desktop itself.
+    pub shell: bool
+    /// Its X11 id, or 0 for a Wayland window.
+    pub x11: u64
+}
+
+/// RGBA, rows without gaps.
+pub struct Picture { pub width: u32, pub height: u32, pub pixels: Vec<u8> }
+
+/// Something the desktop would not do; the message is for the person.
+@derive(Show)
+pub struct Unavailable { pub message: str }
+
+pub fn unavailable(text: str) -> Unavailable { Unavailable { message: text.clone() } }

@@ -1,0 +1,42 @@
+namespace yomibento.desktop
+
+/// Where a symbolic link points, or nothing.
+pub fn link_target(path: str) -> str needs { Posix } {
+    provide { std.mem.Arena } {
+        try {
+            let into = Vec.filled<u8>(4096, 0)
+            let n = Posix.readlink(std.ffi.CStr.from_str(path)?, mut into.items.slice_mut(0, 4096), 4096)
+            if n <= 0 { "" } else { into.truncate(n.to_u64()); std.text.from_utf8(into) ?? "" }
+        } catch { std.Malformed { .. } => "" }
+    }
+}
+
+/// The file name of a program, without the note Linux adds once it was replaced on disk.
+priv fn base_name(path: str) -> str {
+    let parts = path.replace(" (deleted)", "").split("/")
+    if parts.len() > 0 { parts[parts.len() - 1].clone() } else { "" }
+}
+
+pub fn process(pid: u32) -> Option<Process> needs { Posix, std.sys.Fs } {
+    try {
+        let text = std.sys.Fs.read_text("/proc/$pid/stat")?
+        parse_stat(text, pid, base_name(link_target("/proc/$pid/exe")))
+    } catch {
+        std.sys.IoError { .. } => .None
+        std.Malformed { .. } => .None
+    }
+}
+
+pub fn processes() -> Vec<Process> needs { Posix, std.sys.Fs } {
+    let out: Vec<Process> = []
+    try {
+        for entry in std.sys.Fs.list("/proc")? {
+            let pid = try { std.num.parse_u64(entry.name)? } catch {
+                std.Malformed { .. } => 0
+                std.Overflow { .. } => 0
+            }
+            if pid != 0 && process(pid.to_u32()) is .Some(p) { out.push(move p) }
+        }
+    } catch { std.sys.IoError { .. } => {} }
+    out
+}

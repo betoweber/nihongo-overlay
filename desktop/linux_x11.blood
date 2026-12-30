@@ -1,0 +1,259 @@
+namespace yomibento.desktop
+
+// Xlib calls and struct layouts follow eduardozf/Bloodshot (MIT), app/x11.blood;
+// see third_party/shots/LICENSE.
+
+@derive(Copy) @repr(transparent) pub struct Display { priv raw: u64 }
+
+pub shareable extern service Xlib {
+    fn open_display(name: Option<std.ffi.CStr>) -> Option<Display> = "XOpenDisplay";
+    fn close_display(d: Display) -> i32 = "XCloseDisplay";
+    fn root_window(d: Display) -> u64 = "XDefaultRootWindow";
+    fn intern(d: Display, name: std.ffi.CStr, only_if: i32) -> u64 = "XInternAtom";
+    fn atom_name(d: Display, atom: u64) -> u64 = "XGetAtomName";
+    fn get_property(d: Display, w: u64, prop: u64, offset: i64, length: i64, delete: i32, req: u64, mut kind: u64, mut format: i32, mut items: u64, mut after: u64, mut data: u64) -> i32 = "XGetWindowProperty";
+    fn free(p: u64) -> i32 = "XFree";
+    fn geometry(d: Display, w: u64, mut root: u64, mut x: i32, mut y: i32, mut wd: u32, mut ht: u32, mut bw: u32, mut depth: u32) -> i32 = "XGetGeometry";
+    fn translate(d: Display, src: u64, dst: u64, x: i32, y: i32, mut dx: i32, mut dy: i32, mut child: u64) -> i32 = "XTranslateCoordinates";
+    fn get_image(d: Display, w: u64, x: i32, y: i32, wd: u32, ht: u32, planes: u64, format: i32) -> u64 = "XGetImage";
+    fn monitors(d: Display, w: u64, active: i32, mut n: i32) -> u64 = "XRRGetMonitors";
+    fn free_monitors(p: u64) = "XRRFreeMonitors";
+    fn simple_window(d: Display, parent: u64, x: i32, y: i32, w: u32, h: u32, border: u32, edge: u64, back: u64) -> u64 = "XCreateSimpleWindow";
+    fn change_property(d: Display, w: u64, prop: u64, kind: u64, format: i32, mode: i32, @ptr data: [u8], n: i32) -> i32 = "XChangeProperty";
+    fn map_raised(d: Display, w: u64) -> i32 = "XMapRaised";
+    fn focus(d: Display, w: u64, revert: i32, time: u64) -> i32 = "XSetInputFocus";
+    fn destroy_window(d: Display, w: u64) -> i32 = "XDestroyWindow";
+    fn sync(d: Display, discard: i32) -> i32 = "XSync";
+    fn set_error_handler(f: u64) -> u64 = "XSetErrorHandler";
+    @c_symbol("yomibento_desktop_x_error") fn on_error() -> std.ffi.CFn<u64>;
+    fn use_error_handler(f: std.ffi.CFn<u64>) -> u64 = "XSetErrorHandler";
+}
+
+/// Calls through a pointer, for libXRes, which not every system has.
+pub shareable extern service XRes {
+    @indirect fn query(fp: u64, d: Display, n: i64, @ptr spec: [u8], mut count: i64, mut values: u64) -> i32;
+    @indirect fn pid(fp: u64, value: u64) -> i32;
+    @indirect fn destroy(fp: u64, n: i64, values: u64);
+}
+
+/// Xlib's default handler ends the process, and other programs' windows vanish at any moment.
+@c_fn("yomibento_desktop_x_error")
+pub fn on_x_error(_display: u64, _event: u64) -> i32 { 0 }
+
+priv fn peek_u32(at: u64) -> u32 needs { std.Unsafe } { std.ffi.Ptr.from_raw<u32>(at).read_at(0) }
+priv fn peek_i32(at: u64) -> i32 needs { std.Unsafe } { peek_u32(at).to_i32() }
+priv fn peek(at: u64) -> u64 needs { std.Unsafe } { std.ffi.Ptr.from_raw<u64>(at).read_at(0) }
+
+pub fn c_text(at: u64) -> str needs { std.Unsafe } {
+    if at == 0 { return "" }
+    let p = std.ffi.Ptr.from_raw<u8>(at)
+    let out: Vec<u8> = []
+    for i in 0..4096 {
+        let b = p.read_at(i)
+        if b == 0 { break }
+        out.push(b)
+    }
+    std.text.from_utf8(out) ?? ""
+}
+
+/// An open X connection with our error handler in place.
+@derive(Copy)
+pub struct X { pub d: Display, pub root: u64, priv old: u64 }
+
+pub fn X.open() -> Option<X> needs { Xlib } {
+    let .Some(d) = Xlib.open_display(.None) else { return .None }
+    let old = Xlib.use_error_handler(Xlib.on_error())
+    .Some(X { d, root: Xlib.root_window(d), old })
+}
+
+pub fn X.close(x: X) needs { Xlib } {
+    let _ = Xlib.sync(x.d, 0)
+    let _ = Xlib.close_display(x.d)
+    let _ = Xlib.set_error_handler(x.old)
+}
+
+priv fn X.atom(x: X, name: str) -> u64 needs { Xlib } {
+    provide { std.mem.Arena } {
+        try { Xlib.intern(x.d, std.ffi.CStr.from_str(name)?, 0) } catch { std.Malformed { .. } => 0 }
+    }
+}
+
+/// A property's bytes. Xlib hands 32-bit items over as C `long`s, eight bytes each.
+priv fn X.property(x: X, w: u64, name: str) -> Vec<u8> needs { Xlib, std.Unsafe } {
+    let kind: u64 = 0
+    let format: i32 = 0
+    let items: u64 = 0
+    let after: u64 = 0
+    let data: u64 = 0
+    if Xlib.get_property(x.d, w, x.atom(name), 0, 4096, 0, 0, mut kind, mut format, mut items, mut after, mut data) != 0 || data == 0 { return [] }
+    let n = items * (if format == 32 { 8 } else { (format / 8).to_u64() })
+    let p = std.ffi.Ptr.from_raw<u8>(data)
+    let out: Vec<u8> = Vec.with_capacity(n)
+    for i in 0..n { out.push(p.read_at(i)) }
+    let _ = Xlib.free(data)
+    out
+}
+
+priv fn words(bytes: [u8]) -> Vec<u64> {
+    let out: Vec<u64> = []
+    for i in 0..bytes.len() / 8 { out.push(std.bytes.load_u64_le(bytes, i * 8)) }
+    out
+}
+
+priv fn until_zero(bytes: [u8], from: u64) -> str {
+    let out: Vec<u8> = []
+    for i in from..bytes.len() {
+        if bytes[i] == 0 { break }
+        out.push(bytes[i])
+    }
+    std.text.from_utf8(out) ?? ""
+}
+
+pub fn X.monitors(x: X) -> Vec<Monitor> needs { Xlib, std.Unsafe } {
+    let n: i32 = 0
+    let list = Xlib.monitors(x.d, x.root, 1, mut n)
+    let out: Vec<Monitor> = []
+    if list == 0 { return out }
+    for i in 0..std.num.max(n, 0).to_u64() {
+        let at = list + i * 56
+        let name = Xlib.atom_name(x.d, peek(at))
+        out.push(Monitor { name: c_text(name), primary: peek_u32(at + 8) != 0, x: peek_i32(at + 20), y: peek_i32(at + 24), width: peek_i32(at + 28), height: peek_i32(at + 32), scale: 1.0 })
+        if name != 0 { let _ = Xlib.free(name) }
+    }
+    Xlib.free_monitors(list)
+    let any = false
+    for m in out { if m.primary { any = true } }
+    // A server with no monitor marked as primary still has a first one.
+    if !any && out.len() > 0 { out[0].primary = true }
+    out
+}
+
+/// The process the server itself knows to be behind a window, or 0. Unlike `_NET_WM_PID`, which the
+/// program writes, this holds inside sandboxes that number processes their own way.
+priv fn X.client_pid(x: X, w: u64) -> u32 needs { Xlib, XRes, Posix, std.Unsafe } {
+    provide { std.mem.Arena } {
+        try {
+            let lib = Posix.dlopen(std.ffi.CStr.from_str("libXRes.so.1")?, 2)
+            if lib == 0 { return 0 }
+            let query = Posix.dlsym(lib, std.ffi.CStr.from_str("XResQueryClientIds")?)
+            let pid_of = Posix.dlsym(lib, std.ffi.CStr.from_str("XResGetClientPid")?)
+            let destroy = Posix.dlsym(lib, std.ffi.CStr.from_str("XResClientIdsDestroy")?)
+            if query == 0 || pid_of == 0 || destroy == 0 { return 0 }
+            let spec = Vec.filled<u8>(16, 0)
+            std.bytes.store_u64_le(mut spec.items, 0, w)
+            std.bytes.store_u32_le(mut spec.items, 8, 2)
+            let count: i64 = 0
+            let values: u64 = 0
+            if XRes.query(query, x.d, 1, spec.view_of(), mut count, mut values) != 0 || values == 0 { return 0 }
+            let found = if count > 0 { XRes.pid(pid_of, values) } else { 0 }
+            XRes.destroy(destroy, count, values)
+            std.num.max(found, 0).to_u32()
+        } catch { std.Malformed { .. } => 0 }
+    }
+}
+
+/// The window the window manager calls active, if any.
+pub fn X.active(x: X, monitors: [Monitor]) -> Option<Window> needs { Xlib, XRes, Posix, std.Unsafe } {
+    let active = words(x.property(x.root, "_NET_ACTIVE_WINDOW").view_of())
+    if active.is_empty() || active[0] == 0 { return .None }
+    let w = active[0]
+    let root: u64 = 0
+    let left: i32 = 0
+    let top: i32 = 0
+    let width: u32 = 0
+    let height: u32 = 0
+    let border: u32 = 0
+    let depth: u32 = 0
+    if Xlib.geometry(x.d, w, mut root, mut left, mut top, mut width, mut height, mut border, mut depth) == 0 { return .None }
+    let child: u64 = 0
+    if Xlib.translate(x.d, w, x.root, 0, 0, mut left, mut top, mut child) == 0 { return .None }
+    // Never `_NET_WM_PID`: the program writes it, and a wrong number would stop someone else.
+    let pid = x.client_pid(w)
+    // WM_CLASS is two strings in a row: the instance, then the class.
+    let classes = x.property(w, "WM_CLASS")
+    let class = until_zero(classes.view_of(), std.bytes.of_str(until_zero(classes.view_of(), 0)).len() + 1)
+    let title = until_zero(x.property(w, "_NET_WM_NAME").view_of(), 0)
+    if title.is_empty() { title = until_zero(x.property(w, "WM_NAME").view_of(), 0) }
+    let state = words(x.property(w, "_NET_WM_STATE").view_of())
+    let fullscreen = state.contains(x.atom("_NET_WM_STATE_FULLSCREEN"))
+    let maximized = state.contains(x.atom("_NET_WM_STATE_MAXIMIZED_VERT")) || state.contains(x.atom("_NET_WM_STATE_MAXIMIZED_HORZ"))
+    let decorated = false
+    for edge in words(x.property(w, "_NET_FRAME_EXTENTS").view_of()) { if edge != 0 { decorated = true } }
+    let shell = false
+    for t in words(x.property(w, "_NET_WM_WINDOW_TYPE").view_of()) {
+        if t == x.atom("_NET_WM_WINDOW_TYPE_DESKTOP") || t == x.atom("_NET_WM_WINDOW_TYPE_DOCK") { shell = true }
+    }
+    let wide = width.to_i32()
+    let tall = height.to_i32()
+    .Some(Window {
+        pid, title, class, fullscreen, maximized, decorated, shell, x: left, y: top, width: wide, height: tall, x11: w
+        monitor: monitor_at(monitors, left, top, wide, tall), covers: covers(monitors, left, top, wide, tall)
+    })
+}
+
+/// The panels in sight. One under a full-screen window is not.
+pub fn X.bars(x: X) -> Vec<Area> needs { Xlib, std.Unsafe } {
+    let found: Vec<Area> = []
+    let full: Vec<Area> = []
+    for w in words(x.property(x.root, "_NET_CLIENT_LIST").view_of()) {
+        let state = words(x.property(w, "_NET_WM_STATE").view_of())
+        if state.contains(x.atom("_NET_WM_STATE_HIDDEN")) { continue }
+        let dock = words(x.property(w, "_NET_WM_WINDOW_TYPE").view_of()).contains(x.atom("_NET_WM_WINDOW_TYPE_DOCK"))
+        if !dock && !state.contains(x.atom("_NET_WM_STATE_FULLSCREEN")) { continue }
+        let (root, child) = (0u64, 0u64)
+        let (left, top) = (0i32, 0i32)
+        let (width, height, border, depth) = (0u32, 0u32, 0u32, 0u32)
+        if Xlib.geometry(x.d, w, mut root, mut left, mut top, mut width, mut height, mut border, mut depth) == 0 { continue }
+        if Xlib.translate(x.d, w, x.root, 0, 0, mut left, mut top, mut child) == 0 { continue }
+        let at = Area { x: left, y: top, width: width.to_i32(), height: height.to_i32() }
+        if dock { found.push(at) } else { full.push(at) }
+    }
+    [b for b in found if !under(b, full.view_of())]
+}
+
+/// A window of one pixel, with the keyboard, that belongs to the program called `class`.
+pub fn X.front_window(x: X, class: str) -> u64 needs { Xlib, Posix, std.sys.Clock } {
+    let w = Xlib.simple_window(x.d, x.root, 0, 0, 1, 1, 0, 0, 0)
+    let names = std.bytes.of_str("$class\0$class\0")
+    let _ = Xlib.change_property(x.d, w, x.atom("WM_CLASS"), x.atom("STRING"), 8, 0, names.view_of(), names.len().to_i32())
+    let pid = Vec.filled<u8>(8, 0)
+    std.bytes.store_u64_le(mut pid.items, 0, Posix.getpid().to_u64())
+    let _ = Xlib.change_property(x.d, w, x.atom("_NET_WM_PID"), x.atom("CARDINAL"), 32, 0, pid.view_of(), 1)
+    let _ = Xlib.map_raised(x.d, w)
+    let _ = Xlib.sync(x.d, 0)
+    std.sys.Clock.sleep(std.time.millis(150))
+    let _ = Xlib.focus(x.d, w, 1, 0)
+    let _ = Xlib.sync(x.d, 0)
+    w
+}
+
+pub fn X.drop_window(x: X, w: u64) needs { Xlib } {
+    let _ = Xlib.destroy_window(x.d, w)
+    let _ = Xlib.sync(x.d, 0)
+}
+
+/// The pid of X window `w`, the way `active` finds it, without the rest.
+pub fn X.claimed_pid(x: X, w: u64) -> u32 needs { Xlib, std.Unsafe } {
+    let claimed = words(x.property(w, "_NET_WM_PID").view_of())
+    if claimed.is_empty() { 0 } else { claimed[0].to_u32() }
+}
+
+pub fn X.picture(x: X, m: Monitor, path: str) -> Size needs { Xlib, Posix, std.Unsafe, std.sys.Fs } fails { Unavailable } {
+    let image = Xlib.get_image(x.d, x.root, m.x, m.y, m.width.to_u32(), m.height.to_u32(), 0xFFFFFFFFFFFFFFFF, 2)
+    if image == 0 { fail unavailable("The X server would not give a picture of the screen.") }
+    let width = peek_u32(image).to_u64()
+    let height = peek_u32(image + 4).to_u64()
+    let data = peek(image + 16)
+    let stride = peek_u32(image + 44).to_u64()
+    let bits = peek_u32(image + 48)
+    let red = peek(image + 56)
+    let layout: Layout = if red == 0xFF0000 { .Bgr } else if red == 0xFF { .Rgb } else if red == 0x3FF00000 { .Rgb30High } else { .Rgb30Low }
+    let size = Size { width: width.to_u32(), height: height.to_u32() }
+    defer {
+        let _ = Xlib.free(data)
+        let _ = Xlib.free(image)
+    }
+    if bits != 32 { fail unavailable("This screen's colour depth is not supported.") }
+    stream_rgba(.Memory(data), size, stride, layout, path)?
+    size
+}

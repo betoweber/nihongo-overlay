@@ -1,0 +1,108 @@
+/// The worker protocol: one JSON object a line, both ways.
+namespace yomibento.overlay
+
+@derive(std.Json)
+pub struct Part { pub text: str = "", pub note: str = "" }
+
+@derive(std.Json)
+pub struct Sense {
+    pub pos_text: Vec<str> = []
+    pub misc_text: Vec<str> = []
+    pub gloss: Vec<str> = []
+    pub info: Vec<str> = []
+    pub example: Option<Vec<str>>
+    pub short_for: Option<Vec<str>> = .None
+}
+
+@derive(std.Json)
+pub struct Entry {
+    pub id: i64 = 0
+    pub kanji: Vec<str> = []
+    pub kana: Vec<str> = []
+    pub common: bool = false
+    pub senses: Vec<Sense> = []
+}
+
+@derive(std.Json)
+pub struct Kanji {
+    pub literal: str = ""
+    pub on: Vec<str> = []
+    pub kun: Vec<str> = []
+    pub meaning: Vec<str> = []
+    pub strokes: Option<i64>
+    pub jlpt: Option<i64>
+    pub grade: Option<i64>
+}
+
+@derive(std.Json)
+pub struct Word {
+    pub surface: str
+    pub plain: bool = false
+    pub kana: str = ""
+    pub romaji: str = ""
+    pub base: str = ""
+    pub r#type: str = ""
+    pub note: str = ""
+    pub parts: Vec<Part> = []
+    pub entries: Vec<Entry> = []
+    pub kanji: Vec<Kanji> = []
+}
+
+@derive(std.Json)
+pub struct Line {
+    pub text: str = ""
+    pub words: Vec<Word> = []
+    pub translation: str = ""
+}
+
+@derive(std.Json)
+pub struct Reply {
+    pub id: u64 = 0
+    pub event: str = ""
+    pub blocks: Vec<str> = []
+    /// `[x, y, width, height]` of the first block, in pixels of the picture.
+    pub boxes: Vec<Vec<i64>> = []
+    pub line: Option<Line>
+    pub text: str = ""
+    pub message: str = ""
+}
+
+pub fn parse_reply(text: str) -> Option<Reply> {
+    try { .Some(std.json.decode<Reply>(text)?) } catch { _ => .None }
+}
+
+@derive(std.Json)
+pub struct ReadRequest {
+    pub id: u64
+    pub op: str = "read"
+    pub image: str
+    pub width: u64
+    pub height: u64
+    pub translate: bool
+}
+
+@derive(std.Json)
+pub struct AnalyzeRequest {
+    pub id: u64
+    pub op: str = "analyze"
+    pub text: str
+    pub translate: bool
+}
+
+/// Cuts the whole lines out of what has arrived, leaving the unfinished rest.
+pub fn take_lines(mut pending: Vec<u8>) -> Vec<str> {
+    let out: Vec<str> = []
+    let start: u64 = 0
+    for i in 0..pending.len() {
+        if pending[i] == '\n' {
+            out.push(std.text.from_utf8_slice(pending.view_of()[start..i]) ?? "")
+            start = i + 1
+        }
+    }
+    if start > 0 {
+        let rest: Vec<u8> = []
+        for i in start..pending.len() { rest.push(pending[i]) }
+        pending = move rest
+    }
+    move out
+}

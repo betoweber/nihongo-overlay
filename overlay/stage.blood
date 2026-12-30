@@ -1,0 +1,212 @@
+/// The screen, the strip's window, the shortcuts and what happens to them: X11 on Linux, the
+/// system's own way elsewhere. The rest of the program does not know which.
+namespace yomibento.overlay
+
+pub struct Stage {
+    /// On Linux only.
+    priv conn: Option<Conn>
+    priv window: Option<Win>
+    priv marker: Option<Win>
+    priv server: i32
+    priv grabbed: Vec<(Bound, u64)>
+    priv typing: bool
+    /// What X11 asks to see again after covering it.
+    priv canvas: Option<Canvas>
+    /// The shape the strip's window has been cut to.
+    priv shape: Vec<u8>
+    priv shown: bool
+    priv aimed: Area
+}
+
+/// Why there is no stage: another copy was faster, or there is no screen.
+@derive(Show)
+pub enum Absent { Running, NoDisplay }
+
+pub fn Stage.open(server: i32) -> Stage needs { Host } fails { Absent } {
+    let conn: Option<Conn> = .None
+    if std.os.target() is .Linux {
+        conn = Conn.open()
+        if conn is .None { fail Absent.NoDisplay }
+    } else if Native.open() == 0 { fail Absent.Running }
+    Stage { conn, window: .None, marker: .None, server, grabbed: [], typing: false, canvas: .None, shape: [], shown: false, aimed: Area { x: 0, y: 0, w: 1280, h: 720 } }
+}
+
+/// Every monitor. Never empty.
+pub fn Stage.monitors(s: Stage) -> Vec<Monitor> needs { Host } {
+    if std.os.target() is .Linux { return if s.conn is .Some(c) { c.monitors() } else { [] } }
+    let buffer = Vec.filled<u8>(4096, 0)
+    let n = Native.monitors(mut buffer.items.slice_mut(0, 4096))
+    let found = monitors_from(answer(buffer.view_of(), n))
+    if found.is_empty() { found.push(Monitor { name: "", area: Area { x: 0, y: 0, w: 1280, h: 720 }, scale: 1.0 }) }
+    move found
+}
+
+/// From here on the strip belongs to this monitor.
+pub fn Stage.aim(mut s: Stage, m: Monitor) needs { Host } {
+    s.aimed = m.area
+    if std.os.target() is .Linux { return }
+    provide { std.mem.Arena } { try { Native.aim(std.ffi.CStr.from_str(m.name)?) } catch { std.Malformed { .. } => {} } }
+}
+
+/// How much larger than usual things are drawn on this monitor.
+pub fn Stage.scale(s: Stage, m: Monitor) -> f64 needs { Host } {
+    if std.os.target() is .Linux { return if s.conn is .Some(c) { c.scale(m.area) } else { 1.0 } }
+    if m.scale > 1.0 { return std.num.clamp(m.scale, 1.0, 4.0) }
+    scale_for(0, std.num.min(m.area.w, m.area.h))
+}
+
+/// Whether what is transparent in the strip shows what is behind it.
+pub fn Stage.see_through(s: Stage) -> bool { if s.conn is .Some(c) { c.argb != 0 } else { true } }
+
+pub fn Stage.is_shown(s: Stage) -> bool { s.shown }
+
+/// Shows these pixels at a place on the desktop.
+pub fn Stage.show(mut s: Stage, x: i32, y: i32, move canvas: Canvas) needs { Host } {
+    s.shown = true
+    if !(std.os.target() is .Linux) {
+        Native.show(x - s.aimed.x, y - s.aimed.y, canvas.width.to_i32(), canvas.height.to_i32(), canvas.pixels.view_of())
+        return
+    }
+    let .Some(c) = s.conn else { return }
+    if s.window is .Some(w) {
+        c.place(w, x, y, canvas.width, canvas.height)
+        c.cut(w, canvas.pixels.view_of(), canvas.width, canvas.height, mut s.shape)
+        c.present(w, canvas.pixels.view_of(), canvas.width, canvas.height)
+    } else {
+        let w = c.window("Yomibento", x, y, canvas.width, canvas.height)
+        s.shape.clear()
+        c.cut(w, canvas.pixels.view_of(), canvas.width, canvas.height, mut s.shape)
+        c.show(w)
+        c.present(w, canvas.pixels.view_of(), canvas.width, canvas.height)
+        s.window = .Some(w)
+    }
+    s.canvas = .Some(move canvas)
+}
+
+/// Moves the strip as it is.
+pub fn Stage.move_to(s: Stage, x: i32, y: i32) needs { Host } {
+    if !(std.os.target() is .Linux) { Native.shift(x - s.aimed.x, y - s.aimed.y) }
+    else if s.conn is .Some(c) && s.window is .Some(w) { c.move_to(w, x, y) }
+}
+
+/// Shows a second picture, under the strip, that the mouse goes through. Not where nothing can be
+/// seen through it.
+pub fn Stage.mark(mut s: Stage, x: i32, y: i32, canvas: Canvas) needs { Host } {
+    s.unmark()
+    if !s.see_through() { return }
+    if !(std.os.target() is .Linux) {
+        Native.mark(x - s.aimed.x, y - s.aimed.y, canvas.width.to_i32(), canvas.height.to_i32(), canvas.pixels.view_of())
+        return
+    }
+    let .Some(c) = s.conn else { return }
+    let w = c.window("Yomibento: the text", x, y, canvas.width, canvas.height)
+    c.untouchable(w)
+    c.show(w)
+    c.present(w, canvas.pixels.view_of(), canvas.width, canvas.height)
+    if s.window is .Some(strip) { c.show(strip) }
+    s.marker = .Some(w)
+}
+
+pub fn Stage.unmark(mut s: Stage) needs { Host } {
+    if !(std.os.target() is .Linux) { Native.mark(0, 0, 0, 0, []) }
+    else if std.mem.take(mut s.marker) is .Some(w) && s.conn is .Some(c) { c.destroy(w) }
+}
+
+pub fn Stage.hide(mut s: Stage) needs { Host } {
+    s.shown = false
+    s.canvas = .None
+    s.unmark()
+    if !(std.os.target() is .Linux) { Native.hide() }
+    else if std.mem.take(mut s.window) is .Some(w) && s.conn is .Some(c) { c.destroy(w) }
+}
+
+/// A hand over what can be clicked.
+pub fn Stage.pointing(mut s: Stage, hand: bool) needs { Host } {
+    if std.os.target() is .Linux {
+        if s.conn is .Some(c) && s.window is .Some(w) {
+            let next = w
+            c.pointing(mut next, hand)
+            s.window = .Some(next)
+        }
+    } else { Native.pointing(if hand { 1 } else { 0 }) }
+}
+
+/// Takes a shortcut from the whole desktop. False when it is no shortcut or somebody else has it.
+pub fn Stage.grab(mut s: Stage, which: u64, text: str) -> bool needs { Host } {
+    if std.os.target() is .Linux {
+        if s.conn is .Some(c) && c.grab(text) is .Some(b) {
+            s.grabbed.push((b, which))
+            return true
+        }
+        return false
+    }
+    let .Some((mods, key)) = parse_keys(text) else { return false }
+    provide { std.mem.Arena } {
+        try { Native.grab(which.to_i32(), mods, std.ffi.CStr.from_str(key)?) != 0 } catch { std.Malformed { .. } => false }
+    }
+}
+
+pub fn Stage.ungrab(mut s: Stage) needs { Host } {
+    if std.os.target() is .Linux { if s.conn is .Some(c) { for g in s.grabbed { c.ungrab(g.0) } } }
+    else { Native.ungrab(0); Native.ungrab(1) }
+    s.grabbed = []
+}
+
+/// Every key comes to us as `Typed` until `ignore_keys`. False when another program holds the keyboard.
+pub fn Stage.take_keys(mut s: Stage) -> bool needs { Host } {
+    s.typing = if std.os.target() is .Linux { if s.conn is .Some(c) && s.window is .Some(w) { c.take_keys(w) } else { false } } else { Native.take_keys() != 0 }
+    s.typing
+}
+
+pub fn Stage.ignore_keys(mut s: Stage) needs { Host } {
+    if !s.typing { return }
+    s.typing = false
+    if std.os.target() is .Linux { if s.conn is .Some(c) { c.ignore_keys() } } else { Native.ignore_keys() }
+}
+
+pub fn Stage.pointer_held(s: Stage) -> bool needs { Host } {
+    if std.os.target() is .Linux { if s.conn is .Some(c) { c.pointer_held() } else { false } } else { Native.pointer_held() != 0 }
+}
+
+/// Waits up to `ms` (-1: until something happens) for what comes next.
+pub fn Stage.wait(mut s: Stage, worker: Option<i32>, ms: i32) -> Vec<Happening> needs { Host } {
+    let out: Vec<Happening> = []
+    if !(std.os.target() is .Linux) {
+        let buffer = Vec.filled<u8>(128, 0)
+        let n = Native.wait(ms, mut buffer.items.slice_mut(0, 128))
+        if happening(answer(buffer.view_of(), n)) is .Some(h) { out.push(h.clone()) }
+        return move out
+    }
+    let .Some(c) = s.conn else { return [] }
+    let ev = Event.new()
+    if c.next(mut ev) {
+        if s.told(ev) is .Some(h) { out.push(h.clone()) }
+        return move out
+    }
+    let fds: Vec<i32> = [Xlib.connection(c.d), s.server]
+    if worker is .Some(fd) { fds.push(fd) }
+    let ready = wait_input(fds, ms)
+    if ready[1] { out.push(.Command(take_command(s.server))) }
+    if ready.len() > 2 && ready[2] { out.push(.Worker) }
+    move out
+}
+
+priv fn Stage.told(s: Stage, ev: Event) -> Option<Happening> needs { Host } {
+    let .Some(c) = s.conn else { return .None }
+    match ev.kind() {
+        KEY_PRESS if s.typing => .Some(.Typed { mods: ev.mods(), key: c.key_name(ev.detail()) })
+        KEY_PRESS => {
+            let found: Option<Happening> = .None
+            for g in s.grabbed { if g.0.matches(ev.detail(), ev.mods()) { found = .Some(.Shortcut(g.1)) } }
+            move found
+        }
+        BUTTON_PRESS => .Some(.Pressed { button: ev.detail(), x: ev.x().to_i64(), y: ev.y().to_i64(), across: ev.across().to_i64(), down: ev.down().to_i64() })
+        BUTTON_RELEASE if ev.detail() == 1 => .Some(.Released)
+        MOTION => .Some(.Moved { x: ev.x().to_i64(), y: ev.y().to_i64(), across: ev.across().to_i64(), down: ev.down().to_i64() })
+        EXPOSE => {
+            if s.window is .Some(w) && s.canvas is .Some(k) { c.present(w, k.pixels.view_of(), k.width, k.height) }
+            .None
+        }
+        _ => .None
+    }
+}

@@ -1,0 +1,124 @@
+namespace yomibento.desktop
+
+// The libdbus calls follow eduardozf/Bloodshot (MIT), frames/bus.blood and app/portal.blood;
+// see third_party/shots/LICENSE.
+
+@derive(Copy) @repr(transparent) pub struct Conn { priv raw: u64 }
+@derive(Copy) @repr(transparent) pub struct Message { priv raw: u64 }
+
+pub shareable extern service DBus {
+    fn session(kind: i32, error: u64) -> Option<Conn> = "dbus_bus_get_private";
+    fn keep_running(c: Conn, exit: u32) = "dbus_connection_set_exit_on_disconnect";
+    fn close(c: Conn) = "dbus_connection_close";
+    fn release(c: Conn) = "dbus_connection_unref";
+    fn own_name(c: Conn) -> Option<std.ffi.CStr> = "dbus_bus_get_unique_name";
+    fn method(to: std.ffi.CStr, path: std.ffi.CStr, face: std.ffi.CStr, name: std.ffi.CStr) -> Option<Message> = "dbus_message_new_method_call";
+    fn append_to(m: Message, @ptr mut it: [u8]) = "dbus_message_iter_init_append";
+    fn append_text(@ptr mut it: [u8], kind: i32, mut value: u64) -> u32 = "dbus_message_iter_append_basic";
+    fn append_number(@ptr mut it: [u8], kind: i32, mut value: u32) -> u32 = "dbus_message_iter_append_basic";
+    fn open(@ptr mut it: [u8], kind: i32, signature: Option<std.ffi.CStr>, @ptr mut sub: [u8]) -> u32 = "dbus_message_iter_open_container";
+    fn finish(@ptr mut it: [u8], @ptr mut sub: [u8]) -> u32 = "dbus_message_iter_close_container";
+    fn ask(c: Conn, m: Message, ms: i32, error: u64) -> Option<Message> = "dbus_connection_send_with_reply_and_block";
+    fn pump(c: Conn, ms: i32) -> u32 = "dbus_connection_read_write";
+    fn next(c: Conn) -> Option<Message> = "dbus_connection_pop_message";
+    fn member(m: Message) -> Option<std.ffi.CStr> = "dbus_message_get_member";
+    fn read_from(m: Message, @ptr mut it: [u8]) -> u32 = "dbus_message_iter_init";
+    fn kind(@ptr mut it: [u8]) -> i32 = "dbus_message_iter_get_arg_type";
+    fn step(@ptr mut it: [u8]) -> u32 = "dbus_message_iter_next";
+    fn enter(@ptr mut it: [u8], @ptr mut sub: [u8]) = "dbus_message_iter_recurse";
+    fn number(@ptr mut it: [u8], mut v: u32) = "dbus_message_iter_get_basic";
+    fn text(@ptr mut it: [u8], mut v: Option<std.ffi.CStr>) = "dbus_message_iter_get_basic";
+    fn unref(m: Message) = "dbus_message_unref";
+}
+
+/// A DBusMessageIter is 72 bytes on 64-bit Linux; this leaves room to spare.
+pub const ITER: u64 = 128
+
+/// A connection of our own, so that reading it takes nobody else's messages.
+pub fn connect() -> Conn needs { DBus } fails { Unavailable } {
+    let .Some(c) = DBus.session(0, 0) else { fail unavailable("There is no D-Bus session.") }
+    DBus.keep_running(c, 0)
+    c
+}
+
+pub fn disconnect(c: Conn) needs { DBus } {
+    DBus.close(c)
+    DBus.release(c)
+}
+
+pub fn new_call(to: str, path: str, face: str, name: str) -> Message needs { DBus, std.mem.Arena } fails { Unavailable } {
+    try {
+        let .Some(m) = DBus.method(std.ffi.CStr.from_str(to)?, std.ffi.CStr.from_str(path)?, std.ffi.CStr.from_str(face)?, std.ffi.CStr.from_str(name)?) else { fail unavailable("D-Bus is out of memory.") }
+        m
+    } catch {
+        std.Malformed { .. } => fail unavailable("Bad D-Bus name.")
+        _ => ?
+    }
+}
+
+pub fn add_text(mut it: Vec<u8>, text: str) needs { DBus, std.mem.Arena } {
+    try {
+        let p = std.ffi.CStr.from_str(text)?.as_ptr()
+        let _ = DBus.append_text(mut it.items.slice_mut(0, ITER), 's', mut p)
+    } catch { std.Malformed { .. } => {} }
+}
+
+/// Makes a call whose arguments are all strings.
+pub fn call_with(c: Conn, m: Message, args: [str]) -> Option<Message> needs { DBus, std.mem.Arena } {
+    let it = Vec.filled<u8>(ITER, 0)
+    DBus.append_to(m, mut it.items.slice_mut(0, ITER))
+    for a in args { add_text(mut it, a) }
+    let reply = DBus.ask(c, m, 2000, 0)
+    DBus.unref(m)
+    reply
+}
+
+/// The first argument of a message, if it is a string.
+pub fn first_text(m: Message) -> str needs { DBus } {
+    let it = Vec.filled<u8>(ITER, 0)
+    if DBus.read_from(m, mut it.items.slice_mut(0, ITER)) == 0 { return "" }
+    text_at(mut it)
+}
+
+/// The text an iterator is at; empty when it is at something else.
+pub fn text_at(mut it: Vec<u8>) -> str needs { DBus } {
+    if DBus.kind(mut it.items.slice_mut(0, ITER)) != 's' { return "" }
+    let v: Option<std.ffi.CStr> = .None
+    DBus.text(mut it.items.slice_mut(0, ITER), mut v)
+    if v is .Some(s) { s.to_str() ?? "" } else { "" }
+}
+
+/// The first argument of a reply, if it is a whole number.
+pub fn first_number(m: Message) -> Option<u32> needs { DBus } {
+    let it = Vec.filled<u8>(ITER, 0)
+    if DBus.read_from(m, mut it.items.slice_mut(0, ITER)) == 0 || DBus.kind(mut it.items.slice_mut(0, ITER)) != 'i' { return .None }
+    let n: u32 = 0
+    DBus.number(mut it.items.slice_mut(0, ITER), mut n)
+    if n > 0x7FFFFFFF { .None } else { .Some(n) }
+}
+
+/// The numbers in a reply of shape `a{sv}`, by name.
+pub fn numbers(m: Message) -> Map<str, u32> needs { DBus } {
+    let out: Map<str, u32> = Map.new()
+    let it = Vec.filled<u8>(ITER, 0)
+    let list = Vec.filled<u8>(ITER, 0)
+    let pair = Vec.filled<u8>(ITER, 0)
+    let value = Vec.filled<u8>(ITER, 0)
+    if DBus.read_from(m, mut it.items.slice_mut(0, ITER)) == 0 || DBus.kind(mut it.items.slice_mut(0, ITER)) != 'a' { return out }
+    DBus.enter(mut it.items.slice_mut(0, ITER), mut list.items.slice_mut(0, ITER))
+    while DBus.kind(mut list.items.slice_mut(0, ITER)) == 'e' {
+        DBus.enter(mut list.items.slice_mut(0, ITER), mut pair.items.slice_mut(0, ITER))
+        let key: Option<std.ffi.CStr> = .None
+        DBus.text(mut pair.items.slice_mut(0, ITER), mut key)
+        if key is .Some(k) && DBus.step(mut pair.items.slice_mut(0, ITER)) != 0 {
+            DBus.enter(mut pair.items.slice_mut(0, ITER), mut value.items.slice_mut(0, ITER))
+            if DBus.kind(mut value.items.slice_mut(0, ITER)) == 'u' {
+                let n: u32 = 0
+                DBus.number(mut value.items.slice_mut(0, ITER), mut n)
+                out.insert(k.to_str() ?? "", n)
+            }
+        }
+        if DBus.step(mut list.items.slice_mut(0, ITER)) == 0 { break }
+    }
+    out
+}

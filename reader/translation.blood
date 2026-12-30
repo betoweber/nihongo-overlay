@@ -1,0 +1,32 @@
+/// The translation model, loaded the first time a translation is asked for.
+namespace yomibento.reader
+
+/// `.None` when no model is installed or it fails: the words are still of use without it.
+pub fn translation(mut held: Option<yomibento.translate.Translator>, places: Places, text: str) -> Option<str>
+    needs { std.sys.Fs, std.sys.Stdio, yomibento.translate.Ct2 }
+{
+    try {
+        if held is .None { held = .Some(yomibento.translate.Translator.open(places.translator, places.ctranslate)?) }
+        let .Some(translator) = held else { return .None }
+        // A sentence wraps over lines on screen; the model should see it whole.
+        let whole = text.replace("\n", "").replace("，", "、").replace("．", "。")
+        let said = translator.translate(whole)?
+        if loops(said) && !loops(whole) { return .None }
+        .Some(move said)
+    } catch { yomibento.translate.Error { message } => { std.sys.Stdio.eprintln("reader: no translation: $message"); .None } }
+}
+
+/// Whether a word comes back six times in a row. A model that is lost repeats itself until its room ends;
+/// no translation is better than that.
+pub fn loops(text: str) -> bool {
+    let words = [w.clone() for w in text.split(" ") if !w.is_empty()]
+    // One word, or a pair or three of them that go round.
+    for size: u64 in 1..4 {
+        let same: u64 = 0
+        for i in size..words.len() {
+            if words[i] == words[i - size] { same += 1 } else { same = 0 }
+            if same >= size * 5 { return true }
+        }
+    }
+    false
+}

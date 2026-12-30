@@ -1,0 +1,120 @@
+/// Groups the lines on a screen into blocks and puts the likely dialogue first.
+namespace yomibento.reader
+
+@derive(Copy)
+pub struct Rect { pub left: i64, pub top: i64, pub right: i64, pub bottom: i64 }
+
+pub struct Seen { pub text: str, pub at: Rect }
+
+priv struct Block { lines: Vec<str>, last: Rect, around: Rect, score: i64 = 0 }
+
+/// A block's lines joined by newlines, and the box around them in the picture's pixels.
+pub struct Found { pub text: str, pub around: Rect }
+
+priv fn union(a: Rect, b: Rect) -> Rect {
+    Rect {
+        left: std.num.min(a.left, b.left), top: std.num.min(a.top, b.top),
+        right: std.num.max(a.right, b.right), bottom: std.num.max(a.bottom, b.bottom),
+    }
+}
+
+priv fn far(a: i64, b: i64) -> i64 { if a > b { a - b } else { b - a } }
+
+/// Same size, just below, and aligned by the left edge or the centre.
+priv fn follows(l: Rect, last: Rect) -> bool {
+    let height = l.bottom - l.top
+    let above = last.bottom - last.top
+    // 0.6 < height / above < 1.6
+    height * 5 > above * 3 && height * 5 < above * 8 && (l.top - last.bottom) * 4 < height
+        && (far(l.left, last.left) < height || far(l.left + l.right, last.left + last.right) < height)
+}
+
+/// A column of vertical text: as wide, level at the top, and just to the left.
+priv fn beside(l: Rect, last: Rect) -> bool {
+    let width = l.right - l.left
+    let before = last.right - last.left
+    width * 5 > before * 3 && width * 5 < before * 8 && far(l.top, last.top) < width && l.right <= last.left + width / 2 && last.left - l.right < width
+}
+
+priv fn upright(r: Rect) -> bool { (r.bottom - r.top) * 2 >= (r.right - r.left) * 3 }
+
+/// Longer Japanese text, more kana and a sentence end look like dialogue rather than a menu. Latin
+/// letters count nothing: a long address beside one Japanese word is not a sentence.
+priv fn weigh(lines: [str]) -> i64 {
+    let score: i64 = 0
+    let ends = false
+    for line in lines {
+        for c: u32 in line.chars() {
+            score += if c >= 0x3041 && c <= 0x3096 { 3 } else if c >= 0x3005 && c <= 0x9FFF { 1 } else { 0 }
+            if c == '。' || c == '？' || c == '！' || c == '…' { ends = true }
+        }
+    }
+    if ends { score + 15 } else { score }
+}
+
+/// Whether a stretch without Japanese is a sentence of another language: two words, one of them in small letters.
+priv fn foreign(text: str) -> bool {
+    let words: u64 = 0
+    let small = false
+    let run = ""
+    let closed = "$text "
+    for c: u32 in closed.chars() {
+        if (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= 0xC0 && c <= 0x24F) { run.push(std.text.from_scalar(c)); continue }
+        if run.len >= 3 {
+            words += 1
+            if run == run.lower() { small = true }
+        }
+        run = ""
+    }
+    words >= 2 && small
+}
+
+/// The line without the sentences of another language around its Japanese, as a chat or a web page has
+/// them: they are no help to a learner of Japanese and lead the translation astray. A name that runs into the
+/// Japanese stays.
+pub fn japanese_part(line: str) -> str {
+    let first: Option<u64> = .None
+    let last: u64 = 0
+    for (at, c) in line.char_indices() {
+        let letter = std.text.from_scalar(c)
+        if is_japanese(letter) {
+            if first is .None { first = .Some(at) }
+            last = at + letter.len
+        }
+    }
+    let .Some(start) = first else { return line.clone() }
+    let from: u64 = 0
+    let to = line.len
+    if start > 0 && foreign(line[0..start]) {
+        let before = line.byte(start - 1).to_u32()
+        if !((before >= 'a' && before <= 'z') || (before >= 'A' && before <= 'Z')) { from = start }
+    }
+    if last < line.len && foreign(line[last..line.len]) {
+        let after = line.byte(last).to_u32()
+        if !((after >= 'a' && after <= 'z') || (after >= 'A' && after <= 'Z')) { to = last }
+    }
+    line[from..to].trim().clone()
+}
+
+pub fn blocks(move seen: Vec<Seen>) -> Vec<Found> {
+    // Columns are read from the right, lines from the top.
+    seen.sort_by { a, b => if upright(a.at) && upright(b.at) { b.at.left.cmp(a.at.left) } else { a.at.top.cmp(b.at.top) } }
+    let found: Vec<Block> = []
+    for line in move seen {
+        let text = japanese_part(line.text.trim())
+        if !is_japanese(text) { continue }
+        let home: Option<u64> = .None
+        for i in 0..found.len() {
+            let joins = if upright(line.at) { upright(found[i].last) && beside(line.at, found[i].last) } else { follows(line.at, found[i].last) }
+            if joins { home = .Some(i); break }
+        }
+        if home is .Some(i) {
+            found[i].lines.push(move text)
+            found[i].last = line.at
+            found[i].around = union(found[i].around, line.at)
+        } else { found.push(Block { lines: [move text], last: line.at, around: line.at }) }
+    }
+    for i in 0..found.len() { found[i].score = weigh(found[i].lines.view_of()) }
+    found.sort_by { a, b => b.score.cmp(a.score) }
+    [Found { text: std.text.join(b.lines, "\n"), around: b.around } for b in found]
+}

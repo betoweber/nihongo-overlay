@@ -1,0 +1,102 @@
+/// Windows and macOS, through native/shell_win.c and native/shell_mac.m. What each call does is in
+/// native/shell.h.
+namespace yomibento.overlay
+
+pub shareable extern service Native {
+    fn tell(command: std.ffi.CStr) -> i32 = "yomibento_shell_tell"
+    fn open() -> i32 = "yomibento_shell_open"
+    fn monitors(mut out: [u8]) -> i64 = "yomibento_shell_monitors"
+    fn front(mut out: [u8]) -> i64 = "yomibento_shell_front"
+    fn aim(monitor: std.ffi.CStr) = "yomibento_shell_aim"
+    fn show(x: i32, y: i32, w: i32, h: i32, @ptr pixels: [u32]) = "yomibento_shell_show"
+    fn shift(x: i32, y: i32) = "yomibento_shell_move"
+    fn hide() = "yomibento_shell_hide"
+    fn mark(x: i32, y: i32, w: i32, h: i32, @ptr pixels: [u32]) = "yomibento_shell_mark"
+    fn pointing(hand: i32) = "yomibento_shell_pointing"
+    fn grab(which: i32, mods: u32, key: std.ffi.CStr) -> i32 = "yomibento_shell_grab"
+    fn ungrab(which: i32) = "yomibento_shell_ungrab"
+    fn take_keys() -> i32 = "yomibento_shell_take_keys"
+    fn ignore_keys() = "yomibento_shell_ignore_keys"
+    fn pointer_held() -> i32 = "yomibento_shell_pointer_held"
+    fn wait(ms: i32, mut out: [u8]) -> i64 = "yomibento_shell_wait"
+    fn capture(monitor: std.ffi.CStr, path: std.ffi.CStr, mut width: u32, mut height: u32, mut why: [u8]) -> i32 = "yomibento_shell_capture"
+    fn font() -> i32 = "yomibento_shell_font"
+    fn font_free() = "yomibento_shell_font_free"
+    fn glyph(code: u32, size: u32, @ptr mut numbers: [i32], mut alpha: [u8]) -> i32 = "yomibento_shell_glyph"
+    fn worker_start(command: std.ffi.CStr) -> i32 = "yomibento_shell_worker_start"
+    fn worker_write(data: [u8]) -> i32 = "yomibento_shell_worker_write"
+    fn worker_read(mut out: [u8]) -> i64 = "yomibento_shell_worker_read"
+    fn worker_stop() = "yomibento_shell_worker_stop"
+    fn freeze(pid: u32) -> i32 = "yomibento_shell_freeze"
+    fn frozen() -> i32 = "yomibento_shell_frozen"
+    fn thaw() = "yomibento_shell_thaw"
+    fn guard(pid: u32) -> i32 = "yomibento_shell_guard"
+    fn append(path: std.ffi.CStr, data: [u8]) -> i32 = "yomibento_shell_append"
+    fn open_study() -> i32 = "yomibento_shell_open_study"
+    fn say(data: std.ffi.CStr, text: std.ffi.CStr) -> i32 = "yomibento_shell_say"
+    fn alert(text: std.ffi.CStr) = "yomibento_shell_alert"
+}
+
+// Every choice between Linux and the others is written `if std.os.target() is .Linux`: the compiler
+// then leaves the other half out, and with it the C functions this system lacks.
+
+/// Everything the program asks of the system, on any of them.
+pub bundle Host = { Xlib, Xcb, XCallbacks, Sys, FreeType, Native, yomibento.desktop.Desktop }
+/// What drawing text takes.
+pub bundle Letters = { FreeType, Native, std.Unsafe }
+
+/// The answer of a call that filled `buffer` with `n` bytes of text.
+pub fn answer(buffer: [u8], n: i64) -> str {
+    if n <= 0 { return "" }
+    std.text.from_utf8_lossy(buffer[0..std.num.min(n.to_u64(), buffer.len)])
+}
+
+/// The text of a buffer that ends at its first NUL.
+pub fn until_nul(buffer: [u8]) -> str {
+    let n: u64 = 0
+    while n < buffer.len && buffer[n] != 0 { n += 1 }
+    std.text.from_utf8_lossy(buffer[0..n])
+}
+
+/// Something that happened to the strip or came for the program.
+pub enum Happening {
+    /// A shortcut of ours, by its number.
+    Shortcut(u64)
+    /// A key pressed while a new shortcut is awaited: modifiers and its X name.
+    Typed { mods: u32, key: str }
+    /// `x` and `y` count from the strip's corner, `across` and `down` from the desktop's.
+    Pressed { button: u32, x: i64, y: i64, across: i64, down: i64 }
+    Moved { x: i64, y: i64, across: i64, down: i64 }
+    Released
+    Command(str)
+    Worker
+}
+
+/// Reads a line of `yomibento_shell_wait`.
+pub fn happening(line: str) -> Option<Happening> {
+    let w = line.split(" ")
+    let n = [try { std.num.parse_i64(p)? } catch { _ => 0 } for p in w]
+    match w[0] {
+        "key" if w.len() == 2 => .Some(.Shortcut(n[1].to_u64()))
+        "typed" if w.len() == 3 => .Some(.Typed { mods: n[1].to_u32(), key: w[2].clone() })
+        "button" if w.len() == 6 => .Some(.Pressed { button: n[1].to_u32(), x: n[2], y: n[3], across: n[4], down: n[5] })
+        "move" if w.len() == 5 => .Some(.Moved { x: n[1], y: n[2], across: n[3], down: n[4] })
+        "up" => .Some(.Released)
+        "command" if w.len() == 2 => .Some(.Command(w[1].clone()))
+        "worker" => .Some(.Worker)
+        _ => .None
+    }
+}
+
+/// Reads the lines of `yomibento_shell_monitors`.
+pub fn monitors_from(text: str) -> Vec<Monitor> {
+    let out: Vec<Monitor> = []
+    for line in text.split("\n") {
+        let f = line.split("\t")
+        if f.len() != 6 { continue }
+        let n = [try { std.num.parse_i64(p)? } catch { _ => 0 } for p in f]
+        if n[3] <= 0 || n[4] <= 0 { continue }
+        out.push(Monitor { name: f[0].clone(), area: Area { x: n[1].to_i32(), y: n[2].to_i32(), w: n[3].to_i32(), h: n[4].to_i32() }, scale: n[5].to_f64() / 100.0 })
+    }
+    move out
+}

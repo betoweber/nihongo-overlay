@@ -1,0 +1,112 @@
+namespace yomibento.desktop
+
+priv const KWIN: str = "org.kde.KWin"
+
+/// Run inside KWin, which calls us back with what it knows.
+priv const SCRIPT: str = r#"
+var out = [], order = workspace.screenOrder || workspace.screens;
+var clean = function (s) { return String(s).replace(/[\t\n]/g, " "); };
+workspace.screens.forEach(function (s) {
+    var g = s.geometry;
+    out.push(["screen", s.name, Math.round(g.x), Math.round(g.y), Math.round(g.width), Math.round(g.height), s.devicePixelRatio, s.name === order[0].name ? 1 : 0].join("\t"));
+});
+var all = workspace.windowList ? workspace.windowList() : [];
+all.forEach(function (b) {
+    if (!b.dock || b.hidden || b.minimized || all.some(function (f) { return f.fullScreen && !f.minimized && f.output === b.output; })) return;
+    var g = b.frameGeometry;
+    out.push(["bar", Math.round(g.x), Math.round(g.y), Math.round(g.width), Math.round(g.height)].join("\t"));
+});
+var w = workspace.activeWindow;
+if (w) {
+    var g = w.frameGeometry;
+    out.push(["window", w.pid, w.fullScreen ? 1 : 0, Math.round(g.x), Math.round(g.y), Math.round(g.width), Math.round(g.height), w.desktopWindow || w.dock ? 1 : 0, clean(w.resourceClass), clean(w.caption), w.maximizeMode ? 1 : 0, w.noBorder === false ? 1 : 0].join("\t"));
+}
+"#
+
+/// Loads a small script into KWin, has it report once, and takes it out again.
+pub fn kwin_desk() -> Desk needs { Desktop } fails { Unavailable } {
+    let c = connect()?
+    defer disconnect(c)
+    let dir = runtime_dir()?
+    let plugin = "yomibento-${Posix.getpid()}-${std.sys.Clock.now()}"
+    let path = "$dir/$plugin.js"
+    let name = if DBus.own_name(c) is .Some(n) { n.to_str() ?? "" } else { "" }
+    let script = SCRIPT.clone()
+    script.push("callDBus(\"$name\", \"/yomibento\", \"yomibento.Desktop\", \"report\", out.join(\"\\n\"));\n")
+    try { std.sys.write_text(path, script)? } catch { std.sys.IoError { .. } => fail unavailable("Nothing can be written in XDG_RUNTIME_DIR.") }
+    let text = ""
+    provide { std.mem.Arena } {
+        let load = new_call(KWIN, "/Scripting", "org.kde.kwin.Scripting", "loadScript")?
+        if call_with(c, load, [path.clone(), plugin.clone()]) is .Some(r) {
+            let id = first_number(r)
+            DBus.unref(r)
+            // Ours alone: `Scripting.start` would also look over the person's own scripts.
+            if id is .Some(n) {
+                let run = new_call(KWIN, "/Scripting/Script$n", "org.kde.kwin.Script", "run")?
+                if call_with(c, run, []) is .Some(s) { DBus.unref(s) }
+            }
+            let until = std.sys.Clock.now() + 1_000_000_000
+            while text.is_empty() && std.sys.Clock.now() < until {
+                while DBus.next(c) is .Some(m) {
+                    if DBus.member(m) is .Some(n) && (n.to_str() ?? "") == "report" { text = first_text(m) }
+                    DBus.unref(m)
+                }
+                if text.is_empty() && DBus.pump(c, 100) == 0 { break }
+            }
+            let unload = new_call(KWIN, "/Scripting", "org.kde.kwin.Scripting", "unloadScript")?
+            if call_with(c, unload, [plugin.clone()]) is .Some(u) { DBus.unref(u) }
+        }
+    }
+    try { std.sys.Fs.remove(path)? } catch { std.sys.IoError { .. } => {} }
+    if text.is_empty() { fail unavailable("KWin did not answer. Is this KDE Plasma 6?") }
+    parse_report(text)?
+}
+
+/// Has KWin write one monitor's pixels into a pipe. KWin allows it only to a program named by a
+/// `.desktop` file that asks for `org.kde.KWin.ScreenShot2`.
+pub fn kwin_picture(monitor: str, path: str) -> Size needs { Desktop } fails { Unavailable } {
+    let c = connect()?
+    defer disconnect(c)
+    let fds = Vec.filled<u8>(8, 0)
+    if Posix.pipe2(mut fds.items.slice_mut(0, 8), 0x80000) != 0 { fail unavailable("No pipe could be made.") }
+    let from = std.bytes.load_i32_le(fds.view_of(), 0)
+    let into = std.bytes.load_i32_le(fds.view_of(), 4)
+    defer { let _ = Posix.close(from) }
+    let reply: Option<Message> = .None
+    provide { std.mem.Arena } {
+        let m = new_call(KWIN, "/org/kde/KWin/ScreenShot2", "org.kde.KWin.ScreenShot2", "CaptureScreen")?
+        let it = Vec.filled<u8>(ITER, 0)
+        let list = Vec.filled<u8>(ITER, 0)
+        let pair = Vec.filled<u8>(ITER, 0)
+        let value = Vec.filled<u8>(ITER, 0)
+        DBus.append_to(m, mut it.items.slice_mut(0, ITER))
+        add_text(mut it, monitor)
+        try {
+            // Options: real pixels, not the scaled desktop's.
+            let _ = DBus.open(mut it.items.slice_mut(0, ITER), 'a', .Some(std.ffi.CStr.from_str("{sv}")?), mut list.items.slice_mut(0, ITER))
+            let _ = DBus.open(mut list.items.slice_mut(0, ITER), 'e', .None, mut pair.items.slice_mut(0, ITER))
+            add_text(mut pair, "native-resolution")
+            let _ = DBus.open(mut pair.items.slice_mut(0, ITER), 'v', .Some(std.ffi.CStr.from_str("b")?), mut value.items.slice_mut(0, ITER))
+            let _ = DBus.append_number(mut value.items.slice_mut(0, ITER), 'b', mut 1)
+            let _ = DBus.finish(mut pair.items.slice_mut(0, ITER), mut value.items.slice_mut(0, ITER))
+            let _ = DBus.finish(mut list.items.slice_mut(0, ITER), mut pair.items.slice_mut(0, ITER))
+            let _ = DBus.finish(mut it.items.slice_mut(0, ITER), mut list.items.slice_mut(0, ITER))
+        } catch { std.Malformed { .. } => {} }
+        let _ = DBus.append_number(mut it.items.slice_mut(0, ITER), 'h', mut into.to_u32())
+        reply = DBus.ask(c, m, 3000, 0)
+        DBus.unref(m)
+    }
+    // Ours and the message's copies are gone, so the pipe ends when KWin closes its own.
+    let _ = Posix.close(into)
+    let .Some(r) = reply else { fail unavailable("KWin refused the screenshot.") }
+    let n = numbers(r)
+    DBus.unref(r)
+    let width = n.lookup("width") ?? 0
+    let height = n.lookup("height") ?? 0
+    let stride = n.lookup("stride") ?? 0
+    let .Some(layout) = layout_of(n.lookup("format") ?? 0) else { fail unavailable("KWin sent a picture format we do not know.") }
+    if width == 0 || height == 0 || width > 32768 || height > 32768 || stride < width * 4 || stride > 262144 { fail unavailable("KWin sent an empty picture.") }
+    let size = Size { width, height }
+    stream_rgba(.Pipe(from), size, stride.to_u64(), layout, path)?
+    size
+}

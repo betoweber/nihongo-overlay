@@ -1,0 +1,76 @@
+/// Offline Japanese to English translation (Sugoi V4) through CTranslate2. Gives the same text as
+/// `yomibento/translate.py`.
+namespace yomibento.translate
+
+/// CTranslate2, through `bridge.c`.
+pub shareable extern service Ct2 {
+    fn open(dir: [u8], library: [u8], threads: i32, mut why: [u8]) -> u64 = "yomibento_ct2_open"
+    fn translate(model: u64, tokens: [u8], mut out: [u8], mut why: [u8]) -> i64 = "yomibento_ct2_translate"
+    fn close(model: u64) = "yomibento_ct2_close"
+}
+
+/// The model or the library is missing or broken, or a translation failed.
+@derive(Show)
+pub struct Error { pub message: str }
+
+/// A loaded model. Call `close` to give its memory back.
+pub struct Translator { priv raw: u64, priv source: Spm }
+
+priv const THREADS: i32 = 4
+/// Room for one translated line: 256 tokens at most, none near this long.
+priv const LINE_ROOM: u64 = 32768
+
+priv fn terminated(text: str) -> std.bytes.Bytes {
+    let out = std.bytes.Bytes.with_capacity(text.len() + 1)
+    out.push_str(text)
+    out.push_byte(0)
+    out
+}
+
+priv fn reason(buffer: [u8]) -> Error {
+    let n: u64 = 0
+    while n < buffer.len && buffer[n] != 0 { n += 1 }
+    Error { message: std.text.from_utf8_lossy(buffer[0..n]) }
+}
+
+/// Loads the model in `dir`. `library` is the path of CTranslate2's shared library.
+pub fn Translator.open(dir: str, library: str) -> Translator needs { Ct2, std.sys.Fs } fails { Error } {
+    let path = "$dir/spm/spm.ja.nopretok.model"
+    let source = try {
+        Spm.parse(std.sys.Fs.read(path)?)?
+    } catch {
+        std.sys.IoError { .. } => fail Error { message: "no translation model: cannot read $path" },
+        std.Malformed { .. } => fail Error { message: "broken tokenizer model: $path" },
+    }
+    let why: [u8; 1024] = [0u8; 1024]
+    let folder = terminated(dir)
+    let file = terminated(library)
+    let raw = Ct2.open(folder.view_of(), file.view_of(), THREADS, mut why)
+    if raw == 0 { fail reason(why) }
+    Translator { raw, source }
+}
+
+/// Translates each line that is not blank and joins the results with a space.
+pub fn Translator.translate(t: Translator, text: str) -> str needs { Ct2 } fails { Error } {
+    let tokens = std.bytes.Bytes.new()
+    let lines: u64 = 0
+    for line in split_lines(text) {
+        if trim_spaces(line).is_empty() { continue }
+        lines += 1
+        tokens.push_str(std.text.join(t.source.encode(line), " "))
+        tokens.push_byte(10)
+    }
+    if lines == 0 { return "" }
+    let out: Vec<u8> = Vec.filled(lines * LINE_ROOM, 0u8)
+    let why: [u8; 1024] = [0u8; 1024]
+    let size = Ct2.translate(t.raw, tokens.view_of(), mut out, mut why)
+    if size < 0 { fail reason(why) }
+    let answer = std.text.from_utf8_lossy(out[0..size.to_u64()])
+    let done: Vec<str> = []
+    for line in answer.split("\n") {
+        if done.len() < lines { done.push(clean(detokenize(line))) }
+    }
+    std.text.join(done, " ")
+}
+
+pub fn Translator.close(move t: Translator) needs { Ct2 } { Ct2.close(t.raw) }

@@ -1,0 +1,9 @@
+{
+  "name": "yomibento",
+  "main": "worker.js",
+  "compatibility_date": "2026-08-01",
+  "workers_dev": true,
+  "preview_urls": false,
+  // The id that `wrangler vpc service create` prints.
+  "vpc_services": [{ "binding": "YOMIBENTO", "service_id": "YOUR_SERVICE_ID" }]
+}

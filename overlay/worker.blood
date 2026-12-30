@@ -1,0 +1,78 @@
+/// The process with the models: started when first needed, gone when it ends itself.
+namespace yomibento.overlay
+
+pub struct Worker { priv child: Option<Child>, priv there: bool, priv pending: Vec<u8> }
+
+pub fn Worker.new() -> Worker { Worker { child: .None, there: false, pending: [] } }
+
+pub fn Worker.fd(w: Worker) -> Option<i32> {
+    if w.child is .Some(c) { .Some(c.output) } else { .None }
+}
+
+/// Sends one request, starting the worker first. `YOMIBENTO_WORKER` names another command.
+pub fn Worker.send(mut w: Worker, request: str) -> bool needs { Host } {
+    if !(std.os.target() is .Linux) { return w.send_native(request) }
+    if w.child.is_none() {
+        let other = std.sys.Env.var("YOMIBENTO_WORKER") ?? ""
+        w.pending = []
+        w.child = if other.is_empty() {
+            let me = try { std.sys.Process.self_path()? } catch { _ => return false }
+            start_piped(me, "worker", false)
+        } else { start_piped("", other, true) }
+    }
+    if w.child is .Some(c) {
+        let b = std.bytes.of_str("$request\n")
+        return Sys.write(c.input, b.view_of()) == b.len().to_i64()
+    }
+    false
+}
+
+priv fn Worker.send_native(mut w: Worker, request: str) -> bool needs { Host } {
+    if !w.there {
+        w.pending = []
+        provide { std.mem.Arena } {
+            try { w.there = Native.worker_start(std.ffi.CStr.from_str(std.sys.Env.var("YOMIBENTO_WORKER") ?? "")?) != 0 } catch { std.Malformed { .. } => {} }
+        }
+    }
+    w.there && Native.worker_write(std.bytes.of_str("$request\n").view_of()) != 0
+}
+
+/// What has arrived, as whole lines. `.None` once the worker is gone.
+pub fn Worker.receive(mut w: Worker) -> Option<Vec<str>> needs { Host } {
+    let buf = Vec.filled<u8>(16384, 0)
+    let n: i64 = 0
+    if std.os.target() is .Linux {
+        let fd = w.fd() ?? -1
+        if fd < 0 { return .None }
+        n = Sys.read(fd, mut buf.items.slice_mut(0, 16384))
+    } else {
+        n = Native.worker_read(mut buf.items.slice_mut(0, 16384))
+        // Told, but nothing came yet.
+        if n == 0 { return .Some([]) }
+    }
+    if n <= 0 {
+        w.stop()
+        return .None
+    }
+    for i in 0..n.to_u64() { w.pending.push(buf[i]) }
+    .Some(take_lines(mut w.pending))
+}
+
+/// Closing its input asks it to end; one that doesn't is made to.
+pub fn Worker.stop(mut w: Worker) needs { Host } {
+    w.there = false
+    w.pending = []
+    if !(std.os.target() is .Linux) {
+        Native.worker_stop()
+        return
+    }
+    if std.mem.take(mut w.child) is .Some(c) {
+        let _ = Sys.close(c.input)
+        let _ = Sys.close(c.output)
+        let status: i32 = 0
+        if Sys.waitpid(c.pid, mut status, 1) == 0 {
+            let _ = Sys.kill(c.pid, 9)
+            let _ = Sys.waitpid(c.pid, mut status, 0)
+        }
+    }
+}

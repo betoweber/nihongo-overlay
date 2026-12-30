@@ -1,0 +1,168 @@
+/// The worker process: requests come one a line on standard input, events go out the same way.
+/// Everything loads when first needed, and the process ends after 20 idle seconds: coming back takes about half a second.
+namespace yomibento.reader
+
+pub struct Fault { pub message: str }
+
+priv const IDLE_NS: u64 = 20_000_000_000
+
+/// Gives freed memory back to the system.
+pub extern service Memory {
+    fn trim() = "yomibento_reader_trim"
+}
+
+/// The tokenizer's model, mapped, and the dictionary.
+pub linear struct Words { model: std.ReadMap, dictionary: Dictionary }
+
+pub fn Words.open(places: Places) -> Words needs { std.sys.Fs } fails { Fault } {
+    let map = try { std.sys.Fs.mmap_ro_os(std.path.OsPath.from_str(places.ipadic))? }
+        catch { _ => fail Fault { message: "Cannot read ${places.ipadic}. Run models.py." } }
+    errdefer release(move map)
+    if !jisho.token.is_model(map.view_of()) { fail Fault { message: "${places.ipadic} holds no word model" } }
+    let dictionary = Dictionary.open(places.dictionary)?
+    Words { model: map, dictionary }
+}
+
+priv fn release(move map: std.ReadMap) needs { std.sys.Fs } { try { std.ReadMap.close(move map)? } catch { _ => {} } }
+
+pub fn Words.close(move w: Words) needs { std.sys.Fs } {
+    let Words { model, dictionary } = move w
+    release(move model)
+    Dictionary.close(move dictionary)
+}
+
+/// What stays loaded between requests.
+pub linear struct Loaded {
+    engine: Option<Engine> = .None
+    words: Option<Words> = .None
+    translator: Option<yomibento.translate.Translator> = .None
+}
+
+pub fn Loaded.close(move l: Loaded) needs { std.sys.Fs, Ocr, yomibento.translate.Ct2 } {
+    let Loaded { engine, words, translator, .. } = move l
+    if move translator is .Some(t) { yomibento.translate.Translator.close(move t) }
+    if move engine is .Some(e) { Engine.close(e) }
+    if move words is .Some(w) { Words.close(move w) }
+}
+
+priv fn send(event: str) needs { std.sys.Stdio } {
+    let line = event.clone()
+    line.push("\n")
+    // Nobody to tell when the overlay is gone; the closed input ends the loop.
+    try { std.sys.Stdio.write_out(std.bytes.of_str(line).view_of())? } catch { _ => {} }
+}
+
+priv fn load_picture(q: Request) -> Vec<u8> needs { std.sys.Fs, std.sys.Stdio } fails { Fault } {
+    if q.width == 0 || q.height == 0 || q.width > 16384 || q.height > 16384 { fail Fault { message: "Bad picture size" } }
+    let pixels = try { std.sys.Fs.read(q.image)? } catch { _ => fail Fault { message: "The picture is not there" } }
+    // No picture of the screen stays on disk.
+    try { std.sys.Fs.remove(q.image)? } catch { _ => std.sys.Stdio.eprintln("reader: could not delete ${q.image}") }
+    if pixels.len() != q.width * q.height * 4 { fail Fault { message: "The picture does not match its size" } }
+    pixels
+}
+
+priv fn see(mut loaded: Loaded, places: Places, q: Request) -> Vec<Found> needs { std.sys.Fs, std.sys.Stdio, std.tasks.Tasks, Ocr, yomibento.translate.Ct2 } fails { Fault } {
+    let pixels = load_picture(q)?
+    if loaded.engine is .None { loaded.engine = .Some(Engine.open(places)?) }
+    let .Some(engine) = loaded.engine else { fail Fault { message: "Text recognition is not loaded" } }
+    blocks(recognize(engine, pixels.view_of(), Page { width: q.width, height: q.height })?)
+}
+
+/// The words side, opened the first time. `keep_words` puts it back.
+priv fn take_words(mut loaded: Loaded, places: Places) -> Words needs { std.sys.Fs } fails { Fault } {
+    let held = std.mem.replace(mut loaded.words, Option<Words>.None)
+    if move held is .Some(w) { w } else { Words.open(places)? }
+}
+
+priv fn keep_words(mut loaded: Loaded, move words: Words) needs { std.sys.Fs } {
+    let old = std.mem.replace(mut loaded.words, Option.Some(move words))
+    if move old is .Some(w) { Words.close(move w) }
+}
+
+/// Sends the words of `text`, then its translation when asked for.
+priv fn explain(mut loaded: Loaded, places: Places, q: Request, text: str) needs { std.sys.Fs, std.sys.Stdio, yomibento.translate.Ct2 } fails { Fault } {
+    let words = take_words(mut loaded, places)?
+    let found_words = analyze(mut words.dictionary, words.model.view_of(), text)
+    let encoded = [word_json(w, words.dictionary) for w in found_words]
+    keep_words(mut loaded, move words)
+    send(line_event(q.id, text, encoded.view_of()))
+    if q.translate && translation(mut loaded.translator, places, text) is .Some(t) { send(translation_event(q.id, t)) }
+}
+
+/// Answers one request.
+pub fn handle(mut loaded: Loaded, places: Places, q: Request) needs { std.sys.Fs, std.sys.Stdio, std.tasks.Tasks, Ocr, yomibento.translate.Ct2 } {
+    try {
+        match q.op {
+            "read" => {
+                let found = see(mut loaded, places, q)?
+                send(blocks_event(q.id, found.view_of()))
+                if !found.is_empty() { explain(mut loaded, places, q, found[0].text)? }
+            },
+            "analyze" => explain(mut loaded, places, q, q.text)?,
+            "translate" => if translation(mut loaded.translator, places, q.text) is .Some(t) { send(translation_event(q.id, t)) },
+            _ => fail Fault { message: "Unknown request" },
+        }
+        send(done_event(q.id))
+    } catch { Fault { message } => send(error_event(q.id, message)) }
+}
+
+/// Puts each line of standard input in `lines`, and closes it at the end of input.
+priv fn listen(move lines: std.sync.Sink<str>) needs { std.sys.Stdio } {
+    let waiting = std.bytes.Bytes.new()
+    loop {
+        let got = try { std.sys.Stdio.read_in(mut waiting)? } catch { _ => 0 }
+        if got == 0 { break }
+        let bytes = waiting.view_of()
+        let start: u64 = 0
+        for i in 0..bytes.len {
+            if bytes[i] != '\n' { continue }
+            let line = std.text.from_utf8_lossy(bytes[start..i])
+            start = i + 1
+            if !line.trim().is_empty() { let _ = lines.send(move line) }
+        }
+        if start > 0 {
+            let rest = bytes[start..bytes.len].to_vec()
+            waiting.clear()
+            waiting.push_bytes(rest.view_of())
+        }
+    }
+    std.sync.Sink.release(move lines)
+}
+
+/// The native libraries behind the worker, for the program's `main` to provide.
+pub bundle Native = { Ocr, yomibento.translate.Ct2, Memory }
+
+pub fn run_worker() -> u8
+    needs { std.sys.Fs, std.sys.Stdio, std.sys.Env, std.tasks.Tasks, std.os.Libc, Ocr, yomibento.translate.Ct2, Memory }
+{
+    serve(Places.find())
+    0
+}
+
+priv fn serve(places: Places) needs { std.sys.Fs, std.sys.Stdio, std.tasks.Tasks, std.os.Libc, Ocr, yomibento.translate.Ct2, Memory } {
+    let lines: std.sync.Channel<str> = std.sync.Channel.new(0)
+    let loaded = Loaded {}
+    scope {
+        let listener = fork { listen(lines.sink()) }
+        loop {
+            let line = match lines.recv_timeout(IDLE_NS) {
+                .Ok(line) => line,
+                // The listener still waits for input, so leaving the scope would hang.
+                .Err(e) => { if e is .Timeout { std.os.exit(0) }; break },
+            }
+            let request = try { Request.parse(line)? } catch { _ => { send(error_event(0, "Not a request")); continue } }
+            handle(mut loaded, places, request)
+            Memory.trim()
+        }
+        std.tasks.Task.join_ok(move listener)
+    }
+    Loaded.close(move loaded)
+    std.sync.Channel.release(move lines)
+}
+
+/// One request from the command line.
+pub fn run_once(q: Request) needs { std.sys.Fs, std.sys.Stdio, std.sys.Env, std.tasks.Tasks, Ocr, yomibento.translate.Ct2 } {
+    let loaded = Loaded {}
+    handle(mut loaded, Places.find(), q)
+    Loaded.close(move loaded)
+}

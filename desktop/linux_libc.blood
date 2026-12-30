@@ -1,0 +1,25 @@
+namespace yomibento.desktop
+
+pub shareable extern service Posix {
+    fn getpid() -> i32 = "getpid";
+    fn getppid() -> i32 = "getppid";
+    fn kill(pid: i32, sig: i32) -> i32 = "kill";
+    fn waitpid(pid: i32, mut status: i32, options: i32) -> i32 = "waitpid";
+    fn readlink(path: std.ffi.CStr, @ptr mut into: [u8], n: u64) -> i64 = "readlink";
+    fn read(fd: i32, mut into: [u8]) -> i64 = "read";
+    fn open(path: std.ffi.CStr, flags: i32) -> i32 = "open";
+    fn pwrite(fd: i32, from: [u8], at: i64) -> i64 = "pwrite";
+    fn close(fd: i32) -> i32 = "close";
+    fn pipe2(@ptr mut fds: [u8], flags: i32) -> i32 = "pipe2";
+    fn poll(@ptr mut fds: [u8], n: u64, ms: i32) -> i32 = "poll";
+    fn mallopt(what: i32, value: i32) -> i32 = "mallopt";
+    fn sigprocmask(how: i32, @ptr set: [u8], old: u64) -> i32 = "sigprocmask";
+    fn sigtimedwait(@ptr set: [u8], info: u64, @ptr timeout: [u8]) -> i32 = "sigtimedwait";
+    fn ignore(sig: i32, how: u64) -> u64 = "signal";
+    fn dlopen(name: std.ffi.CStr, mode: i32) -> u64 = "dlopen";
+    fn dlsym(library: u64, name: std.ffi.CStr) -> u64 = "dlsym";
+}
+
+pub const SIGTERM: i32 = 15
+pub const SIGCONT: i32 = 18
+pub const SIGSTOP: i32 = 19

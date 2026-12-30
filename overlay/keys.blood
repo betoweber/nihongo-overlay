@@ -1,0 +1,76 @@
+/// Shortcuts as written in the settings, and the rule that one press never acts twice.
+namespace yomibento.overlay
+
+/// `Ctrl+Shift+J` as modifier bits and the key's X name.
+pub fn parse_keys(text: str) -> Option<(u32, str)> {
+    let mods: u32 = 0
+    let key = ""
+    for part in text.split("+") {
+        let name = part.trim()
+        match lower(name) {
+            "ctrl" | "control" => mods |= CTRL
+            "shift" => mods |= SHIFT
+            "alt" => mods |= ALT
+            "super" | "meta" => mods |= SUPER
+            "" => return .None
+            other => key = if name.len() == 1 { other.clone() } else { name.clone() }
+        }
+    }
+    if key.is_empty() { .None } else { .Some((mods, move key)) }
+}
+
+priv fn lower(text: str) -> str {
+    let out: Vec<u8> = []
+    for i in 0..text.len() {
+        let b = text.byte(i)
+        out.push(if b >= 'A' && b <= 'Z' { b + 32 } else { b })
+    }
+    std.text.from_utf8(out) ?? ""
+}
+
+@derive(Copy)
+pub struct Bound { pub code: u32, pub mods: u32 }
+
+/// Grabs a shortcut on the root window, whatever Caps Lock and Num Lock are doing.
+/// `.None` when the text is no shortcut, or another program already holds the key.
+pub fn Conn.grab(c: Conn, text: str) -> Option<Bound> needs { Xlib, Xcb } {
+    let .Some((mods, key)) = parse_keys(text) else { return .None }
+    let sym: u64 = 0
+    provide { std.mem.Arena } {
+        try { sym = Xlib.string_to_keysym(std.ffi.CStr.from_str(key)?) } catch { std.Malformed { .. } => {} }
+    }
+    let code = if sym == 0 { 0u32 } else { Xlib.keysym_to_code(c.d, sym).to_u32() }
+    if code == 0 { return .None }
+    let locks: [u32; 4] = [0, LOCK, NUM, LOCK | NUM]
+    let x = Xcb.of(c.d)
+    let held = true
+    for extra in locks {
+        let cookie = Xcb.grab_key(x, 0, c.root.to_u32(), (mods | extra).to_u16(), code.to_u8(), 1, 1)
+        if Xcb.check(x, cookie) is .Some(error) {
+            let _ = Xlib.free(error)
+            if extra == 0 { held = false }
+        }
+    }
+    if held { .Some(Bound { code, mods }) } else { .None }
+}
+
+pub fn Conn.ungrab(c: Conn, b: Bound) needs { Xlib } {
+    let locks: [u32; 4] = [0, LOCK, NUM, LOCK | NUM]
+    for extra in locks { let _ = Xlib.ungrab_key(c.d, b.code.to_i32(), b.mods | extra, c.root) }
+}
+
+pub fn Bound.matches(b: Bound, code: u32, state: u32) -> bool {
+    b.code == code && state & (SHIFT | CTRL | ALT | SUPER) == b.mods
+}
+
+/// One press can arrive twice (the desktop's shortcut and our own grab), and a held key repeats.
+pub struct Debounce { priv last: str, priv at: u64 }
+
+pub fn Debounce.new() -> Debounce { Debounce { last: "", at: 0 } }
+
+pub fn Debounce.accept(mut d: Debounce, command: str, now: u64) -> bool {
+    let again = command == d.last && now < d.at + 500_000_000
+    d.last = command.clone()
+    d.at = now
+    !again
+}

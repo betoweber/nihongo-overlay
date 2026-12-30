@@ -1,0 +1,144 @@
+namespace yomibento.desktop
+
+/// The longest anything stays frozen.
+pub const LIMIT_SECONDS: u64 = 300
+
+@derive(Copy)
+priv struct Held { pid: u32, start: u64 }
+
+/// A frozen program, or nothing. `resume` wakes it; so does the end of this process.
+pub struct Frozen { priv guard: i32, priv root: u32, priv start: u64, priv until: u64 }
+
+pub fn Frozen.none() -> Frozen { Frozen { guard: 0, root: 0, start: 0, until: 0 } }
+
+pub fn Frozen.is_frozen(f: Frozen) -> bool { f.guard != 0 }
+
+/// Stops the program that owns a full-screen window. The stopping is done by a second copy of this
+/// program, `guard`, which wakes it again whatever happens to us.
+pub fn freeze(w: Window) -> Frozen needs { Desktop } fails { Refusal } { freeze_for(w, LIMIT_SECONDS)? }
+
+/// `freeze` with a shorter limit.
+pub fn freeze_for(w: Window, seconds: u64) -> Frozen needs { Desktop } fails { Refusal } {
+    let me = Posix.getpid()
+    let all = processes()
+    if refusal(w, me.to_u32(), all.view_of()) is .Some(why) { fail why }
+    let start: u64 = 0
+    for p in all { if p.pid == w.pid { start = p.start } }
+    let limit = std.num.min(seconds, LIMIT_SECONDS)
+    let guard: i32 = 0
+    try {
+        let command = std.sys.argv_command(["/proc/self/exe", "guard", "$me", "${w.pid}", "$start", "$limit"])
+        let child = std.sys.spawn_io(command, std.sys.SpawnOptions { stdin: .Null, stdout: .Capture, stderr: .Inherit, own_group: false, reset_sigpipe: true, detached: true })?
+        let said = std.bytes.Bytes.new()
+        try {
+            while !(std.text.from_utf8_slice(said.view_of()) ?? "").contains("\n") {
+                if child.read_stdout_within(mut said, 3_000_000_000)? == 0 { break }
+            }
+        } catch { std.sys.IoError { .. } => {} }
+        let pid = child.pid().to_i32()
+        if child.detach() is .Err(e) { let std.sys.IoDetachError { child, .. } = move e; child.abort() }
+        if said.view_of().starts_with(std.bytes.of_str("ok\n")) {
+            guard = pid
+        } else {
+            let status: i32 = 0
+            let _ = Posix.kill(pid, SIGTERM)
+            let _ = Posix.waitpid(pid, mut status, 0)
+        }
+    } catch { std.sys.IoError { .. } => fail .NoGuard }
+    if guard == 0 { fail .NotAllowed }
+    Frozen { guard, root: w.pid, start, until: std.sys.Clock.now() + limit * 1_000_000_000 }
+}
+
+/// Wakes the program if its guard is gone (nothing else would end the freeze) or the limit passed.
+/// The one who froze calls this about once a second.
+pub fn Frozen.check(mut f: Frozen) needs { Desktop } {
+    if f.guard == 0 { return }
+    let status: i32 = 0
+    if std.sys.Clock.now() >= f.until || Posix.waitpid(f.guard, mut status, 1) != 0 { f.resume() }
+}
+
+/// Wakes the program. Harmless to call again, or with nothing frozen.
+pub fn Frozen.resume(mut f: Frozen) needs { Desktop } {
+    if f.guard == 0 { return }
+    let status: i32 = 0
+    // Only an unreaped child of ours answers 0, so the number cannot belong to someone else.
+    if Posix.waitpid(f.guard, mut status, 1) == 0 {
+        let _ = Posix.kill(f.guard, SIGTERM)
+        let _ = Posix.waitpid(f.guard, mut status, 0)
+    }
+    // In case the guard was killed before it could do its work.
+    if process(f.root) is .Some(p) && p.start == f.start {
+        for pid in tree(processes().view_of(), f.root, Posix.getpid().to_u32()) {
+            if process(pid) is .Some(q) && q.state == 'T' { let _ = Posix.kill(pid.to_i32(), SIGCONT) }
+        }
+    }
+    f.guard = 0
+}
+
+/// Stops the tree, looking again until no new process turns up.
+priv fn stop_all(root: u32, start: u64, mut held: Vec<Held>) -> bool needs { Posix, std.sys.Fs } {
+    let me = Posix.getpid().to_u32()
+    for _ in 0..8 {
+        let all = processes()
+        let same = false
+        for p in all { if p.pid == root && p.start == start { same = true } }
+        if !same { return false }
+        let added = false
+        for pid in tree(all.view_of(), root, me) {
+            let known = false
+            for h in held { if h.pid == pid { known = true } }
+            if known { continue }
+            for p in all {
+                // One that was stopped already is not ours to wake.
+                if p.pid == pid && p.state != 'T' && Posix.kill(pid.to_i32(), SIGSTOP) == 0 {
+                    held.push(Held { pid, start: p.start })
+                    added = true
+                }
+            }
+        }
+        if !added { break }
+    }
+    !held.is_empty()
+}
+
+priv fn wake_all(held: Vec<Held>) needs { Posix, std.sys.Fs } {
+    let i = held.len()
+    while i > 0 {
+        i = i - 1
+        if process(held[i].pid) is .Some(p) && p.start == held[i].start { let _ = Posix.kill(held[i].pid.to_i32(), SIGCONT) }
+    }
+}
+
+/// The `guard` mode of the program: `guard <parent> <pid> <start> <seconds>`. The program's `main`
+/// must call this when its first argument is `guard`.
+pub fn guard(args: [str]) -> u8 needs { Posix, std.sys.Fs, std.sys.Clock, std.sys.Stdio } {
+    if args.len() != 5 || args[0] != "guard" { return 2 }
+    try {
+        let parent = std.num.parse_u64(args[1])?.to_i32()
+        let root = std.num.parse_u64(args[2])?.to_u32()
+        let start = std.num.parse_u64(args[3])?
+        let seconds = std.num.min(std.num.parse_u64(args[4])?, LIMIT_SECONDS)
+        // HUP, INT, QUIT, USR1, USR2 and TERM wait to be read below: none of them may end us early.
+        let signals = Vec.filled<u8>(128, 0)
+        std.bytes.store_u64_le(mut signals.items, 0, 1 | 2 | 4 | 512 | 2048 | 16384)
+        let _ = Posix.sigprocmask(0, signals.view_of(), 0)
+        let _ = Posix.ignore(13, 1)
+        let held: Vec<Held> = []
+        if Posix.getppid() != parent || !stop_all(root, start, mut held) {
+            wake_all(held)
+            return 1
+        }
+        try { std.sys.Stdio.write_out(std.bytes.of_str("ok\n").view_of())? } catch { std.sys.IoError { .. } => {} }
+        let tick = Vec.filled<u8>(16, 0)
+        std.bytes.store_u64_le(mut tick.items, 8, 100_000_000)
+        let began = std.sys.Clock.now()
+        while Posix.getppid() == parent && std.sys.Clock.now() - began < seconds * 1_000_000_000 {
+            if Posix.sigtimedwait(signals.view_of(), 0, tick.view_of()) > 0 { break }
+        }
+        wake_all(held)
+        0
+    } catch {
+        std.Malformed { .. } => 2
+        std.Overflow { .. } => 2
+    }
+}

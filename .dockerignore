@@ -1,0 +1,6 @@
+.git
+**/__pycache__
+docs
+tests
+legacy
+**/.env

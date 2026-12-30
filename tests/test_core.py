@@ -1,0 +1,659 @@
+import ast
+import base64
+import json
+import os
+import re
+import socket
+import subprocess
+import sys
+import tempfile
+import time
+import unittest
+from unittest import mock
+import urllib.error
+import urllib.parse
+import urllib.request
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+from yomibento import config, dictionary, sync
+from yomibento.kana import from_romaji, romaji
+from yomibento.store import Store
+
+basic = lambda password: "Basic " + base64.b64encode(f":{password}".encode()).decode()
+
+ROOT = Path(__file__).resolve().parent.parent
+
+
+def tiny_dictionary(folder):
+    """A few words in the form of the real source files, so the tests need no download."""
+    def word(number, kanji, kana, gloss, common=True, misc=()):
+        forms = lambda texts: [{"text": t, "common": common, "tags": []} for t in texts]
+        return {"id": str(number), "kanji": forms(kanji), "kana": forms(kana),
+                "sense": [{"partOfSpeech": ["n"], "misc": list(misc), "info": [], "gloss": [{"text": gloss}], "examples": []}]}
+    words = [word(1, ["猫"], ["ねこ"], "cat"), word(8, ["猫車"], ["ねこぐるま"], "wheelbarrow", common=False), word(2, ["猫舌"], ["ねこじた"], "sensitive tongue"),
+             word(3, ["寝言"], ["ねごと"], "sleep talking"), word(4, ["根"], ["ね"], "root"),
+             word(5, ["子"], ["ね"], "rat (zodiac)", common=False), word(6, ["願い"], ["ねがい"], "wish"),
+             word(7, [], ["コーヒー"], "coffee")]
+    words[0]["sense"].append(words[1]["sense"][0] | {"misc": ["abbr"], "related": [["猫車", 1]]})
+    source = folder / "jmdict.json"
+    source.write_text(json.dumps({"tags": {"n": "noun"}, "dictDate": "test", "words": words}, ensure_ascii=False), "utf-8")
+    kanji = folder / "kanjidic.json"
+    kanji.write_text(json.dumps({"characters": [{"literal": "猫", "misc": {"strokeCounts": [11]}, "readingMeaning": None}]}), "utf-8")
+    dictionary.build(source, kanji, folder / "dictionary.sqlite")
+
+
+class Server:
+    """`yomibento serve` or `host` in its own process, stopped the way that lets it close its database."""
+
+    def __init__(self, folder, command="serve", **env):
+        with socket.socket() as s:
+            s.bind(("127.0.0.1", 0))
+            port = s.getsockname()[1]
+        self.url = f"http://127.0.0.1:{port}"
+        self.env = os.environ | {"YOMIBENTO_DATA": str(folder), "YOMIBENTO_DICTIONARY": str(Path(folder) / "dictionary.sqlite"),
+                                 "YOMIBENTO_PORT": str(port), "YOMIBENTO_FOLLOW": "1"} | env
+        self.process = subprocess.Popen([sys.executable, "-m", "yomibento", command], cwd=ROOT, env=self.env,
+                                        stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+        for _ in range(100):
+            try:
+                urllib.request.urlopen(self.url + "/api/state", timeout=5)
+                return
+            except urllib.error.HTTPError:
+                return
+            except OSError:
+                time.sleep(0.1)
+        raise RuntimeError("the server did not start: " + self.stop()[1])
+
+    def stop(self):
+        """(exit code, what it wrote to standard error)"""
+        try:
+            _, errors = self.process.communicate(timeout=15)  # closes its input
+        except subprocess.TimeoutExpired:
+            self.process.kill()
+            _, errors = self.process.communicate()
+        return self.process.returncode, errors.decode("utf-8", "replace")
+
+    def call(self, path, body=None, method=None, **headers):
+        request = urllib.request.Request(self.url + path, None if body is None else json.dumps(body).encode(),
+                                         {"X-Yomibento": "1"} | headers, method=method)
+        with urllib.request.urlopen(request, timeout=20) as answer:
+            return json.load(answer), answer.headers
+
+    def get(self, path, body=None, method=None):
+        return self.call(path, body, method)[0]
+
+    def status(self, *args, **kw):
+        try:
+            self.call(*args, **kw)
+            return 200
+        except urllib.error.HTTPError as e:
+            return e.code
+
+
+class Kana(unittest.TestCase):
+    def test_both_ways(self):
+        for kana, latin in {"きょう": "kyou", "がっこう": "gakkou", "まっちゃ": "matcha", "しんよう": "shin'you", "つづく": "tsuzuku",
+                            "ダーリン": "daarin", "ファム": "famu", "じゃない": "janai"}.items():
+            self.assertEqual(romaji(kana), latin)
+        for latin, kana in {"kyou": "きょう", "gakkou": "がっこう", "matcha": "まっちゃ", "konnichiha": "こんにちは", "shin'you": "しんよう",
+                            "onna": "おんな", "hello": "", "syasin": "しゃしん"}.items():
+            self.assertEqual(from_romaji(latin), kana, latin)
+
+
+class Rows(unittest.TestCase):
+    def setUp(self):
+        self.folder = tempfile.TemporaryDirectory()
+        self.store = Store(Path(self.folder.name) / "a.sqlite")
+
+    def tearDown(self):
+        self.store.close()  # Windows does not delete open files
+        self.folder.cleanup()
+
+    def test_review_and_undo(self):
+        self.store.save_word("魂", "たましい", "soul", 1)
+        before = self.store.get("word", "1")
+        self.assertEqual(len(self.store.due()), 1)
+        self.store.review("1", 4)
+        self.assertEqual(self.store.due(), [])
+        self.assertEqual(self.store.progress()["reviews"], 1)
+        self.assertIsNone(self.store.undo("another word"))
+        self.assertEqual(self.store.undo()["card"], before["card"])
+        self.assertEqual((len(self.store.due()), self.store.progress()["reviews"]), (1, 0))
+        self.assertIsNone(self.store.undo())
+
+    def test_saving_twice_keeps_the_note(self):
+        self.store.save_word("魂", "たましい", "soul", 1)
+        self.store.update("word", "1", {"note": "mine"})
+        self.assertEqual(self.store.save_word("魂", "たましい", "soul", 1)["note"], "mine")
+
+    def test_backup(self):
+        for i in range(3):
+            self.store.save_word(f"魂{i}", "たましい", "soul", i + 1)
+        self.store.review("1", 3)
+        self.store.kana_answer("あ", True)
+        backup = {k: self.store.all(k) for k in ("word", "sentence", "review", "kana")}
+        self.store.update("word", "2", {"note": "newer"})
+        self.store.delete("word", "3")
+        self.assertEqual(self.store.add_backup(backup), 1)
+        self.assertEqual((self.store.get("word", "2")["note"], self.store.get("word", "3")["word"]), ("newer", "魂2"))
+        other = Store(Path(self.folder.name) / "b.sqlite")
+        self.assertEqual(other.add_backup(json.loads(json.dumps(backup))), 5)
+        self.assertEqual(other.progress()["reviews"], 1)
+        with self.assertRaises((ValueError, KeyError, TypeError)):
+            other.add_backup({"word": [backup["word"][0], {"id": "9", "word": 5}]})
+        other.close()
+
+    def test_newest_row_wins(self):
+        self.store.put("word", "1", {"note": "new"}, updated=20)
+        row = {"kind": "word", "id": "1", "updated": 10, "deleted": 0, "data": '{"note": "old"}'}
+        self.assertEqual(self.store.merge([row]), 0)
+        self.assertEqual(self.store.merge([row | {"updated": 30, "deleted": 1}]), 1)
+        self.assertIsNone(self.store.get("word", "1"))
+
+    def test_rows_of_earlier_versions(self):
+        old = self.store.save_word("魂", "たましい", "soul", 1) | {"written": 3}
+        old.pop("id")
+        row = {"kind": "word", "id": "2", "updated": time.time(), "deleted": 0, "data": json.dumps(old)}
+        self.assertEqual(self.store.merge([row]), 1)
+        self.assertEqual(self.store.update("word", "2", {"known": True})["written"], 3)
+        self.assertEqual(self.store.progress()["words"], 2)
+        self.assertIn('"written": 3', [r for r in self.store.changes(0) if r["id"] == "2"][0]["data"])
+
+
+class Local(unittest.TestCase):
+    def setUp(self):
+        self.folder = tempfile.TemporaryDirectory()
+        self.data = Path(self.folder.name)
+        tiny_dictionary(self.data)
+        self.server = None
+
+    def tearDown(self):
+        if self.server:
+            code, errors = self.server.stop()
+            self.assertEqual((code, "Traceback" in errors, "Fatal" in errors), (0, False, False), errors)
+        self.folder.cleanup()
+
+    def start(self):
+        self.server = Server(self.data)
+        return self.server
+
+    def until(self, check):
+        for _ in range(100):
+            if check():
+                return
+            time.sleep(0.1)
+        self.fail("it did not happen")
+
+    def read(self, name):
+        try:
+            return (self.data / name).read_text("utf-8")
+        except FileNotFoundError:
+            return ""
+
+    def append(self, *lines):
+        with open(self.data / "inbox.jsonl", "ab") as out:
+            out.write(b"".join((x if isinstance(x, str) else json.dumps(x)).encode() + b"\n" for x in lines))
+
+    def test_inbox(self):
+        line = {"type": "line", "at": 1000.0, "text": "猫だ。", "translation": "A cat."}
+        word = {"type": "word", "at": 1001.0, "entry": 1, "word": "猫", "sentence": "猫だ。", "translation": "A cat."}
+        self.append(line, "{broken", word, {"type": "word", "at": 1002.0, "entry": 999}, {"type": "word"})
+        server = self.start()  # imported at the start
+        self.until(lambda: self.read("saved.txt") == "1\n" and not (self.data / "inbox.taking").exists())
+        self.assertEqual(len(self.read("inbox.bad").splitlines()), 3)
+        first = server.get("/api/words")["words"][0]
+        self.assertEqual((first["word"], first["meaning"], first["sentence"], first["romaji"]), ("猫", "cat", "猫だ。", "neko"))
+        self.append(line, word)  # the same again, while running
+        self.until(lambda: not (self.data / "inbox.jsonl").exists() and not (self.data / "inbox.taking").exists())
+        self.assertEqual(server.get("/api/sentences")["sentences"][0]["seen"], 1)
+        self.assertEqual(server.get("/api/words")["words"], [first])
+        self.append(line | {"at": 2000.0})
+        self.until(lambda: server.get("/api/sentences?q=cat")["sentences"][0]["seen"] == 2)
+        server.get("/api/words/1", method="DELETE")
+        self.assertEqual(self.read("saved.txt"), "")
+        self.append(word)  # an old save does not bring a removed word back
+        self.until(lambda: not (self.data / "inbox.jsonl").exists() and not (self.data / "inbox.taking").exists())
+        self.assertEqual(server.get("/api/words")["total"], 0)
+
+    def test_words_of_lines(self):
+        from yomibento import lines
+        asked = []
+
+        def run(command, text):
+            asked.append((command[1], text))
+            if command[1] == "portuguese":
+                return "o tópico\n"
+            words = [{"surface": "猫", "kana": "ねこ", "romaji": "neko", "base": "猫", "type": "名詞", "note": "", "parts": [], "entries": [{"id": 1, "senses": []}]},
+                     {"surface": "は", "kana": "", "romaji": "wa", "base": "は", "type": "助詞", "note": "the topic", "parts": [], "entries": []}, {"surface": "。", "plain": True}]
+            return "\n".join(json.dumps(x) for x in ({"id": 0, "event": "line", "line": {"text": "猫は。", "words": words}}, {"id": 0, "event": "done"},
+                                                     {"id": 1, "event": "error", "message": "no"}))
+        with mock.patch.object(lines, "_run", run), mock.patch.object(config, "overlay_program", lambda: "yomibento"):
+            first, second = lines.split(["猫は。", "?"])
+        self.assertEqual([k for k, _ in asked], ["worker", "portuguese"])
+        self.assertEqual([w["surface"] for w in first], ["猫", "は", "。"])
+        self.assertEqual((first[0]["entries"], first[1]["note"], first[2]), ([1], ["the topic", "o tópico"], {"surface": "。"}))
+        self.assertIsNone(second)
+        with mock.patch.object(config, "overlay_program", lambda: None):
+            self.assertEqual(lines.split(["猫"]), [None])
+
+    def test_leftover_of_an_interrupted_import(self):
+        (self.data / "inbox.taking").write_text(json.dumps({"type": "word", "at": 5, "entry": 2}) + "\n", "utf-8")
+        self.start()
+        self.until(lambda: self.read("saved.txt") == "2\n" and not (self.data / "inbox.taking").exists())
+
+    def test_words(self):
+        server = self.start()
+        for entry in (1, 2, 3):
+            server.get("/api/words", {"entry": entry})
+        server.get("/api/words", {"word": "ぺこ", "meaning": "hungry"})
+        self.assertEqual(self.read("saved.txt"), "1\n2\n3\n")
+        server.get("/api/words/2", {"known": True, "meaning": "cannot eat hot things", "kana": "ねこじた", "note": "mine"}, "PATCH")
+        self.assertEqual(self.read("saved.txt"), "1\n2 known\n3\n")
+        page = server.get("/api/words?sort=kana&limit=2&offset=1")
+        self.assertEqual((page["total"], [w["kana"] for w in page["words"]]), (4, ["ねこじた", "ねごと"]))
+        self.assertEqual(server.get("/api/words?show=known")["total"], 1)
+        for q in ("neko", "ネコ", "mine"):
+            self.assertIn("2", [w["id"] for w in server.get("/api/words?q=" + urllib.parse.quote(q))["words"]], q)
+        self.assertEqual(server.get("/api/words/bulk", {"ids": ["1", "3", "nothing"], "action": "known"}), {"count": 2})
+        self.assertEqual(server.get("/api/due")["total"], 1)
+        self.assertEqual(server.status("/api/words/2", {"meaning": ""}, "PATCH"), 400)
+        self.assertEqual(server.status("/api/words", {"entry": 999}), 404)
+
+    def test_remove_and_restore(self):
+        server = self.start()
+        server.get("/api/words", {"entry": 1})
+        own = server.get("/api/words", {"word": "ぺこ/ぺこ", "meaning": "hungry"})
+        for word in ("1", own["id"]):
+            path = "/api/words/" + urllib.parse.quote(word, safe="")
+            before = server.get(path, {"note": "mine"}, "PATCH")
+            self.assertEqual(server.status(path + "/restore", {}), 404)  # it was not removed
+            server.get(path, method="DELETE")
+            self.assertEqual(server.get("/api/words?q=mine")["total"], 0)
+            self.assertEqual(server.get(path + "/restore", {}), before)
+            self.assertEqual(server.get("/api/words?q=mine")["total"], 1)
+            server.get(path, {"note": ""}, "PATCH")
+        self.assertEqual(self.read("saved.txt"), "1\n")
+        self.append({"type": "line", "at": 1000.0, "text": "猫だ。"})
+        self.until(lambda: server.get("/api/sentences")["total"] == 1)
+        line = server.get("/api/sentences")["sentences"][0]
+        server.get("/api/sentences/" + line["id"], method="DELETE")
+        self.assertEqual(server.get("/api/sentences/" + line["id"] + "/restore", {}), line)
+        self.assertEqual(server.get("/api/sentences")["sentences"], [line])
+        self.assertEqual(server.status("/api/sentences/nothing/restore", {}), 404)
+
+    def test_review_and_undo(self):
+        server = self.start()
+        self.assertEqual(server.status("/api/review/undo", {}), 409)
+        before = server.get("/api/words", {"entry": 1})
+        later = server.get("/api/due")["words"][0]["next"]
+        self.assertEqual((len(later), later == sorted(later)), (4, True))
+        self.assertEqual(len(server.get("/api/review", {"word": "1", "grade": 3})["next"]), 4)
+        self.assertEqual(server.get("/api/due"), {"total": 0, "words": []})
+        self.assertEqual(server.get("/api/review/undo", {}), before)
+        self.assertEqual(server.get("/api/due?limit=1")["total"], 1)
+
+    def test_dictionary(self):
+        server = self.start()
+        found = server.get("/api/suggest?q=" + urllib.parse.quote("ね"))
+        self.assertEqual([x["id"] for x in found], [4, 5, 1, 6, 3, 2, 8])  # exact, then common, then short
+        self.assertEqual(found[2], {"id": 1, "word": "猫", "kana": "ねこ", "gloss": "cat"})
+        self.assertEqual(server.get("/api/suggest?q=" + urllib.parse.quote("こーひ"))[0]["word"], "コーヒー")
+        self.assertEqual(len(server.get("/api/suggest?q=ne&limit=2")), 2)
+        self.assertEqual(server.get("/api/search?q=cat&limit=1")[0]["saved"], False)
+        entry = server.get("/api/entry/1")
+        self.assertEqual((entry["saved"], entry["kanji_info"][0]["literal"], entry["romaji"]), (None, "猫", "neko"))
+        self.assertEqual([s["short_for"] for s in entry["senses"]], [None, ["猫車", "ねこぐるま"]])
+        self.assertTrue(dictionary.is_current(self.data / "dictionary.sqlite"))
+        self.assertFalse(dictionary.is_current(self.data / "study.sqlite"))
+        self.assertEqual(server.status("/api/entry/999"), 404)
+
+    def test_settings_and_state(self):
+        server = self.start()
+        settings = server.get("/api/settings")
+        self.assertEqual(settings, {"level": "", "theme": "grape", "language": "en", "sync_url": "", "sync_password": False})
+        for level in config.LEVELS:
+            self.assertEqual(server.get("/api/settings", {"level": level}, "PATCH")["level"], level)
+        server.get("/api/settings", {"reading": "kana", "freeze": True, "sync_password": "a-long-password"}, "PATCH")
+        # What happens in a game is the overlay's own business.
+        self.assertFalse((Path(self.folder.name) / "overlay.json").exists())
+        self.assertIs(server.get("/api/settings")["sync_password"], True)
+        self.assertEqual(server.status("/api/settings", {"level": "expert"}, "PATCH"), 400)
+        with ThreadPoolExecutor(8) as many:  # two windows saving at once
+            list(many.map(lambda i: server.get("/api/settings", {"level": ("fluent", "beginner")[i % 2], "sync_url": "x" * i}, "PATCH"), range(60)))
+        self.assertIn(json.loads(self.read("config.json"))["level"], ("fluent", "beginner"))
+        self.assertIs(server.get("/api/settings", {"level": "fluent", "sync_url": ""}, "PATCH")["sync_password"], True)
+        state = server.get("/api/state")
+        self.assertEqual(sorted(state), ["hosted", "language", "level", "overlay", "progress", "speech", "sync", "theme"])
+        self.assertEqual(state["level"], "fluent")
+
+    def test_theme(self):
+        server = self.start()
+        for theme in config.THEMES:
+            self.assertEqual(server.get("/api/settings", {"theme": theme}, "PATCH")["theme"], theme)
+            self.assertEqual(json.loads(self.read("config.json"))["theme"], theme)
+            self.assertEqual(server.get("/api/state")["theme"], theme)
+        self.assertEqual(server.status("/api/settings", {"theme": "neon"}, "PATCH"), 400)
+        self.assertEqual(server.get("/api/settings")["theme"], config.THEMES[-1])
+        (Path(self.folder.name) / "config.json").write_text('{"theme": "neon"}')
+        self.assertEqual(server.get("/api/settings")["theme"], "grape")
+        self.assertEqual(server.get("/api/state")["theme"], "grape")
+
+    def test_language(self):
+        server = self.start()
+        for language in config.LANGUAGES[::-1] + ("pt",):
+            self.assertEqual(server.get("/api/settings", {"language": language}, "PATCH")["language"], language)
+            self.assertEqual(json.loads(self.read("config.json"))["language"], language)
+            self.assertEqual(server.get("/api/state")["language"], language)
+        self.assertEqual(server.status("/api/settings", {"language": "fr"}, "PATCH"), 400)
+        self.assertEqual(server.get("/api/settings")["language"], "pt")
+        (Path(self.folder.name) / "config.json").write_text('{"language": "fr"}')
+        self.assertEqual(server.get("/api/settings")["language"], "en")
+        with urllib.request.urlopen(server.url + "/pt.js", timeout=20) as table:
+            self.assertEqual(table.headers["Content-Type"].split(";")[0], "text/javascript")
+
+    def test_only_this_computer(self):
+        server = self.start()
+        self.assertEqual(server.status("/api/state", Host="evil.example"), 401)
+        self.assertEqual(server.status("/api/words", {"entry": 1}, **{"X-Yomibento": "0"}), 403)
+        for path in ("/api/capture", "/api/analyze", "/api/toggle", "/api/sync"):
+            self.assertEqual(server.status(path, {}), 404, path)
+        self.assertEqual(server.status("/../store.py"), 404)
+        with urllib.request.urlopen(server.url + "/", timeout=20) as page:  # no inline scripts or styles
+            self.assertNotIn("unsafe", page.headers["Content-Security-Policy"])
+        self.assertEqual(server.get("/api/window", {}), {"shown": False})
+
+    def test_drawings_and_nothing_else_from_a_folder(self):
+        server = self.start()
+        with urllib.request.urlopen(server.url + "/art/welcome.svg", timeout=20) as drawing:
+            self.assertEqual(drawing.headers["Content-Type"].split(";")[0], "image/svg+xml")
+            self.assertIn(b"<svg", drawing.read(200))
+        for path in ("/art/../server.py", "/art/../../store.py", "/art/..%2F..%2Fstore.py", "/art/%2e%2e/index.html",
+                     "/art/../index.html", "/art/x/welcome.svg", "/art/welcome.js", "/art/", "/art", "/other/welcome.svg"):
+            self.assertEqual(server.status(path), 404, path)
+        # Every drawing a page asks for is there.
+        web = ROOT / "yomibento/web"
+        code = "".join(f.read_text("utf-8") for f in web.glob("*.js"))
+        named = set(re.findall(r'"(welcome|words-empty|lines-empty|review-done|nothing-due|streak|kana|thinking|offline|oops|lunch-box|(?:peek|face)-[a-z]+)"', code))
+        for name in named | {f"{kind}-{mood}" for kind in ("peek", "face") for mood in ("joy", "oops")}:
+            self.assertTrue((web / "art" / (name + ".svg")).is_file(), name)
+
+    def test_study_loads_nothing_heavy(self):
+        code = "import sys, yomibento.__main__, yomibento.server; print(*sys.modules)"
+        loaded = subprocess.run([sys.executable, "-c", code], cwd=ROOT, capture_output=True, text=True, check=True).stdout.split()
+        self.assertEqual([m for m in loaded if m.split(".")[0] in ("legacy", "fsrs", "urllib3", "PySide6", "numpy")], [])
+
+
+class Online(unittest.TestCase):
+    PASSWORD = "長いパスワード-for-tests"
+
+    def setUp(self):
+        self.folder = tempfile.TemporaryDirectory()
+        tiny_dictionary(Path(self.folder.name))
+        self.server = Server(self.folder.name, "host", YOMIBENTO_PASSWORD=self.PASSWORD)
+
+    def tearDown(self):
+        code, errors = self.server.stop()
+        self.assertEqual((code, "Traceback" in errors), (0, False), errors)
+        self.folder.cleanup()
+
+    def test_password(self):
+        status = self.server.status
+        for path in ("/api/state", "/api/words", "/api/settings", "/api/export/json", "/api/events"):
+            self.assertEqual(status(path), 401)
+        self.assertEqual(status("/api/sync", {"rows": []}), 401)
+        self.assertEqual(status("/api/state", Authorization=basic("wrong")), 401)
+        _, headers = self.server.call("/api/login", {"password": self.PASSWORD})
+        self.assertIn("HttpOnly; SameSite=Strict", headers["Set-Cookie"])
+        self.assertEqual(status("/api/state", Cookie=headers["Set-Cookie"].split(";")[0]), 200)
+
+    def test_settings_have_only_the_level(self):
+        auth = {"Authorization": basic(self.PASSWORD)}
+        body = {"level": "advanced", "reading": "none", "sync_url": "https://example.org"}
+        mine = {"level": "advanced", "theme": "grape", "language": "en"}
+        self.assertEqual(self.server.call("/api/settings", body, "PATCH", **auth)[0], mine)
+        self.assertEqual(self.server.call("/api/settings", **auth)[0], mine)
+        self.assertFalse((Path(self.folder.name) / "overlay.json").exists())
+        self.assertFalse((Path(self.folder.name) / "saved.txt").exists())
+        self.assertEqual(self.server.status("/api/window", {}, **auth), 404)
+
+    def test_guessing_is_limited_for_each_address(self):
+        call, status = self.server.call, self.server.status
+        cookie = call("/api/login", {"password": self.PASSWORD})[1]["Set-Cookie"].split(";")[0]
+        bad, good = basic("wrong"), basic(self.PASSWORD)
+        for i in range(10):  # the visitor cannot escape by inventing addresses in front
+            there = {"X-Forwarded-For": f"10.0.0.{i}, 203.0.113.5"}
+            self.assertEqual(status("/api/login", {"password": "no"}, **there) if i % 2 else
+                             status("/api/state", Authorization=bad, **there), 401)
+        there = {"X-Forwarded-For": "203.0.113.5"}
+        self.assertEqual(status("/api/state", Authorization=good, **there), 429)
+        self.assertEqual(status("/api/login", {"password": self.PASSWORD}, **there), 429)
+        self.assertEqual(status("/api/state", Cookie=cookie, **there), 200)
+        self.assertEqual(status("/api/state", Authorization=good, **{"X-Forwarded-For": "198.51.100.7"}), 200)
+
+    def test_two_devices_meet(self):
+        with tempfile.TemporaryDirectory() as folder:
+            one, two = Store(folder + "/one"), Store(folder + "/two")
+            original = config.load
+            config.load = lambda: config.DEFAULTS | {"sync_url": self.server.url, "sync_password": self.PASSWORD}
+            try:
+                one.save_word("猫", "ねこ", "cat", 1)
+                for i in range(700):
+                    one.put("sentence", str(i), {"text": str(i), "at": i})
+                self.assertEqual(sync.run(one), {"on": True, "error": ""})
+                two.words_changed = False
+                self.assertEqual(sync.run(two), {"on": True, "error": ""})
+                self.assertTrue(two.words_changed)  # so saved.txt is written again
+                self.assertEqual(len(two.all("sentence")), 700)
+                two.review("1", 3)
+                one.delete("sentence", "5")
+                one.delete("sentence", "6")
+                for s in (one, two):
+                    sync.run(s)
+                self.assertIsNone(two.get("sentence", "6"))
+                one.restore("sentence", "6")  # a restored row travels like any change
+                for s in (two, one, two):
+                    sync.run(s)
+                self.assertEqual(one.progress()["reviews"], 1)
+                self.assertEqual(one.get("word", "1"), two.get("word", "1"))
+                self.assertIsNone(two.get("sentence", "5"))
+                self.assertEqual(two.get("sentence", "6")["text"], "6")
+                # The same address with an empty database: everything goes there again, long rows in several batches.
+                for i in range(300):
+                    one.put("sentence", "long" + str(i), {"text": "長" * 2000, "translation": "\n" * 2000, "at": i})
+                with tempfile.TemporaryDirectory() as empty:
+                    other = Server(empty, "host", YOMIBENTO_PASSWORD=self.PASSWORD)
+                    config.load = lambda: config.DEFAULTS | {"sync_url": other.url, "sync_password": self.PASSWORD}
+                    one.state("remote", other.url)
+                    two.close()
+                    two = Store(folder + "/three")
+                    try:
+                        for s in (one, two):
+                            self.assertEqual(sync.run(s), {"on": True, "error": ""})
+                    finally:
+                        other.stop()
+                    self.assertEqual(len(two.all("sentence")), len(one.all("sentence")))
+            finally:
+                config.load = original
+                one.close()
+                two.close()
+
+
+# Just enough of JavaScript to find its strings.
+TOKEN = re.compile(r"""(?P<space>\s+|//[^\n]*|/\*.*?\*/)|(?P<string>"(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*')|(?P<template>`)|(?P<word>[\w$]+)|(?P<punct>.)""", re.S)
+REGEX = re.compile(r"/(?:[^/\\\[\n]|\\.|\[(?:[^\]\\\n]|\\.)*\])+/[a-z]*")
+
+
+def tokens(code, i=0, inside=False):
+    """[(kind, text)] and where it ended. A template gives its fixed parts, with {} for each value."""
+    out, depth, last = [], 0, ""
+    while i < len(code):
+        if code[i] == "/" and code[i:i + 2] not in ("//", "/*") and (last in "(,=:[!&|?{};+-*%<>~^" or last == "return"):
+            found = REGEX.match(code, i)
+            if found:
+                i, last = found.end(), ")"
+                continue
+        found = TOKEN.match(code, i)
+        kind, text, i = found.lastgroup, found[0], found.end()
+        if kind == "space":
+            continue
+        if kind == "template":
+            fixed = ""
+            while code[i] != "`":
+                if code.startswith("${", i):
+                    inner, i = tokens(code, i + 2, True)
+                    out += inner
+                    fixed += "{}"
+                else:
+                    size = 2 if code[i] == "\\" else 1
+                    fixed, i = fixed + code[i:i + size], i + size
+            i += 1
+            out.append(("template", fixed))
+            last = ")"
+            continue
+        if inside and text in ("{", "}"):
+            if text == "}" and not depth:
+                return out, i
+            depth += 1 if text == "{" else -1
+        out.append((kind, text[1:-1] if kind == "string" else text))
+        last = text if kind == "punct" or text == "return" else ")"
+    return out, i
+
+
+class Portuguese(unittest.TestCase):
+    """web/pt.js against everything the app can say in English."""
+
+    # Text in the code that is not to be translated: names, and a list of romaji.
+    AS_IT_IS = {"Yomibento Study", "X-Yomibento", "Content-Type", "English", "Português (Brasil)",
+                "ky sh ch ny hy my ry gy j by py", "result error"}
+
+    @classmethod
+    def setUpClass(cls):
+        def once(pairs):
+            keys = [k for k, _ in pairs]
+            assert len(keys) == len(set(keys)), "twice in pt.js: " + str({k for k in keys if keys.count(k) > 1})
+            return dict(pairs)
+        text = (config.WEB / "pt.js").read_text("utf-8")
+        cls.table = json.loads(text[text.index("{"):text.rindex("}") + 1], object_pairs_hook=once)
+        cls.marked, cls.bare = set(), []
+        for file in sorted(config.WEB.glob("*.js")):
+            if file.name != "pt.js":
+                cls.read(file)
+
+    @classmethod
+    def read(cls, file):
+        """The texts marked with t(), msg() or plural(), and those that look like text and are not."""
+        found = tokens(file.read_text("utf-8"))[0]
+        marked = set()
+        for n, (_, word) in enumerate(found):
+            if word in ("t", "msg", "plural") and found[n + 1] == ("punct", "("):
+                depth, argument = 0, 0
+                for m in range(n + 1, len(found)):
+                    kind, text = found[m]
+                    if kind == "punct" and text in "([{":
+                        depth += 1
+                    elif kind == "punct" and text in ")]}":
+                        depth -= 1
+                        if not depth:
+                            break
+                    elif (kind, text) == ("punct", ",") and depth == 1:
+                        argument += 1
+                    elif kind == "string" and depth == 1 and argument in ((1, 2) if word == "plural" else (0,)):
+                        marked.add(m)
+        for n, (kind, text) in enumerate(found):
+            if n in marked:
+                cls.marked.add(json.loads(f'"{text}"'))
+            elif kind in ("string", "template") and re.search(
+                    r"[A-Z][a-z]|[A-Za-z]{2,}[.…?!]( |$)|[A-Za-z]{2,},? [A-Za-z]{2,}", text.replace("{}", " ")):
+                before = [t for _, t in found[max(0, n - 3):n]]
+                # A class, a selector, the name of an attribute, of a key or of a route.
+                if not (before[-2:] in (["class", ":"], ["api", "("], ["querySelector", "("], ["querySelectorAll", "("],
+                                        ["closest", "("], ["setAttribute", "("]) or before == ["=", "=", "="] or text in cls.AS_IT_IS):
+                    cls.bare.append(f"{file.name}: {text}")
+
+    def said_by_python(self):
+        """The messages of the server and of the starter, with {} where a value goes."""
+        def text(node):
+            if isinstance(node, ast.Constant):
+                return [node.value] if isinstance(node.value, str) and node.value else []
+            if isinstance(node, ast.JoinedStr):
+                return ["".join(v.value if isinstance(v, ast.Constant) else "{}" for v in node.values)]
+            if isinstance(node, ast.BinOp):
+                return [(text(node.left) or ["{}"])[0] + (text(node.right) or ["{}"])[0]]
+            if isinstance(node, ast.IfExp):
+                return text(node.body) + text(node.orelse)
+            return []
+        said = []
+        for name in ("server.py", "sync.py", "__main__.py"):
+            for node in ast.walk(ast.parse((ROOT / "yomibento" / name).read_text("utf-8"))):
+                if isinstance(node, ast.Call) and getattr(node.func, "id", "") in ("Problem", "say"):
+                    said += text(node.args[1 if node.func.id == "Problem" else 0])
+                if isinstance(node, ast.Dict):
+                    said += [t for k, v in zip(node.keys, node.values) if getattr(k, "value", "") == "error" for t in text(v)]
+        return said
+
+    def tags(self):
+        """The parts of speech and notes of the dictionary that install.py fetches."""
+        listed = json.loads((ROOT / "tests/jmdict_tags.json").read_text("utf-8"))
+        self.assertTrue(f'VERSION = "{listed["version"]}"' in (ROOT / "install.py").read_text("utf-8"),
+                        "another dictionary: list its parts of speech and notes again")
+        return set(listed["pos"] + listed["misc"])
+
+    @staticmethod
+    def covers(key, message):
+        """Whether the page finds this key for a message, as told() in common.js does."""
+        return key == message or "{" in key and re.fullmatch(".+".join(map(re.escape, re.split(r"\{\w+\}", key))), message)
+
+    def test_everything_has_its_portuguese(self):
+        self.assertEqual(self.bare, [], "text that is not marked with t(), msg() or plural()")
+        said = self.said_by_python()
+        self.assertEqual(sorted(self.marked - set(self.table)), [], "in the code")
+        self.assertEqual(sorted({s for s in said if not any(self.covers(k, s) for k in self.table)}), [], "said by the server")
+        self.assertEqual(sorted(self.tags() - set(self.table)), [], "in the dictionary")
+
+    def test_nothing_is_left_over(self):
+        said, used = self.said_by_python(), self.marked | self.tags()
+        self.assertEqual([k for k in self.table if k not in used and not any(self.covers(k, s) for s in said)], [])
+
+    def test_values_have_their_places(self):
+        for english, portuguese in self.table.items():
+            self.assertTrue(portuguese.strip(), english)
+            self.assertLessEqual(set(re.findall(r"\{\w+\}", portuguese)), set(re.findall(r"\{\w+\}", english)), english)
+
+
+class Themes(unittest.TestCase):
+    """The colour table in web/app.css."""
+
+    def test_every_theme_is_readable(self):
+        css = (Path(config.__file__).parent / "web" / "app.css").read_text()
+        blocks = dict(re.findall(r"\[data-look=(\w+)\]\{(.*?)\}", css, re.S))
+        self.assertEqual(tuple(blocks), config.THEMES)
+        settings = (Path(config.__file__).parent / "web" / "settings.js").read_text()
+        offered = settings.split("const THEMES")[1].split("];")[0]
+        self.assertEqual(tuple(re.findall(r'\["(\w+)",', offered)), config.THEMES)
+        for theme, block in blocks.items():
+            for light in (0, 1):  # by day, by night
+                c = {}
+                for name, value in (d.strip().split(":", 1) for d in block.split(";")):
+                    found = re.findall(r"#[0-9a-f]{6}", value)
+                    if found:
+                        c[name[2:]] = found[min(light, len(found) - 1)]
+                pairs = [(text, back) for text in ("ink", "soft", "accent", "shu") for back in ("bg", "surface", "wash")]
+                pairs += [("ink", "t-" + tint) for tint in ("primary", "pink", "mint", "sky", "lilac", "orange")]
+                pairs += [("night", candy) for candy in ("pink", "mint", "sky", "lilac", "orange")]
+                pairs += [(text, back) for text in ("nav-ink", "nav-soft", "nav-bad", "yomi", "bento") for back in ("nav",)]
+                pairs += [("nav-ink", "nav-hover"), ("on-primary", "primary"), ("on-accent", "accent")]
+                for text, back in pairs:
+                    self.assertGreaterEqual(contrast(c[text], c[back]), 4.5, f"{theme} {light}: {text} on {back}")
+
+
+def contrast(a, b):
+    def luminance(colour):
+        parts = (int(colour[i:i + 2], 16) / 255 for i in (1, 3, 5))
+        return sum(w * (p / 12.92 if p <= .04045 else ((p + .055) / 1.055) ** 2.4) for w, p in zip((.2126, .7152, .0722), parts))
+    low, high = sorted((luminance(a), luminance(b)))
+    return (high + .05) / (low + .05)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -1,0 +1,147 @@
+/// The system's Japanese font, drawn by FreeType one glyph at a time. FreeType maps the file and
+/// only reads the glyphs asked for.
+namespace yomibento.overlay
+
+pub shareable extern service FreeType {
+    fn init(mut library: u64) -> i32 = "FT_Init_FreeType"
+    fn done(library: u64) -> i32 = "FT_Done_FreeType"
+    fn new_face(library: u64, path: std.ffi.CStr, index: i64, mut face: u64) -> i32 = "FT_New_Face"
+    fn set_pixels(face: u64, width: u32, height: u32) -> i32 = "FT_Set_Pixel_Sizes"
+    fn char_index(face: u64, code: u64) -> u32 = "FT_Get_Char_Index"
+    fn load_char(face: u64, code: u64, flags: i32) -> i32 = "FT_Load_Char"
+}
+
+pub struct Glyph { pub w: u64, pub h: u64, pub left: i32, pub top: i32, pub advance: i32, pub alpha: Vec<u8> }
+
+pub struct Fonts {
+    pub path: str
+    pub index: i64
+    priv library: u64
+    priv face: u64
+    priv size: u32
+    priv cache: Map<u64, Glyph>
+    /// Widths from the character alone, for tests.
+    priv fake: bool
+}
+
+pub fn Fonts.new(path: str, index: i64) -> Fonts {
+    Fonts { path: path.clone(), index, library: 0, face: 0, size: 0, cache: Map.new(), fake: false }
+}
+
+pub fn Fonts.fake() -> Fonts {
+    Fonts { path: "", index: 0, library: 0, face: 0, size: 0, cache: Map.new(), fake: true }
+}
+
+/// Asks fontconfig for the desktop's Japanese sans-serif.
+pub fn find_font() -> (str, i64) needs { std.sys.Fs, std.sys.Env, std.sys.Process } {
+    if !(std.os.target() is .Linux) { return ("", 0) }
+    if std.sys.Env.var("YOMIBENTO_FONT") is .Some(p) && !p.is_empty() { return (p.clone(), 0) }
+    let cmd = std.sys.command("fc-match")
+    std.sys.arg(mut cmd, "-f")
+    std.sys.arg(mut cmd, "%{index} %{file}")
+    std.sys.arg(mut cmd, "sans-serif:lang=ja:weight=regular")
+    let found = try { std.sys.Process.run(cmd)?.stdout } catch { std.sys.IoError { .. } | std.sys.Nonzero { .. } => "" }
+    let space = try { found.find(" ")? } catch { _ => 0 }
+    if space > 0 {
+        let index = try { std.num.parse_i64(found[0..space])? } catch { _ => 0 }
+        return (found[space + 1..found.len()].clone(), index)
+    }
+    for p in ["/usr/share/fonts/noto-cjk/NotoSansCJK-Regular.ttc", "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc"] {
+        if std.sys.Fs.exists(p) ?? false { return (p.clone(), 0) }
+    }
+    ("", 0)
+}
+
+priv fn Fonts.ready(mut f: Fonts) -> bool needs { FreeType } {
+    if f.face != 0 { return true }
+    if f.library == 0 && FreeType.init(mut f.library) != 0 { return false }
+    provide { std.mem.Arena } {
+        try {
+            let path = std.ffi.CStr.from_str(f.path)?
+            if FreeType.new_face(f.library, path, f.index, mut f.face) != 0 { f.face = 0 }
+        } catch { std.Malformed { .. } => {} }
+    }
+    f.size = 0
+    f.face != 0
+}
+
+/// Whether the font opens and can draw Japanese.
+pub fn Fonts.japanese(mut f: Fonts) -> bool needs { Letters } {
+    if !(std.os.target() is .Linux) { return Native.font() != 0 }
+    f.ready() && FreeType.char_index(f.face, 0x3042) != 0 && FreeType.char_index(f.face, 0x65E5) != 0
+}
+
+/// Gives the font's memory back while nothing is shown.
+pub fn Fonts.free(mut f: Fonts) needs { Letters } {
+    if !(std.os.target() is .Linux) { Native.font_free() }
+    else if f.library != 0 { let _ = FreeType.done(f.library) }
+    f.library = 0
+    f.face = 0
+    f.cache = Map.new()
+}
+
+/// Makes sure the glyph is in the cache, and answers its key.
+pub fn Fonts.load(mut f: Fonts, code: u32, size: u32) -> u64 needs { Letters } {
+    let key = code.to_u64() * 4096 + size.to_u64()
+    if f.cache.contains(key) { return key }
+    if f.fake {
+        let advance = if code < 0x80 { size / 2 } else { size }
+        f.cache.insert(key, Glyph { w: 0, h: 0, left: 0, top: 0, advance: advance.to_i32(), alpha: [] })
+        return key
+    }
+    let g = Glyph { w: 0, h: 0, left: 0, top: 0, advance: 0, alpha: [] }
+    if !(std.os.target() is .Linux) { g = native_glyph(code, size) }
+    else if f.ready() {
+        if f.size != size {
+            let _ = FreeType.set_pixels(f.face, 0, size)
+            f.size = size
+        }
+        // FT_LOAD_RENDER and FT_LOAD_NO_BITMAP with the light hinting target: embedded bitmaps
+        // are in other pixel formats.
+        if FreeType.load_char(f.face, code.to_u64(), 4 | 8 | 0x10000) == 0 { g = read_slot(f.face) }
+    }
+    f.cache.insert(key, move g)
+    key
+}
+
+priv fn native_glyph(code: u32, size: u32) -> Glyph needs { Native } {
+    let numbers = Vec.filled<i32>(5, 0)
+    let room = (size * size * 6).to_u64()
+    let alpha = Vec.filled<u8>(room, 0)
+    if Native.glyph(code, size, mut numbers.items.slice_mut(0, 5), mut alpha.items.slice_mut(0, room)) == 0 { return Glyph { w: 0, h: 0, left: 0, top: 0, advance: size.to_i32(), alpha: [] } }
+    let w = numbers[0].to_u64()
+    let h = numbers[1].to_u64()
+    alpha.truncate(w * h)
+    Glyph { w, h, left: numbers[2], top: numbers[3], advance: numbers[4], alpha: move alpha }
+}
+
+/// Copies the rendered glyph out of FreeType's slot (the 64-bit layout of FT_GlyphSlotRec).
+priv fn read_slot(face: u64) -> Glyph needs { std.Unsafe } {
+    let slot = std.ffi.Ptr.from_raw<u64>(face + 152).read_at(0)
+    let words = std.ffi.Ptr.from_raw<u32>(slot)
+    let h = words.read_at(38).to_u64()
+    let w = words.read_at(39).to_u64()
+    let pitch = words.read_at(40).to_i32()
+    let buffer = std.ffi.Ptr.from_raw<u64>(slot + 168).read_at(0)
+    let alpha: Vec<u8> = Vec.with_capacity(w * h)
+    if buffer != 0 && pitch > 0 {
+        let bytes = std.ffi.Ptr.from_raw<u8>(buffer)
+        for y in 0..h { for x in 0..w { alpha.push(bytes.read_at(y * pitch.to_u64() + x)) } }
+    } else {
+        w = 0
+        h = 0
+    }
+    let advance = (std.ffi.Ptr.from_raw<u64>(slot + 128).read_at(0) + 32) / 64
+    Glyph { w, h, left: words.read_at(48).to_i32(), top: words.read_at(49).to_i32(), advance: advance.to_i32(), alpha: move alpha }
+}
+
+pub fn Fonts.glyph(f: Fonts, key: u64) -> Option<view Glyph> { f.cache.get_view(key) }
+
+pub fn Fonts.width(mut f: Fonts, text: str, size: u32) -> i64 needs { Letters } {
+    let total: i64 = 0
+    for c in text.chars() {
+        let key = f.load(c, size)
+        if f.cache.get_view(key) is .Some(g) { total += g.advance.to_i64() }
+    }
+    total
+}

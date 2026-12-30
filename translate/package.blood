@@ -1,0 +1,11 @@
+/// Japanese to English, on this computer.
+Package {
+    name: "yomibento.translate"
+    src: "."
+    ffi: Ffi {
+        symbols: ["yomibento_ct2_*"]
+        common: Link { c_sources: ["bridge.c"], c_flags: ["-O2"] }
+        linux: Link { libs: ["dl"] }
+    }
+    test_caps: [.Fs, .Env]
+}

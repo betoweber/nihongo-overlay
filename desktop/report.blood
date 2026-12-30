@@ -1,0 +1,46 @@
+namespace yomibento.desktop
+
+/// What the KWin script tells us, one tab-separated line a monitor, one a panel and one for the window.
+pub struct Desk { pub monitors: Vec<Monitor>, pub window: Option<Window>, pub bars: Vec<Area> = [] }
+
+pub fn parse_report(text: str) -> Desk fails { Unavailable } {
+    let bad = "KWin answered something unexpected."
+    let monitors: Vec<Monitor> = []
+    let window: Option<Window> = .None
+    let bars: Vec<Area> = []
+    try {
+        for line in text.split("\n") {
+            let f = line.split("\t")
+            if f.len() == 8 && f[0] == "screen" {
+                monitors.push(Monitor {
+                    name: f[1].clone(), x: whole(f[2])?, y: whole(f[3])?, width: whole(f[4])?, height: whole(f[5])?
+                    scale: std.num.parse_f64(f[6])?, primary: f[7] == "1"
+                })
+            } else if f.len() == 5 && f[0] == "bar" {
+                bars.push(Area { x: whole(f[1])?, y: whole(f[2])?, width: whole(f[3])?, height: whole(f[4])? })
+            } else if f.len() == 12 && f[0] == "window" {
+                let x = whole(f[3])?
+                let y = whole(f[4])?
+                let w = whole(f[5])?
+                let h = whole(f[6])?
+                window = .Some(Window {
+                    pid: std.num.max(whole(f[1])?, 0).to_u32(), fullscreen: f[2] == "1", x, y, width: w, height: h
+                    monitor: monitor_at(monitors.view_of(), x, y, w, h), covers: covers(monitors.view_of(), x, y, w, h)
+                    shell: f[7] == "1", class: f[8].clone(), title: f[9].clone(), maximized: f[10] == "1", decorated: f[11] == "1", x11: 0
+                })
+            }
+        }
+    } catch {
+        std.Malformed { .. } => fail unavailable(bad)
+        std.Overflow { .. } => fail unavailable(bad)
+    }
+    if monitors.is_empty() { fail unavailable(bad) }
+    Desk { monitors: move monitors, window: move window, bars: move bars }
+}
+
+priv fn whole(s: str) -> i32 fails { std.Malformed, std.Overflow } {
+    if s.starts_with("-") {
+        let rest: view str = s[1..s.len()]
+        0 - std.num.parse_u64(rest.clone())?.to_i32()
+    } else { std.num.parse_u64(s)?.to_i32() }
+}

@@ -1,0 +1,177 @@
+namespace yomibento.reader
+
+priv fn tok(surface: str, lemma: str, pos: str, sub: str) -> Tok {
+    Tok { surface: surface.clone(), lemma: lemma.clone(), reading: hiragana(surface), pos: pos.clone(), sub: sub.clone() }
+}
+
+priv fn surfaces(groups: [Group]) -> str {
+    let out: Vec<str> = []
+    for g in groups {
+        let word = ""
+        for t in g.toks { word.push(t.surface) }
+        out.push(move word)
+    }
+    std.text.join(out, "|")
+}
+
+test "romaji keeps the kana spelling" {
+    assert romaji("とうきょう") == "toukyou"
+    assert romaji("がっこう") == "gakkou"
+    assert romaji("マッチ") == "matchi"
+    assert romaji("コンピューター") == "konpyuutaa"
+    assert romaji("きんえん") == "kin'en"
+    assert romaji("しゅじん") == "shujin"
+    assert romaji("ファミリー") == "famirii"
+}
+
+test "an inflected verb is one word and its particle another" {
+    let line: Vec<Tok> = [
+        tok("水", "水", "名詞", "一般"), tok("を", "を", "助詞", "格助詞"),
+        tok("飲ま", "飲む", "動詞", "自立"), tok("せ", "せる", "助動詞", "接尾"), tok("なかっ", "ない", "助動詞", ""),
+        tok("た", "た", "助動詞", ""), tok("から", "から", "助詞", "接続助詞"),
+    ]
+    assert surfaces(group(move line, { _ => false }).view_of()) == "水|を|飲ませなかった|から"
+}
+
+test "a set phrase is joined and a counter stays apart from its number" {
+    let phrase: Vec<Tok> = [tok("気", "気", "名詞", "一般"), tok("を", "を", "助詞", "格助詞"), tok("つけ", "つける", "動詞", "自立")]
+    let groups = group(move phrase, { text => text == "気をつける" })
+    assert surfaces(groups.view_of()) == "気をつけ"
+    assert groups[0].toks[0].phrase == "気をつける" && groups[0].toks[0].head == 3
+    let number: Vec<Tok> = [tok("七", "七", "名詞", "数"), tok("時", "時", "接尾辞", "接尾")]
+    assert surfaces(group(move number, { _ => true }).view_of()) == "七|時"
+}
+
+test "the topic marker is not swallowed by a greeting" {
+    let line: Vec<Tok> = [tok("今日", "今日", "名詞", "副詞可能"), tok("は", "は", "助詞", "係助詞")]
+    assert surfaces(group(move line, { _ => true }).view_of()) == "今日|は"
+}
+
+test "notes" {
+    assert particle_note("は").contains("topic")
+    assert copula_note("でしょう").contains("polite")
+    assert ending_note("られる").contains("passive")
+    assert extra_note("ん").contains("explanation")
+    assert particle_note("猫").is_empty()
+}
+
+priv fn seen(text: str, left: i64, top: i64, right: i64) -> Seen { Seen { text: text.clone(), at: Rect { left, top, right, bottom: top + 40 } } }
+
+test "lines of one box of dialogue join, and dialogue comes before menus" {
+    let found = blocks([
+        seen("設定", 20, 600, 100), seen("きょうは　いい天気だから、", 300, 100, 900),
+        seen("散歩に行きましょう。", 302, 144, 700), seen("START", 20, 700, 100), seen("終了", 20, 800, 100),
+    ])
+    assert found.len() == 3
+    assert found[0].text == "きょうは　いい天気だから、\n散歩に行きましょう。"
+    // The box around both lines of the dialogue, as x, y, width, height.
+    assert blocks_event(1, found.view_of()).contains(r#""boxes":[[300,100,600,84]"#)
+    assert blocks_event(2, blocks([]).view_of()) == r#"{"id":2,"event":"blocks","blocks":[],"boxes":[]}"#
+}
+
+test "protocol" {
+    let q = Request.parse(r#"{"id":7,"op":"read","image":"/tmp/x","width":4,"height":2,"translate":true}"#)?
+    assert q.id == 7 && q.op == "read" && q.width == 4 && q.height == 2 && q.translate
+    assert error_event(3, "a \"b\"") == r#"{"id":3,"event":"error","message":"a \"b\""}"#
+    assert done_event(1) == r#"{"id":1,"event":"done"}"#
+    let words: [str] = []
+    assert line_event(1, "あ\nい", words) == r#"{"id":1,"event":"line","line":{"text":"あ\nい","words":[]}}"#
+}
+
+test "a bad request answers an error and the worker goes on" {
+    provide { Native, std.sys.SystemFs, std.sys.SystemEnv, std.tasks.PoolTasks, std.sys.Stdio.Capture } {
+        let loaded = Loaded {}
+        handle(mut loaded, Places.find(), Request { id: 1, op: "dance" })
+        handle(mut loaded, Places.find(), Request { id: 2, op: "read", image: "/nonexistent", width: 2, height: 2 })
+        Loaded.close(move loaded)
+        let out = std.sys.Stdio.Capture.stdout_text()?
+        assert out.contains(r#""id":1,"event":"error""#) && out.contains(r#""id":2,"event":"error""#)
+    }
+}
+
+/// With the dictionary and the word model of this computer; skipped without them.
+priv fn read_line(text: str) -> Vec<Word> needs { std.sys.Fs, std.sys.Env } fails { Fault } {
+    let places = Places.find()
+    if !(std.sys.Fs.exists(places.ipadic) ?? false) || !(std.sys.Fs.exists(places.dictionary) ?? false) { return [] }
+    let w = Words.open(places)?
+    let found = analyze(mut w.dictionary, w.model.view_of(), text)
+    Words.close(move w)
+    found
+}
+
+test "readings, romaji and entries of whole words" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv } {
+        let words = read_line("私は七時に図書館へ行きたかった。")?
+        if !words.is_empty() {
+            let line = std.text.join([w.surface.clone() for w in words], "|")
+            assert line == "私|は|七|時|に|図書館|へ|行きたかった|。"
+            assert words[0].romaji == "watashi" && words[1].romaji == "wa" && words[2].romaji == "shichi" && words[6].romaji == "e"
+            assert words[7].base == "行く" && words[7].kana == "いきたかった" && !words[7].entries.is_empty()
+            assert words[7].parts.len() == 2 && words[8].plain
+        }
+        let formal = read_line("これは猫である。")?
+        if !formal.is_empty() { assert formal[formal.len() - 2].note.contains("formal") }
+    }
+}
+
+test "an address beside one Japanese word is not the dialogue" {
+    let found = blocks([seen("自分: https://example.org/someone/status/2130000000", 100, 100, 700), seen("今日は雨ですね", 100, 400, 400)])
+    assert found[0].text == "今日は雨ですね"
+}
+
+test "the detector's map gives one box for each bright patch" {
+    let map: Vec<f32> = Vec.filled(64u64 * 32, 0.0f32)
+    for y in 8..16 { for x in 10..40 { map[y * 64 + x] = 0.9 } }
+    for x in 0..2 { map[x] = 0.9 }
+    let found = regions(map.view_of(), 64, 32, Page { width: 128, height: 64 })
+    assert found.len() == 1
+    assert found[0].left < 20 && found[0].right > 80 && found[0].top < 16 && found[0].bottom > 32
+}
+
+test "repeated steps are one character, and unsure lines score low" {
+    let characters: [str] = ["あ", "い"]
+    let labels: [i64] = [0, 1, 1, 0, 1, 2, 3]
+    let sure: [f32] = [1.0, 0.9, 0.1, 1.0, 0.7, 0.8, 1.0]
+    let (text, score) = decode(characters, labels, sure)
+    assert text == "ああい "
+    assert score > 0.84 && score < 0.86
+}
+
+test "vertical columns join from the right" {
+    let found = blocks([
+        Seen { text: "山際、少し明かりて", at: Rect { left: 100, top: 100, right: 140, bottom: 500 } },
+        Seen { text: "春はあけぼの。", at: Rect { left: 160, top: 102, right: 200, bottom: 420 } },
+    ])
+    assert found.len() == 1
+    assert found[0].text == "春はあけぼの。\n山際、少し明かりて"
+}
+
+test "dialect expressions are cut out only where they stand on their own" {
+    let cut: Vec<str> = []
+    for text in ["せやかて、無理やん。", "じゃんけんしよう", "幸せやと思う", "まっすぐや"] {
+        for p in pieces(text) { if p.fixed is .Some(t) { cut.push(t.surface.clone()) } }
+    }
+    assert(cut.view_of() == ["せやかて", "やん"])
+}
+
+test "sentences of another language around Japanese are left out, names stay" {
+    assert japanese_part("palavras inteiras(ありがとう，たべる).") == "ありがとう，たべる)."
+    assert japanese_part("The themes look right 自動 but the Shortcuts") == "自動"
+    assert japanese_part("PlayStation 5で遊ぶ") == "PlayStation 5で遊ぶ"
+    assert japanese_part("Final Fantasyの世界") == "Final Fantasyの世界"
+    assert japanese_part("HPが回復した！") == "HPが回復した！"
+    assert japanese_part("no Japanese here") == "no Japanese here"
+}
+
+test "a translation that goes round in circles is noticed" {
+    assert loops("♪ ♪ ♪ ♪ ♪ ♪ ♪ ♪")
+    assert loops("Ah, I see. I see. I see. I see. I see. I see. I see. I see.")
+    assert !loops("No, no, no! I will not go there again.")
+    assert !loops("")
+}
+
+test "Western punctuation is not part of a word" {
+    assert std.text.join([p.text.clone() for p in pieces("にほんご).")], "|") == "にほんご|)|."
+    assert std.text.join([p.text.clone() for p in pieces("猫，犬（いぬ）")], "|") == "猫|，|犬|（|いぬ|）"
+    assert std.text.join([p.text.clone() for p in pieces("1.5 HP")], "|") == "1.5 HP"
+}

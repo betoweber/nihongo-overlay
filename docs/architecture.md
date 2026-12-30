@@ -1,0 +1,122 @@
+# How Yomibento is built
+
+Two products that work alone and better together.
+
+| | **Yomibento** | **Yomibento Study** |
+| --- | --- | --- |
+| What | Reads the Japanese in a game when a shortcut is pressed and explains it in a strip over the game | Keeps the words, for practice: words, review, kana, lines read |
+| When it runs | In the background while playing. Almost nothing in memory until the shortcut is pressed | Only while its window is open (or on a server, for the phone) |
+| Made with | Blood (`overlay/`, `desktop/`, `reader/`, `translate/`, `third_party/jisho/`) | Python standard library + `fsrs` (`yomibento/`), HTML and JavaScript (`yomibento/web/`) |
+
+For every level, from the first kana to fluent readers, and for any game. Nothing in the product is about one game, one computer or one
+person. App text is English (the overlay also in Brazilian Portuguese) with short Japanese labels.
+
+Whatever happens in or to a game belongs to the overlay alone, with its settings. What it reads and saves goes to Study. Back comes only
+which words are saved and known.
+
+## Budget
+
+- Overlay waiting: 8 to 22 MB depending on the system, no CPU. Its worker process holds the models and ends 20 seconds after the last reading.
+- Shortcut to text on screen: well under 1 second, also when the worker has to start. Results appear in steps: words first, translation after.
+- Overlay download: about 100 MB plus the optional translation model (270 MB).
+- Study: about 30 MB while open, without its window.
+
+## Files the two share
+
+`DATA` is `$YOMIBENTO_DATA`, else `yomibento` in the system's folder for program data: `$XDG_DATA_HOME` or `~/.local/share` on Linux,
+`%LOCALAPPDATA%` on Windows, `~/Library/Application Support` on macOS.
+Writers replace a file (write to a temporary name, then rename) or append one whole line with one `write` on a file opened for append.
+
+- `dictionary.sqlite`: read only for both (made by `yomibento/dictionary.py`, see `build` there).
+- `inbox.jsonl`: the overlay appends, Study takes. One JSON object a line, UTF-8:
+  - `{"type":"line","at":<unix seconds>,"text":"…","translation":"…"}`
+  - `{"type":"word","at":…,"entry":<dictionary id>,"word":"…","sentence":"…","translation":"…"}`
+  Study renames the file to `inbox.taking`, imports it, deletes it. A leftover `inbox.taking` is imported first. Importing twice changes nothing.
+- `saved.txt`: Study writes, the overlay reads. One dictionary id a line, with ` known` after it for words marked as known. The overlay adds its
+  own fresh saves in memory until Study catches up.
+- `overlay.json`: settings of the overlay, which alone reads it (at every reading) and writes it (its settings page). Missing file or key = default:
+  `{"reading":"romaji","translation":"show","monitor":"","freeze":false,"read_key":"Ctrl+Alt+J","toggle_key":"Ctrl+Alt+Shift+J","theme":"grape","size":"normal","place":"","language":"en"}` (`theme`: `grape`, `tako`, `matcha`, `milk` or `plain`; `size`: `small`, `normal` or `large`)
+  - `reading`: what stands with the words. `romaji` = kana and romaji, `kana` = kana above kanji, `unknown` = kana above kanji of words not
+    marked known, `none` = nothing (still shown for the word that is picked).
+  - `translation`: `show`, `tap` (hidden until asked for) or `off` (not even computed).
+  - `monitor`: a monitor name, or empty for the one with the active window.
+  - `place`: where the strip was dragged to: `up` or `down` (the way it grows), its centre and the edge that stays put, in thousandths of the
+    monitor. Empty while it places itself, next to the text it reads.
+  - `freeze`: stop the game while the strip is open. Off by default.
+  - `language`: what the overlay is written in, `en` or `pt` (Brazilian Portuguese); missing or unknown means `en`. The worker and the
+    programs under it write English; the overlay translates where it shows (`overlay/words.blood`). Meanings and line translations stay English.
+- `models/sugoi/`: the optional translation model (`model.bin` in 8 bits, see `yomibento/shrink.py`). `models/ocr/`: `det.onnx`, `rec.onnx`,
+  `dict.txt` (PP-OCRv6 small). `models/ipadic.bin`. `lib/`: ONNX Runtime and CTranslate2.
+  `models.py` downloads all of these, by address and checksum.
+
+## The overlay: one program, `yomibento`
+
+- `yomibento`: start in the background, say so in the strip for a moment. Again while running: say it is running, with buttons for its settings and to turn it off.
+- `yomibento read`, `toggle`, `settings`, `quit`: tell the running one (Linux and macOS: a socket only this user can open; Windows: a message to its
+  window); `read` starts it first when needed. KDE, GNOME and other Wayland desktops keep the shortcuts and call these; elsewhere the overlay
+  holds the keys itself.
+- `yomibento portuguese`: puts the reader's notes, one a line, into Portuguese. Study asks it (`yomibento/lines.py`) after the worker has taken
+  a line apart; the words are kept with the line, so the online copy shows them without having the overlay.
+- `yomibento-study say WORD`: pronounces a word and ends. The overlay's loudspeaker starts it; an open Study, which has the voice loaded, does the work.
+- `yomibento worker`: the process with the models. Started by the overlay, ends when idle or when its input closes.
+- `yomibento cut`: only on Wayland outside KDE, a short process that turns the desktop's picture file into the pixels of one monitor, so
+  that the overlay itself never holds a whole picture.
+
+### Packages
+
+- `desktop/` (`yomibento.desktop`, Linux): monitors, a picture of one monitor as RGBA, the active window (process, title, monitor, full screen), freeze and resume.
+- `reader/` (`yomibento.reader`): the worker. Text recognition, words, dictionary, romaji, grammar notes.
+- `translate/` (`yomibento.translate`): `Translator.open(dir, library)`, `translate(text) -> str`, `close()`.
+- `overlay/` (`yomibento.overlay`): the program, the strip, the shortcuts, starting and stopping the worker. `stage.blood` is the one place that
+  knows the system: on Linux it calls `x11.blood` and `desktop/`, on Windows and macOS `native/shell_win.c` and `native/shell_mac.m`
+  through the functions of `native/shell.h`. Drawing, layout and settings are the same everywhere.
+  The frame round the text on screen is a second small window that lets every click through.
+  On X11 the strip's window is cut to its picture (XShape): without a compositor that gives it its round corners, with one the clear band
+  beside the mascot lets clicks through.
+  The mascot's drawings are SVG files in `yomibento/web/art/`, which Study shows as they are. The overlay paints the heads and bodies it needs
+  from `art.blood`, their paths as numbers; `python3 overlay/tools/art.py FOLDER` copies new drawings in and writes that file again.
+- `third_party/jisho/`: the tokenizer of Jisho Lens (MIT, elianiva).
+
+### Pictures of the screen
+
+| System | Way |
+| --- | --- |
+| X11 | Xlib |
+| KDE on Wayland | KWin, which allows it for the installed program; else Spectacle |
+| Sway, Hyprland and others with wlroots' protocol | `grim` |
+| GNOME and the rest | the desktop portal, which asks once |
+| Windows | GDI |
+| macOS | ScreenCaptureKit, without the strip itself; the system asks once for each version |
+
+### Worker protocol
+
+One JSON object a line on standard input and output. Logs go to standard error.
+
+- in `{"id":1,"op":"read","image":"/run/user/…/yomibento.rgba","width":1920,"height":1080,"translate":true}` (the worker deletes the file after loading it)
+- in `{"id":2,"op":"analyze","text":"…","translate":true}`, `{"id":3,"op":"translate","text":"…"}`
+- out, in order, all with the `id`:
+  - `{"event":"blocks","blocks":["the most likely dialogue","other text on screen",…],"boxes":[[x,y,width,height],…]}` (`read` only). One box for each
+    block, around all its lines, in pixels of the picture. The overlay marks the text it shows with them and steps through them from top to bottom.
+  - `{"event":"line","line":{"text":"…","words":[…]}}`
+  - `{"event":"translation","text":"…"}` when asked for and a model is installed
+  - `{"event":"done"}` or `{"event":"error","message":"…"}`
+
+A word is what `yomibento/japanese.py` `analyze` returns today:
+`{"surface","plain":true}` for punctuation and Latin text, otherwise
+`{"surface","kana","romaji","base","type","note","parts":[{"text","note"}],"entries":[{"id","kanji":[],"kana":[],"common","senses":[{"pos_text":[],"misc_text":[],"gloss":[],"info":[],"example":[ja,en]|null}]}],"kanji":[{"literal","on":[],"kun":[],"meaning":[],"strokes","jlpt","grade"}]}`.
+
+## Study
+
+`python -m yomibento study` opens its own window (Python server on `127.0.0.1:8777`, pages from `yomibento/web/`), `python -m yomibento host` is the online copy.
+It reads no screen and loads no model. The data lives in `study.sqlite`; the online copy syncs rows (`store.py`, `sync.py`).
+
+## Freezing the game
+
+Only when `freeze` is on (the overlay's settings page), only the process of the active full-screen window, never a desktop, browser or our own process. The game always resumes:
+when the strip closes, when the overlay ends or crashes (a small guard process resumes it), and after 5 minutes at most.
+
+## Rules
+
+- No picture of the screen leaves the computer or stays on disk.
+- Nothing is injected into a game or read from its memory. The overlay is for offline games; turn it off for online ones.
+- No secrets in the repository.

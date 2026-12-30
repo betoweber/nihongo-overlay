@@ -1,0 +1,82 @@
+/// The game itself: which monitor it is on, its picture, and holding it still. Linux does this
+/// through `yomibento.desktop`; `main` provides what that asks of the system.
+namespace yomibento.overlay
+
+/// The game held still while the strip is open, or nothing.
+pub struct Game { priv frozen: yomibento.desktop.Frozen }
+
+pub fn Game.running() -> Game { Game { frozen: yomibento.desktop.Frozen.none() } }
+
+/// The window in front, as Windows and macOS tell it.
+pub struct Front { pub pid: u32, pub monitor: str, pub covers: bool, pub program: str }
+
+pub fn front_from(text: str) -> Option<Front> {
+    let f = text.split("\t")
+    if f.len() != 4 { return .None }
+    let pid = try { std.num.parse_u64(f[0])? } catch { _ => return .None }
+    .Some(Front { pid: pid.to_u32(), monitor: f[1].clone(), covers: f[2] == "1", program: f[3].clone() })
+}
+
+/// Whether it may be stopped: a program that covers its monitor and that nothing else relies on.
+pub fn Front.is_game(f: Front) -> bool {
+    let name = f.program.clone()
+    if name.lower().ends_with(".exe") { name = name[0..name.len() - 4].clone() }
+    f.covers && f.pid > 4 && !name.is_empty() && yomibento.desktop.kind_of(f.program, name.replace(" ", "-"), "").is_none()
+}
+
+priv fn front() -> Option<Front> needs { Native } {
+    let buffer = Vec.filled<u8>(1024, 0)
+    let n = Native.front(mut buffer.items.slice_mut(0, 1024))
+    front_from(answer(buffer.view_of(), n))
+}
+
+/// The monitor holding the window in front; empty when the desktop cannot say.
+pub fn target_monitor() -> str needs { Host } {
+    if !(std.os.target() is .Linux) { return if front() is .Some(f) { f.monitor.clone() } else { "" } }
+    try {
+        if yomibento.desktop.active_window()? is .Some(w) { w.monitor.clone() } else { "" }
+    } catch { yomibento.desktop.Unavailable { .. } => "" }
+}
+
+/// Writes one monitor's pixels to `path` as RGBA and answers their size, or why it could not.
+pub fn capture(monitor: str, path: str) -> Result<(u64, u64), str> needs { Host } {
+    if !(std.os.target() is .Linux) {
+        let width: u32 = 0
+        let height: u32 = 0
+        let why = Vec.filled<u8>(512, 0)
+        let ok = provide { std.mem.Arena } {
+            try { Native.capture(std.ffi.CStr.from_str(monitor)?, std.ffi.CStr.from_str(path)?, mut width, mut height, mut why.items.slice_mut(0, 512)) != 0 } catch { std.Malformed { .. } => false }
+        }
+        return if ok { .Ok((width.to_u64(), height.to_u64())) } else { .Err(until_nul(why.view_of())) }
+    }
+    try {
+        let size = yomibento.desktop.capture_rgba(monitor, path)?
+        .Ok((size.width.to_u64(), size.height.to_u64()))
+    } catch { yomibento.desktop.Unavailable { message } => .Err(message.clone()) }
+}
+
+/// Stops the game in front. A window that must not be stopped is left alone.
+pub fn Game.freeze(mut g: Game) needs { Host } {
+    if !(std.os.target() is .Linux) {
+        if front() is .Some(f) && f.is_game() { let _ = Native.freeze(f.pid) }
+        return
+    }
+    try {
+        if yomibento.desktop.active_window()? is .Some(w) { g.frozen = yomibento.desktop.freeze(w)? }
+    } catch {
+        yomibento.desktop.Unavailable { .. } => {}
+        _ => {}
+    }
+}
+
+pub fn Game.frozen(g: Game) -> bool needs { Host } { if std.os.target() is .Linux { g.frozen.is_frozen() } else { Native.frozen() != 0 } }
+
+/// Resumes the game when nothing else would any more.
+pub fn Game.check(mut g: Game) needs { Host } {
+    if std.os.target() is .Linux { g.frozen.check() } else { let _ = Native.frozen() }
+}
+
+pub fn Game.resume(mut g: Game) needs { Host } {
+    if !(std.os.target() is .Linux) { Native.thaw() }
+    else if g.frozen.is_frozen() { g.frozen.resume() }
+}

@@ -1,0 +1,63 @@
+namespace yomibento.desktop
+
+// Pictures that come as files (PNG, BMP, PPM) are unpacked in a second copy of this program, `cut`,
+// so that the one that waits stays small.
+
+/// Writes to `path` the part of a picture of all monitors that shows the one called `name`.
+pub fn cut(file: str, all: [Monitor], name: str, path: str) -> Size needs { std.sys.Process } fails { Unavailable } {
+    let failed = "The screenshot file could not be read."
+    let left = 0
+    let top = 0
+    let right = 0
+    let bottom = 0
+    for m in all {
+        left = std.num.min(left, m.x)
+        top = std.num.min(top, m.y)
+        right = std.num.max(right, m.x + m.width)
+        bottom = std.num.max(bottom, m.y + m.height)
+    }
+    for m in all {
+        if m.name != name { continue }
+        let command = std.sys.argv_command(["/proc/self/exe", "cut", file.clone(), path.clone(), "${right - left}", "${m.x - left}", "${m.y - top}", "${m.width}", "${m.height}"])
+        command.stdout = .Capture
+        command.timeout_ns = 10_000_000_000
+        return try {
+            let said = std.sys.Process.run(command)?.stdout.trim().split(" ")
+            if said.len() != 2 { fail unavailable(failed) }
+            Size { width: std.num.parse_u64(said[0])?.to_u32(), height: std.num.parse_u64(said[1])?.to_u32() }
+        } catch {
+            Unavailable { message } => fail unavailable(message)
+            _ => fail unavailable(failed)
+        }
+    }
+    fail unavailable(failed)
+}
+
+/// The `cut` mode: FILE PATH and, in the desktop's own units, the width of everything and the part.
+pub fn run_cut(args: [str]) -> u8 needs { std.sys.Fs, std.sys.Stdio } {
+    if args.len() != 7 { return 2 }
+    try {
+        let n: Vec<i32> = [std.num.parse_i64(a)?.to_i32() for a in args[2..7]]
+        if n[0] <= 0 { return 2 }
+        let file = std.sys.Fs.read(args[0])?
+        let whole = image.decode(file.view_of(), image.Caps.default())?
+        let scale = whole.w.to_f64() / n[0].to_f64()
+        let part = crop(Picture { width: whole.w, height: whole.h, pixels: move whole.pixels }, scaled(n[1], scale), scaled(n[2], scale), scaled(n[3], scale), scaled(n[4], scale))
+        part.write_rgba(args[1])?
+        std.sys.Stdio.write_out("${part.width} ${part.height}")?
+        0
+    } catch { _ => 1 }
+}
+
+priv fn scaled(v: i32, by: f64) -> i32 { (v.to_f64() * by + 0.5).to_i32() }
+
+/// Writes the pixels for this user alone, in one step.
+pub fn Picture.write_rgba(p: Picture, path: str) needs { std.sys.Fs } fails { Unavailable } {
+    try {
+        let file = std.sys.AtomicFile.create(path, 0o600)?
+        try {
+            file.write_all(p.pixels.view_of())?
+        } catch { e => { file.abort(); fail e } }
+        file.commit_with(.None)?
+    } catch { std.sys.IoError { .. } => fail unavailable("The picture could not be written to $path.") }
+}

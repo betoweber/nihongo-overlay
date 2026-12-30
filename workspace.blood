@@ -1,0 +1,4 @@
+Workspace {
+    members: ["third_party/jisho/core", "translate", "reader", "desktop", "overlay"]
+    toolchain: "0.0.28"
+}

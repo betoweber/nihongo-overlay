@@ -1,0 +1,18 @@
+# A tag such as v0.1.0 builds and tries the overlay on the three systems, then puts it on the releases page,
+# where install.py finds it.
+name: Release
+on:
+  push: { tags: ["v*"] }
+permissions: { contents: read }
+jobs:
+  overlay:
+    uses: ./.github/workflows/overlay.yml
+  publish:
+    needs: overlay
+    runs-on: ubuntu-latest
+    permissions: { contents: write }
+    steps:
+      - uses: actions/download-artifact@v8
+        with: { pattern: "yomibento-*", path: dist, merge-multiple: true }
+      - run: gh release create "$GITHUB_REF_NAME" dist/* --title "$GITHUB_REF_NAME" --generate-notes
+        env: { GH_TOKEN: "${{ github.token }}", GH_REPO: "${{ github.repository }}" }

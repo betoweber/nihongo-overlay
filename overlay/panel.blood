@@ -1,0 +1,242 @@
+/// The overlay's own settings, in the strip. What a game sees or feels is set here and nowhere else.
+namespace yomibento.overlay
+
+/// Who listens for the shortcuts: the desktop (KDE), nobody until the user binds the command
+/// (other Wayland desktops), or this program.
+@derive(Copy, Eq)
+pub enum Keys { Desktop, Unbound, Ours }
+
+/// A value as the settings file has it, its name, and what it does.
+pub struct Choice { pub value: str, pub name: str, pub about: str }
+
+priv fn choice(value: str, name: str, about: str) -> Choice {
+    Choice { value: value.clone(), name: name.clone(), about: about.clone() }
+}
+
+/// Each language by its own name.
+pub fn language_choices() -> Vec<Choice> {
+    [choice("en", "English", "Meanings and translations stay in English."),
+        choice("pt", "Português (Brasil)", "Meanings and translations stay in English.")]
+}
+
+pub fn reading_choices() -> Vec<Choice> {
+    [choice("romaji", "Kana and romaji", "For every word."),
+        choice("kana", "Kana", "Above the kanji."),
+        choice("unknown", "Unknown words only", "Kana above the kanji of words you have not marked known."),
+        choice("none", "None", "Only for the word you pick.")]
+}
+
+pub fn translation_choices() -> Vec<Choice> {
+    [choice("show", "Shown", "With the words."),
+        choice("tap", "When asked", "Hidden until you ask for it."),
+        choice("off", "Off", "Not worked out at all.")]
+}
+
+pub fn size_choices() -> Vec<Choice> {
+    [choice("small", "Small", ""), choice("normal", "Normal", ""), choice("large", "Large", "")]
+}
+
+/// Every monitor there is, and the chosen one also while it is unplugged.
+pub fn monitor_choices(v: View) -> Vec<Choice> {
+    let out: Vec<Choice> = [choice("", "The one in use", "The monitor with the active window.")]
+    let there = v.prefs.monitor.is_empty()
+    for name in v.monitors {
+        if name.is_empty() { continue }
+        if name == v.prefs.monitor { there = true }
+        out.push(choice(name, name, "Always this monitor."))
+    }
+    if !there { out.push(choice(v.prefs.monitor, v.prefs.monitor, "Not connected now. Until it is, another one is used.")) }
+    move out
+}
+
+/// A pressed key as the settings write it, or empty while it is not a whole shortcut: a letter or
+/// digit with Ctrl, Alt or Meta, or a function key.
+pub fn shortcut_text(mods: u32, key: str) -> str {
+    let function = key.len() >= 2 && key.byte(0) == 'F' && key.byte(1) >= '1' && key.byte(1) <= '9'
+    let plain = key == "space"
+    let name = key.clone()
+    if key.len() == 1 {
+        let b = key.byte(0)
+        plain = b >= 'a' && b <= 'z' || b >= 'A' && b <= 'Z' || b >= '0' && b <= '9'
+        if b >= 'a' && b <= 'z' { name = char_text((b - 32).to_u32()) }
+    }
+    if !function && !(plain && mods & (CTRL | ALT | SUPER) != 0) { return "" }
+    let out = ""
+    if mods & CTRL != 0 { out.push("Ctrl+") }
+    if mods & ALT != 0 { out.push("Alt+") }
+    if mods & SHIFT != 0 { out.push("Shift+") }
+    if mods & SUPER != 0 { out.push("Meta+") }
+    out.push(name)
+    move out
+}
+
+/// Room between two sections, and between a row of buttons and what explains it.
+priv const SECTION: i64 = 24
+priv const UNDER: i64 = 8
+
+/// The name of a section: left of its controls when there is room, above them otherwise. Answers
+/// where the controls start.
+priv fn Page.section(mut g: Page, mut fonts: Fonts, color: u32, text: str) -> i64 needs { Letters } {
+    g.y += g.p(SECTION)
+    // As wide as the longest name, whatever the language and the system's font make of it.
+    let column: i64 = 0
+    for name in ["Language  言語", "Readings  読み方", "Translation  訳", "Monitor  画面", "Theme  色", "Size  大きさ", "Game  ゲーム", "Shortcut  ショートカット"] {
+        column = std.num.max(column, name_width(mut fonts, g.say(name), g.size(16)) + g.p(20))
+    }
+    if g.inner >= column + g.p(500) {
+        let _ = g.name(mut fonts, g.pad, g.y + g.p(21), g.size(16), color, g.say(text))
+        return g.pad + column
+    }
+    let _ = g.name(mut fonts, g.pad, g.y + g.p(20), g.size(16), color, g.say(text))
+    g.y += g.p(28)
+    g.pad
+}
+
+/// Buttons side by side, the chosen one lit, and under them what the chosen one does.
+priv fn Page.choices(mut g: Page, mut fonts: Fonts, color: u32, title: str, all: Vec<Choice>, value: str, act: fn(u64) -> Act) needs { Letters } {
+    let left = g.section(mut fonts, color, title)
+    let right = g.pad + g.inner
+    let px = g.size(15)
+    let h = g.p(32)
+    let x = left
+    let about = ""
+    for i in 0..all.len() {
+        let c = all[i].clone()
+        let name = g.say(c.name)
+        let w = std.num.min(fonts.width(name, px) + g.p(32), right - left)
+        if x > left && x + w > right {
+            x = left
+            g.y += h + g.p(8)
+        }
+        let on = c.value == value
+        g.fill(x, g.y, w, h, h / 2, if on { g.c.primary } else { g.c.card })
+        g.text(x + g.p(16), g.y + g.p(21), px, if on { g.c.on_primary } else { g.c.ink }, name)
+        g.scene.hits.push(Hit { x, y: g.y, w, h, act: act(i) })
+        x += w + g.p(8)
+        if on { about = g.say(c.about) }
+    }
+    g.y += h
+    if !about.is_empty() {
+        g.y += g.p(UNDER)
+        g.wrapped(mut fonts, left, right - left, 20, 15, g.c.soft, about)
+    }
+}
+
+/// The themes, each with a dot of its sheet and its colour.
+priv fn Page.themes(mut g: Page, mut fonts: Fonts, value: str) needs { Letters } {
+    let left = g.section(mut fonts, g.c.other, "Theme  色")
+    let right = g.pad + g.inner
+    let px = g.size(15)
+    let h = g.p(32)
+    let x = left
+    let all = themes()
+    let chosen = theme_of(value)
+    for i in 0..all.len() {
+        let t = all[i].clone()
+        let name = g.say(t.name)
+        let w = std.num.min(fonts.width(name, px) + g.p(48), right - left)
+        if x > left && x + w > right {
+            x = left
+            g.y += h + g.p(8)
+        }
+        let on = t.id == chosen.id
+        g.fill(x, g.y, w, h, h / 2, if on { g.c.primary } else { g.c.card })
+        let d = g.p(20)
+        let rim = std.num.max(g.p(2), 1)
+        let dot = g.p(8)
+        let top = g.y + (h - d) / 2
+        g.fill(x + g.p(7), top, d, d, d, t.colors.rim)
+        g.fill(x + g.p(7) + rim, top + rim, d - rim * 2, d - rim * 2, d, t.colors.panel)
+        g.fill(x + g.p(7) + (d - dot) / 2, g.y + (h - dot) / 2, dot, dot, dot, t.colors.primary)
+        g.text(x + g.p(34), g.y + g.p(21), px, if on { g.c.on_primary } else { g.c.ink }, name)
+        g.scene.hits.push(Hit { x, y: g.y, w, h, act: .Theme(i) })
+        x += w + g.p(8)
+    }
+    g.y += h + g.p(UNDER)
+    g.wrapped(mut fonts, left, right - left, 20, 15, g.c.soft, g.say(chosen.about))
+}
+
+pub const PANEL_WIDTH: i64 = 760
+
+pub fn Page.settings(mut g: Page, v: View, mut fonts: Fonts) needs { Letters } {
+    let title = g.say("Settings  設定")
+    let twice: [i64; 2] = [0, std.num.max(g.p(1), 1)]
+    for dx in twice { let _ = g.name(mut fonts, g.pad + dx, g.y + g.p(24), g.size(21), g.c.ink, title) }
+    g.y += g.p(36)
+    if !v.problem.is_empty() { g.wrapped(mut fonts, g.pad, g.inner, 22, 15, g.c.bad, g.say(v.problem)) }
+    // Between the title and Done it scrolls, on a screen too short for all of it.
+    let from = g.y
+    let item = g.scene.items.len()
+    let hit = g.scene.hits.len()
+    g.choices(mut fonts, g.c.good, "Language  言語", language_choices(), v.prefs.language, |i| Act.Language(i))
+    g.choices(mut fonts, g.c.noun, "Readings  読み方", reading_choices(), v.prefs.reading, |i| Act.Reading(i))
+    g.choices(mut fonts, g.c.particle, "Translation  訳", translation_choices(), v.prefs.translation, |i| Act.Translation(i))
+    if v.monitors.len() > 1 || !v.prefs.monitor.is_empty() {
+        g.choices(mut fonts, g.c.good, "Monitor  画面", monitor_choices(v), v.prefs.monitor, |i| Act.Monitor(i))
+    }
+    g.themes(mut fonts, v.prefs.theme)
+    g.choices(mut fonts, g.c.adjective, "Size  大きさ", size_choices(), v.prefs.size, |i| Act.Size(i))
+
+    let left = g.section(mut fonts, g.c.verb, "Game  ゲーム")
+    let right = g.pad + g.inner
+    // A switch: a track with a knob at the side it is on.
+    let w = g.p(48)
+    let h = g.p(26)
+    let d = h - g.p(6)
+    let on = v.prefs.freeze
+    g.fill(left, g.y + g.p(3), w, h, h / 2, if on { g.c.good } else { g.c.line })
+    g.fill(if on { left + w - d - g.p(3) } else { left + g.p(3) }, g.y + g.p(6), d, d, d / 2, if on { g.c.panel } else { g.c.ink })
+    g.scene.hits.push(Hit { x: left, y: g.y, w: right - left, h: g.p(32), act: .Freeze })
+    g.wrapped(mut fonts, left + w + g.p(16), right - left - w - g.p(16), 32, 16, g.c.ink, g.say("Pause the game while the strip is open (experimental)"))
+    g.y += g.p(UNDER)
+    g.wrapped(mut fonts, left, right - left, 20, 15, g.c.soft, g.say("Only for offline games. Turn it off before playing anything online."))
+
+    let keys = g.section(mut fonts, g.c.romaji, "Shortcut  ショートカット")
+    match v.keys {
+        .Desktop => g.wrapped(mut fonts, keys, right - keys, 22, 15, g.c.soft, g.say("${v.prefs.read_key} captures text on screen or closes the strip, unless you changed it. Your desktop keeps it: see its keyboard settings."))
+        .Unbound => g.wrapped(mut fonts, keys, right - keys, 22, 15, g.c.soft, g.say("In your system's keyboard settings, bind the command “yomibento toggle” to a key."))
+        .Ours => {
+            let label = g.say("Capture text or close")
+            let column = std.num.max(g.p(208), fonts.width(label, g.size(16)) + g.p(20))
+            g.shortcut(v, mut fonts, keys, column, 0, label, v.prefs.read_key)
+        }
+    }
+    g.scene.part = Scrolled { from, to: g.y, item, items: g.scene.items.len() - item, hit, hits: g.scene.hits.len() - hit }
+    g.y += g.p(SECTION)
+    let _ = g.button(mut fonts, g.pad, g.y, g.say("Done  完了"), g.c.primary, g.c.on_primary, .Done)
+    g.y += g.p(32)
+}
+
+/// A shortcut as the keys to press, or as text when they would not fit `room`.
+priv fn Page.keycaps(mut g: Page, mut fonts: Fonts, x: i64, room: i64, keys: str) needs { Letters } {
+    let px = g.size(14)
+    let parts = keys.split("+")
+    let need: i64 = 0
+    for k in parts { need += std.num.max(fonts.width(k, px) + g.p(16), g.p(28)) + g.p(4) }
+    if need > room {
+        g.text(x, g.y + g.p(21), g.size(16), g.c.soft, keys)
+        return
+    }
+    let at = x
+    for k in parts {
+        let text = fonts.width(k, px)
+        let w = std.num.max(text + g.p(16), g.p(28))
+        g.fill(at, g.y + g.p(6), w, g.p(24), g.p(8), g.c.rim)
+        g.fill(at, g.y + g.p(3), w, g.p(24), g.p(8), g.c.line)
+        g.text(at + (w - text) / 2, g.y + g.p(20), px, g.c.ink, k)
+        at += w + g.p(4)
+    }
+}
+
+priv fn Page.shortcut(mut g: Page, v: View, mut fonts: Fonts, left: i64, column: i64, which: u64, label: str, keys: str) needs { Letters } {
+    let px = g.size(16)
+    let waiting = v.listening is .Some(n) && n == which
+    g.text(left, g.y + g.p(21), px, g.c.ink, label)
+    let x = left + column
+    if waiting { g.text(x, g.y + g.p(21), px, g.c.romaji, g.say("Press the new keys… (Esc cancels)")) }
+    else {
+        g.keycaps(mut fonts, x, g.p(196), keys)
+        let _ = g.button(mut fonts, x + g.p(200), g.y, g.say("Change"), g.c.card, g.c.ink, .Key(which))
+    }
+    g.y += g.p(42)
+}

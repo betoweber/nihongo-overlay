@@ -70,8 +70,7 @@ priv fn pattern(i: u64) -> Option<(str, str)> {
         6 => ("grade {}", "{}º ano"),
         7 => ("old JLPT {}", "JLPT antigo {}"),
         // Messages.
-        8 => ("{} captures text on screen or closes the strip, unless you changed it. Your desktop keeps it: see its keyboard settings.",
-            "{} captura o texto da tela ou fecha o painel, se você não mudou esse atalho. Quem cuida dele é o seu ambiente gráfico: veja as configurações de teclado."),
+        8 => ("short for {}", "abreviação de {}"),
         9 => ("Yomibento is running. Press {} to capture Japanese text on screen.", "O Yomibento está funcionando. Aperte {} para capturar texto em japonês na tela."),
         10 => ("{} is already the other shortcut.", "{} já é o outro atalho."),
         11 => ("Another program already uses {}.", "Outro programa já usa {}."),
@@ -85,7 +84,6 @@ priv fn pattern(i: u64) -> Option<(str, str)> {
         18 => ("The dictionary could not be read: {}", "Não foi possível ler o dicionário: {}"),
         19 => ("Text recognition failed: {}", "O reconhecimento de texto falhou: {}"),
         20 => ("Text recognition is missing files in {}. Run models.py.", "Faltam arquivos do reconhecimento de texto em {}. Execute models.py."),
-        21 => ("short for {}", "abreviação de {}"),
         _ => return .None,
     }
     .Some(p)
@@ -173,6 +171,10 @@ priv fn exact(english: str) -> str {
         "Pause the game while the strip is open (experimental)" => "Pausar o jogo com o painel aberto (experimental)",
         "Only for offline games. Turn it off before playing anything online." => "Só para jogos offline. Desative antes de jogar qualquer coisa online.",
         "In your system's keyboard settings, bind the command “yomibento toggle” to a key." => "Nas configurações de teclado do sistema, crie um atalho para o comando “yomibento toggle”.",
+        "Startup  起動" => "Início  起動",
+        "Start with the computer" => "Iniciar com o computador",
+        "That could not be changed." => "Não foi possível mudar isso.",
+        "Built-in screen" => "Tela integrada",
         "Capture text or close" => "Capturar texto ou fechar",
         "Press the new keys… (Esc cancels)" => "Aperte as teclas… (Esc cancela)",
         "Change" => "Alterar",

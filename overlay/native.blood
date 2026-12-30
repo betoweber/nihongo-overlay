@@ -34,6 +34,8 @@ pub shareable extern service Native {
     fn append(path: std.ffi.CStr, data: [u8]) -> i32 = "yomibento_shell_append"
     fn open_study() -> i32 = "yomibento_shell_open_study"
     fn say(data: std.ffi.CStr, text: std.ffi.CStr) -> i32 = "yomibento_shell_say"
+    /// 1 and 0 switch it on and off and answer whether that worked, -1 answers whether it is on.
+    fn startup(on: i32) -> i32 = "yomibento_shell_startup"
     fn alert(text: std.ffi.CStr) = "yomibento_shell_alert"
 }
 
@@ -93,10 +95,10 @@ pub fn monitors_from(text: str) -> Vec<Monitor> {
     let out: Vec<Monitor> = []
     for line in text.split("\n") {
         let f = line.split("\t")
-        if f.len() != 6 { continue }
+        if f.len() < 6 { continue }
         let n = [try { std.num.parse_i64(p)? } catch { _ => 0 } for p in f]
         if n[3] <= 0 || n[4] <= 0 { continue }
-        out.push(Monitor { name: f[0].clone(), area: Area { x: n[1].to_i32(), y: n[2].to_i32(), w: n[3].to_i32(), h: n[4].to_i32() }, scale: n[5].to_f64() / 100.0 })
+        out.push(Monitor { name: f[0].clone(), area: Area { x: n[1].to_i32(), y: n[2].to_i32(), w: n[3].to_i32(), h: n[4].to_i32() }, scale: n[5].to_f64() / 100.0, title: if f.len() > 6 { f[6].clone() } else { "" } })
     }
     move out
 }

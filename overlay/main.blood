@@ -2,6 +2,7 @@
 namespace yomibento.overlay
 
 priv const HELP: str = "yomibento          start in the background
+yomibento background   the same, without the greeting
 yomibento read     read the Japanese on screen
 yomibento toggle   read, or close the strip
 yomibento settings open the settings
@@ -63,7 +64,7 @@ priv fn run() -> u8 needs { Host, std.sys.Stdio } {
     let args = std.os.args()
     let word = if args.len() > 0 { args[0].clone() } else { "" }
     match word {
-        "" | "read" | "toggle" | "settings" | "quit" => {}
+        "" | "background" | "read" | "toggle" | "settings" | "quit" => {}
         _ => {
             std.sys.Stdio.eprintln(HELP)
             return if word == "--help" || word == "-h" { 0 } else { 2 }
@@ -110,19 +111,20 @@ priv fn run() -> u8 needs { Host, std.sys.Stdio } {
     let app = App { stage: move stage, view: View.new(), fonts: move fonts, data: data_dir(), worker: Worker.new(), spot: .None, centre: .None, right: .None, grip: .None, marked: .None, scene: .None, anim_canvas: .None, debounce: Debounce.new(), game: Game.running() }
     let desktop = std.sys.Env.var("XDG_CURRENT_DESKTOP") ?? ""
     // The installer sets the shortcuts up in these two.
-    let own = desktop.contains("KDE") || desktop.contains("GNOME")
+    app.keeper = keeper(desktop)
+    let own = app.keeper != .None
     let session = yomibento.desktop.current_session()
     let wayland = (std.os.target() is .Linux) && (session == .KdeWayland || session == .OtherWayland)
     app.listens = if own { .Desktop } else if wayland { .Unbound } else { .Ours }
     app.load_settings()
     if word.is_empty() {
         let grabbed = app.keys.contains(0)
-        let text = welcome(own, wayland, grabbed, app.settings.read_key)
+        let text = welcome(own, wayland, grabbed, if own { app.keeper.key() ?? app.settings.read_key.clone() } else { app.settings.read_key.clone() })
         // A desktop that asks whether we may see the screen does so now and not in the middle of a game.
         if (std.os.target() is .Linux) && session == .OtherWayland { let _ = capture("", "${runtime_dir()}/yomibento-0.rgba"); remove_file("${runtime_dir()}/yomibento-0.rgba") }
         app.notice(text, false, if own || !wayland && grabbed { 6 } else { 12 })
     }
-    else { app.command(word) }
+    else if word != "background" { app.command(word) }
     while !app.quit {
         for what in app.stage.wait(app.worker.fd(), app.patience()) { if !app.quit { app.happened(what) } }
         app.tick()

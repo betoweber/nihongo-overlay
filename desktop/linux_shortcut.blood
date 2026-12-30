@@ -1,0 +1,82 @@
+/// The key that KDE holds for us, read and changed where its own settings page does it.
+namespace yomibento.desktop
+
+priv const KEEPER: str = "org.kde.kglobalaccel"
+/// The menu entry the installer made for the shortcut (install.py).
+priv const ENTRY: str = "yomibento-toggle.desktop"
+
+priv fn ask_keeper(c: Conn, name: str, keys: Option<u32>) -> Option<Message> needs { DBus, std.mem.Arena } {
+    try {
+        let m = new_call(KEEPER, "/kglobalaccel", "org.kde.KGlobalAccel", name)?
+        let it = Vec.filled<u8>(ITER, 0)
+        let list = Vec.filled<u8>(ITER, 0)
+        DBus.append_to(m, mut it.items.slice_mut(0, ITER))
+        // The program, the action, and what people read of both.
+        let _ = DBus.open(mut it.items.slice_mut(0, ITER), 'a', .Some(std.ffi.CStr.from_str("s")?), mut list.items.slice_mut(0, ITER))
+        for part in [ENTRY, "_launch", "Yomibento", "Yomibento"] { add_text(mut list, part) }
+        let _ = DBus.finish(mut it.items.slice_mut(0, ITER), mut list.items.slice_mut(0, ITER))
+        if keys is .Some(key) {
+            // One sequence of up to four keys, the first of them ours.
+            let one = Vec.filled<u8>(ITER, 0)
+            let four = Vec.filled<u8>(ITER, 0)
+            let _ = DBus.open(mut it.items.slice_mut(0, ITER), 'a', .Some(std.ffi.CStr.from_str("(ai)")?), mut list.items.slice_mut(0, ITER))
+            let _ = DBus.open(mut list.items.slice_mut(0, ITER), 'r', .None, mut one.items.slice_mut(0, ITER))
+            let _ = DBus.open(mut one.items.slice_mut(0, ITER), 'a', .Some(std.ffi.CStr.from_str("i")?), mut four.items.slice_mut(0, ITER))
+            for n in [key, 0u32, 0, 0] {
+                let value = n
+                let _ = DBus.append_number(mut four.items.slice_mut(0, ITER), 'i', mut value)
+            }
+            let _ = DBus.finish(mut one.items.slice_mut(0, ITER), mut four.items.slice_mut(0, ITER))
+            let _ = DBus.finish(mut list.items.slice_mut(0, ITER), mut one.items.slice_mut(0, ITER))
+            let _ = DBus.finish(mut it.items.slice_mut(0, ITER), mut list.items.slice_mut(0, ITER))
+        }
+        let reply = DBus.ask(c, m, 2000, 0)
+        DBus.unref(m)
+        reply
+    } catch { Unavailable { .. } | std.Malformed { .. } => .None }
+}
+
+priv fn held(c: Conn) -> Option<u32> needs { DBus, std.mem.Arena } {
+    let .Some(r) = ask_keeper(c, "shortcutKeys", .None) else { return .None }
+    let it = Vec.filled<u8>(ITER, 0)
+    let list = Vec.filled<u8>(ITER, 0)
+    let one = Vec.filled<u8>(ITER, 0)
+    let four = Vec.filled<u8>(ITER, 0)
+    let key: u32 = 0
+    if DBus.read_from(r, mut it.items.slice_mut(0, ITER)) != 0 && DBus.kind(mut it.items.slice_mut(0, ITER)) == 'a' {
+        DBus.enter(mut it.items.slice_mut(0, ITER), mut list.items.slice_mut(0, ITER))
+        if DBus.kind(mut list.items.slice_mut(0, ITER)) == 'r' {
+            DBus.enter(mut list.items.slice_mut(0, ITER), mut one.items.slice_mut(0, ITER))
+            if DBus.kind(mut one.items.slice_mut(0, ITER)) == 'a' {
+                DBus.enter(mut one.items.slice_mut(0, ITER), mut four.items.slice_mut(0, ITER))
+                if DBus.kind(mut four.items.slice_mut(0, ITER)) == 'i' { DBus.number(mut four.items.slice_mut(0, ITER), mut key) }
+            }
+        }
+    }
+    DBus.unref(r)
+    .Some(key)
+}
+
+/// The key as Qt counts it, 0 when there is none; nothing when KDE does not say.
+pub fn kde_key() -> Option<u32> needs { DBus } {
+    provide { std.mem.Arena } {
+        let c = try { connect()? } catch { Unavailable { .. } => return .None }
+        defer disconnect(c)
+        held(c)
+    }
+}
+
+/// Gives us this key instead. False, with the old one back, when another program has it.
+pub fn set_kde_key(key: u32) -> bool needs { DBus } {
+    provide { std.mem.Arena } {
+        let c = try { connect()? } catch { Unavailable { .. } => return false }
+        defer disconnect(c)
+        let before = held(c)
+        if ask_keeper(c, "setForeignShortcutKeys", .Some(key)) is .Some(r) { DBus.unref(r) }
+        if held(c) is .Some(now) && now == key { return true }
+        if before is .Some(old) && old != 0 {
+            if ask_keeper(c, "setForeignShortcutKeys", .Some(old)) is .Some(r) { DBus.unref(r) }
+        }
+        false
+    }
+}

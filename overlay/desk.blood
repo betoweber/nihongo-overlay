@@ -1,0 +1,109 @@
+/// What the settings page changes outside of our own files: the desktop's shortcut, and starting
+/// with the computer. And what the monitors are called.
+namespace yomibento.overlay
+
+/// The desktops that keep the shortcut for us.
+@derive(Copy, Eq)
+pub enum Keeper { Kde, Gnome, None }
+
+pub fn keeper(desktop: str) -> Keeper {
+    if desktop.contains("KDE") { .Kde } else if desktop.contains("GNOME") { .Gnome } else { .None }
+}
+
+priv const GNOME_KEY: str = "org.gnome.settings-daemon.plugins.media-keys.custom-keybinding:/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/yomibento-toggle/"
+
+priv fn ran(argv: Vec<str>) -> Option<str> needs { Host } {
+    let command = std.sys.argv_command(argv)
+    command.stdout = .Capture
+    command.timeout_ns = 3_000_000_000
+    try { .Some(std.sys.Process.run(command)?.stdout.trim().clone()) } catch { std.sys.IoError { .. } | std.sys.Nonzero { .. } => .None }
+}
+
+/// The shortcut the desktop has for us, empty when it has none; nothing when it does not say.
+pub fn Keeper.key(k: Keeper) -> Option<str> needs { Host } {
+    if !(std.os.target() is .Linux) { return .None }
+    match k {
+        .Kde => if yomibento.desktop.kde_key() is .Some(n) { .Some(from_qt_key(n)) } else { .None }
+        .Gnome => {
+            let .Some(text) = ran(["gsettings", "get", GNOME_KEY.clone(), "binding"]) else { return .None }
+            .Some(from_gtk_key(text.replace("'", "")))
+        }
+        .None => .None
+    }
+}
+
+/// Asks the desktop for another shortcut. False when it stays the old one.
+pub fn Keeper.change(k: Keeper, keys: str) -> bool needs { Host } {
+    if !(std.os.target() is .Linux) { return false }
+    match k {
+        .Kde => {
+            let n = qt_key(keys)
+            n != 0 && yomibento.desktop.set_kde_key(n)
+        }
+        .Gnome => ran(["gsettings", "set", GNOME_KEY.clone(), "binding", gtk_key(keys)]).is_some()
+        .None => false
+    }
+}
+
+// Starting with the computer: a file in the desktop's autostart folder on Linux, the Run key on
+// Windows, a launch agent on macOS. That file or key is the setting, so that the system's own page
+// for it and ours never disagree.
+
+priv fn autostart_dir() -> str needs { std.sys.Env } {
+    let base = std.sys.Env.var("XDG_CONFIG_HOME") ?? ""
+    if base.is_empty() { "${std.sys.Env.var("HOME") ?? ""}/.config/autostart" } else { "$base/autostart" }
+}
+
+pub fn starts_by_itself() -> bool needs { Host } {
+    if !(std.os.target() is .Linux) { return Native.startup(-1) != 0 }
+    let text = read_or_empty("${autostart_dir()}/yomibento.desktop")
+    !text.is_empty() && !text.contains("Hidden=true") && !text.contains("X-GNOME-Autostart-enabled=false")
+}
+
+/// Whether it was done.
+pub fn start_by_itself(on: bool) -> bool needs { Host } {
+    if !(std.os.target() is .Linux) { return Native.startup(if on { 1 } else { 0 }) != 0 }
+    let file = "${autostart_dir()}/yomibento.desktop"
+    if !on {
+        remove_file(file)
+        return !starts_by_itself()
+    }
+    try {
+        let me = std.sys.Process.self_path()?
+        std.sys.Fs.make_dir_all(autostart_dir())?
+        let text = "[Desktop Entry]\nType=Application\nName=Yomibento\nExec=\"$me\" background\nX-Yomibento=1\n"
+        std.sys.Fs.write(file, std.bytes.of_str(text))?
+        true
+    } catch { _ => false }
+}
+
+/// The name in a monitor's own description of itself (EDID), such as `VG279`; empty without one.
+pub fn edid_name(edid: [u8]) -> str {
+    for at in [54u64, 72, 90, 108] {
+        if edid.len < at + 18 { return "" }
+        if edid[at] != 0 || edid[at + 1] != 0 || edid[at + 2] != 0 || edid[at + 3] != 0xFC { continue }
+        let n: u64 = 0
+        while n < 13 && edid[at + 5 + n] != '\n' && edid[at + 5 + n] != 0 { n += 1 }
+        return std.text.from_utf8_lossy(edid[at + 5..at + 5 + n]).trim().clone()
+    }
+    ""
+}
+
+/// Fills in what the monitors are called, on Linux: the kernel has each one's own description, under
+/// the socket's name, `HDMI-A-1` where X says `HDMI-1`.
+pub fn name_monitors(mut all: Vec<Monitor>) needs { Host } {
+    if !(std.os.target() is .Linux) { return }
+    let sockets: Vec<str> = try { [e.name.clone() for e in std.sys.Fs.list("/sys/class/drm")?] } catch { std.sys.IoError { .. } => [] }
+    for i in 0..all.len() {
+        let name = all[i].name.clone()
+        if name.is_empty() { continue }
+        let other = if name.starts_with("HDMI-") && !name.starts_with("HDMI-A-") { "HDMI-A-${name[5..name.len()]}" } else { name.clone() }
+        for s in sockets {
+            if !s.ends_with("-$name") && !s.ends_with("-$other") { continue }
+            let edid: Vec<u8> = try { std.sys.Fs.read("/sys/class/drm/$s/edid")? } catch { std.sys.IoError { .. } => [] }
+            let found = edid_name(edid.view_of())
+            if !found.is_empty() { all[i].title = move found }
+        }
+        if all[i].title.is_empty() && (name.starts_with("eDP") || name.starts_with("LVDS")) { all[i].title = "Built-in screen" }
+    }
+}

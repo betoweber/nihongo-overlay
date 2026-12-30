@@ -40,4 +40,4 @@ jobs:
           grep -q "sha256 \"$(cut -d' ' -f1 dist/Yomibento-macos-arm64-app.tar.gz.sha256)\"" Casks/yomibento.rb ||
             { echo "Casks/yomibento.rb has another checksum: make the tag with packaging/release.sh"; exit 1; }
           [ "v$(cat packaging/version.txt)" = "$GITHUB_REF_NAME" ]
-      - run: gh release create "$GITHUB_REF_NAME" dist/* --title "$GITHUB_REF_NAME" --generate-notes
+      - run: gh release create "$GITHUB_REF_NAME" dist/* --title "$GITHUB_REF_NAME" --notes-file packaging/notes.md --generate-notes

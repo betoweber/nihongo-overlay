@@ -59,10 +59,6 @@ the words, and enjoy them later. It is two programs that work alone and better t
 
 ## Install
 
-> [!NOTE]
-> The first release, 0.1.0, is not out yet, so the installer has no overlay to download. Until then, run `overlay/build.sh` first (see
-> [For developers](#for-developers)), or install only Study with `--study`.
-
 No administrator needed. Download this project (**Code → Download ZIP**), open the folder and run the installer. Both programs come
 together. It needs [Python](https://www.python.org/downloads/) 3.11 or newer; on Windows the installer offers to install it if it is missing.
 

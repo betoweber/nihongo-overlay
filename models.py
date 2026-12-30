@@ -45,6 +45,10 @@ RUNTIME = {
     "win32": (ORT + "win-x64-1.32.0.zip", "aaa1d04fcf86bd31e84b90bc0cbde80e632bd0720dcc5d8ba05c4fe45c09d127",
               {"lib/onnxruntime.dll": "onnxruntime.dll"}),
 }
+# A server with an ARM processor speaks too.
+if sys.platform == "linux" and platform.machine() == "aarch64":
+    RUNTIME["linux"] = (ORT + "linux-aarch64-1.32.0.tgz", "81a46251dd90da4122f4b9ceb4433f836fbc79ee1eddffca7c09033af81a1939",
+                        {"lib/libonnxruntime.so.1.32.0": "libonnxruntime.so"})
 LIBRARY = {
     "linux": (WHEELS + "c6/92/0bc846ceaafc9e15df67ae0ada65cbb58ef8d1497a6d2de5105f09f3cf2e/"
               "ctranslate2-4.9.5-cp314-cp314-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl",
@@ -261,7 +265,7 @@ def main():
     wanted = sys.argv[1:] or ["reading", "library", "translation", "speech"]
     if set(wanted) - {"reading", "library", "translation", "speech"}:
         sys.exit(__doc__)
-    if not supported():
+    if not supported() and not (wanted == ["speech"] and sys.platform == "linux"):
         sys.exit("Yomibento is made for 64-bit Linux and Windows on Intel or AMD, and for Macs with Apple silicon.")
     if "reading" in wanted:
         reading(config.DATA)

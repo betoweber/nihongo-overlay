@@ -39,7 +39,7 @@ Writers replace a file (write to a temporary name, then rename) or append one wh
   - `reading`: what stands with the words. `romaji` = kana and romaji, `kana` = kana above kanji, `unknown` = kana above kanji of words not
     marked known, `none` = nothing (still shown for the word that is picked).
   - `translation`: `show`, `tap` (hidden until asked for) or `off` (not even computed).
-  - `monitor`: a monitor name, or empty for the one with the active window.
+  - `monitor`: a monitor's connector, such as `DP-3`, or empty for the one with the active window. The settings page shows what is written on it.
   - `place`: where the strip was dragged to: `up` or `down` (the way it grows), its centre and the edge that stays put, in thousandths of the
     monitor. Empty while it places itself, next to the text it reads.
   - `freeze`: stop the game while the strip is open. Off by default.
@@ -51,10 +51,12 @@ Writers replace a file (write to a temporary name, then rename) or append one wh
 
 ## The overlay: one program, `yomibento`
 
-- `yomibento`: start in the background, say so in the strip for a moment. Again while running: say it is running, with buttons for its settings and to turn it off.
+- `yomibento`: start in the background, say so in the strip for a moment. Again while running: say it is running, with buttons for its settings, for Study and to turn it off.
+- `yomibento background`: the same without a word. "Start with the computer" runs this, from `~/.config/autostart`, the Run key or a launch agent;
+  that entry is itself the setting (`overlay/desk.blood`).
 - `yomibento read`, `toggle`, `settings`, `quit`: tell the running one (Linux and macOS: a socket only this user can open; Windows: a message to its
-  window); `read` starts it first when needed. KDE, GNOME and other Wayland desktops keep the shortcuts and call these; elsewhere the overlay
-  holds the keys itself.
+  window); `read` starts it first when needed. KDE, GNOME and other Wayland desktops keep the shortcut and call these; elsewhere the overlay
+  holds the key itself. The settings page asks KDE (KGlobalAccel) or GNOME (gsettings) for another one.
 - `yomibento portuguese`: puts the reader's notes, one a line, into Portuguese. Study asks it (`yomibento/lines.py`) after the worker has taken
   a line apart; the words are kept with the line, so the online copy shows them without having the overlay.
 - `yomibento-study say WORD`: pronounces a word and ends. The overlay's loudspeaker starts it; an open Study, which has the voice loaded, does the work.
@@ -121,6 +123,11 @@ model's licence does not let us pass it on.
 - **The AppImage** copies the folder to `app/` in the data folder and opens it from there. KWin gives pictures of the screen only to a
   program whose place is in the menu, and an AppImage has a new place each time it runs.
 - **Homebrew** keeps it in its Caskroom.
+
+Study installs new versions itself (`yomibento/update.py`): it asks GitHub for the latest release, downloads the package of its system, checks
+it against the checksum GitHub gives, and runs it without a window (on a Mac, `brew upgrade`). Then it becomes the new version; on Windows
+the installer has to end it first and opens it again (`/REOPEN`). The page reloads when it finds a newer server. From the source, it only says
+that there is a new version.
 
 `checks.yml` tries Study and, through `overlay.yml`, builds, installs and tries all of this; it skips the overlay when a run built the same
 programs already. `release.yml` does not build again: it publishes the files of the last run

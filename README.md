@@ -73,7 +73,8 @@ brew tap betoweber/yomibento https://github.com/betoweber/yomibento
 brew install --cask yomibento
 ```
 
-To update, install the newer version the same way (on a Mac, `brew upgrade`). To remove it, use Windows' Settings, open the AppImage again or
+Study looks for a new version once a day and can install it for you, right away or whenever you close it: **Settings → 更新 New versions**,
+where you can also turn that off. To remove Yomibento, use Windows' Settings, open the AppImage again or
 run `brew uninstall --cask yomibento`. Your words stay on the computer.
 
 Linux has to be recent: Ubuntu 24.04, Debian 13, Fedora 39, current SteamOS or newer.
@@ -99,15 +100,15 @@ less) and `--remove` (removes the programs and keeps your data). On an Intel Mac
 
 1. Open **Yomibento**. It stays in the background.
 2. In the game, in a borderless window or full screen, with the whole line on screen, press **Ctrl + Alt + J** to capture the text (press it
-   again to close the strip, or click the refresh button on the strip to capture again). On KDE and GNOME you change this key in the
-   system's keyboard settings; on Windows, macOS and X11, in the Overlay's own settings. On a Mac, **Alt** is the **Option** key.
-3. Open **Yomibento Study** when you want to practise. The words you saved in the game are already there.
+   again to close the strip, or click the refresh button on the strip to capture again). Another key is one click away in the Overlay's
+   settings. On a Mac, **Alt** is the **Option** key.
+3. Open **Yomibento Study** when you want to practise, from the menu or with the book on the strip. The words you saved in the game are already there.
 
 In the strip, click a word for its meaning, the loudspeaker to hear it and **保存 Save** to keep it. Drag the strip anywhere; **⋯ → Reset
 position** sends it back.
 
 The Overlay's settings are in the **⋯** menu of the strip. You can also open **Yomibento** again while it runs: it shows buttons for
-its settings and for closing it.
+its settings, for Study and for closing it. **Start with the computer** is in its settings.
 
 Close it before you play online. It injects nothing into the game and never reads its memory, but anti-cheat programs may dislike any
 window on top. Pausing the game is optional, off at first, and also only for offline games.
@@ -116,8 +117,8 @@ window on top. Pausing the game is optional, off at first, and also only for off
 
 You choose:
 
-- **Only on your computer** (the default). Everything is in one local file. There is no account and nothing is sent anywhere. Backup and
-  export to Anki are in the settings.
+- **Only on your computer** (the default). Everything is in one local file. There is no account and nothing about you is sent anywhere. Backup and
+  export to Anki are in the settings. Once a day Study asks GitHub for the number of the newest version; you can turn that off.
 - **Also on your own server**, to practise on your phone. You need Docker and an address with HTTPS:
 
   ```sh

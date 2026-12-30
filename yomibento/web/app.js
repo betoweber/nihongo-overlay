@@ -47,7 +47,8 @@ function menu() {
     el("a", { class: "brand", href: "#practice" }, logo(), ja(KANA), el("span", {}, el("b", {}, NAME.slice(0, 4)), el("b", {}, NAME.slice(4, 9)), NAME.slice(9))),
     el("ul", {}, PAGES.filter(([id]) => id !== "kana" || app.kana()).map(([id, jp, name]) =>
       el("li", { class: "nav-" + id }, el("a", { href: "#" + id, "aria-current": id === current ? "page" : false },
-        ja(jp), el("span", {}, t(name)), id === "practice" && progress.due > 0 ? el("span", { class: "due", "aria-label": t(", {n} due", { n: progress.due }) }, progress.due > 999 ? "999+" : progress.due) : null)))),
+        ja(jp), el("span", {}, t(name)), id === "practice" && progress.due > 0 ? el("span", { class: "due", "aria-label": t(", {n} due", { n: progress.due }) }, progress.due > 999 ? "999+" : progress.due) : null,
+        id === "settings" && app.state.update ? el("span", { class: "fresh" }, el("span", { class: "sr" }, t(", there is a new version"))) : null)))),
     el("p", { class: "sync" + (sync.error ? " error" : "") }, sync.error ? t("Not synced: {error}", { error: told(sync.error) }) : sync.on ? t("Synced") : hosted ? t("Online copy") : ""));
 }
 
@@ -96,6 +97,19 @@ async function show() {
 function listen() {
   live = new EventSource("/api/events");
   for (const name of ["sync", "settings"]) live.addEventListener(name, () => app.refresh().catch(() => {}));
+  live.addEventListener("update", e => {
+    const facts = JSON.parse(e.data);
+    if (app.state.update !== facts.latest) {
+      app.state.update = facts.latest;
+      if (app.state.level) menu();
+    }
+    view?.updated?.(facts);
+  });
+  // Connected again: after an update, to a newer server, which has newer pages.
+  live.addEventListener("open", async () => {
+    const now = await api("state").catch(() => null);
+    if (now && now.version !== app.state.version) location.reload();
+  });
   // Something changed, here or in the overlay. Pages update in place.
   live.addEventListener("study", async () => {
     await app.refresh().catch(() => {});

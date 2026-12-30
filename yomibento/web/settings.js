@@ -24,8 +24,13 @@ const LANGUAGES = [["en", "English", "en"], ["pt", "Português (Brasil)", "pt-BR
 
 const section = (title, jp, ...body) => el("section", { class: "setting" }, el("h2", {}, pair(jp, title)), el("div", {}, ...body));
 
+const UPDATES = [["auto", msg("Automatic"), msg("New versions are installed when you close Study.")],
+  ["ask", msg("Tell me"), msg("Study looks once a day and says when there is a new version.")],
+  ["off", msg("Off"), msg("Study does not look for new versions.")]];
+
 export default async function settings(box, app) {
-  let s = await api("settings");
+  const hosted = app.state.hosted;
+  let s = await api("settings"), news = hosted ? null : await api("update");
   async function set(body, said = msg("Saved")) {
     try {
       s = await api("settings", body, "PATCH");
@@ -80,6 +85,43 @@ export default async function settings(box, app) {
       el("p", { class: "soft" }, t("Dictionary meanings and line translations stay in English, like their sources.")));
   }
 
+  const ask = async what => {
+    try { news = await api("update", { do: what }); } catch (e) { return toast(e.message); }
+    fresh();
+  };
+
+  // What is known about new versions, and what can be done about it.
+  function newest() {
+    const { version, latest, state, done, error, page, by_itself, checked } = news;
+    const busy = ["checking", "downloading", "installing", "restarting"].includes(state);
+    const said = error ? told(error)
+      : state === "checking" ? t("Looking for a new version…")
+      : state === "downloading" ? t("Downloading version {version}… {done}%", { version: latest, done })
+      : state === "installing" ? t("Installing. This takes a moment.")
+      : state === "restarting" ? t("Study is opening again.")
+      : state === "ready" ? t("Version {version} is ready. It is installed when you close Study.", { version: latest })
+      : latest ? t("Version {version} is available.", { version: latest })
+      : checked ? t("This is the newest version.") : "";
+    return el("div", { class: "newest" },
+      el("p", {}, el("b", {}, t("Version {version}", { version }))),
+      said && el("p", { class: error ? "error" : "soft", role: "status" }, said),
+      state === "downloading" && el("progress", { max: 100, value: done, "aria-label": t("Download") }),
+      el("div", { class: "actions" },
+        latest && by_itself && el("button", { class: "primary", disabled: busy, onclick: () => ask("install") }, t("Update now")),
+        el("button", { disabled: busy, onclick: () => ask("check") }, t("Look for a new version")),
+        latest && el("a", { class: "button", href: page, target: "_blank", rel: "noopener" }, by_itself ? t("What is new") : t("Open the download page"))));
+  }
+  function fresh() {
+    const old = box.querySelector(".newest");
+    if (!old) return;
+    const at = [...old.querySelectorAll("button")].indexOf(document.activeElement), made = newest();
+    old.replaceWith(made);
+    if (at >= 0) (made.querySelectorAll("button")[at] || made.querySelector("button"))?.focus({ preventScroll: true });
+  }
+  const updates = () => section(t("New versions"), "更新", newest(),
+    segmented(t("New versions"), UPDATES.map(([id, name]) => [id, t(name)]), s.updates, updates => set({ updates })),
+    el("p", { class: "soft" }, t(UPDATES.find(x => x[0] === s.updates)[2])));
+
   function draw() {
     // Drawn again after a change, the same control keeps the keyboard.
     const controls = () => [...box.querySelectorAll("button, input, a")];
@@ -88,7 +130,8 @@ export default async function settings(box, app) {
       section(t("Your level"), "レベル", levelChoice(s.level, level => set({ level }))),
       languages(),
       looks(),
-      app.state.hosted ? null : online(),
+      hosted ? null : online(),
+      hosted ? null : updates(),
       app.kana() ? null : section(t("Kana"), "かな", el("p", {}, el("a", { href: "#kana" }, t("Kana practice and chart")))),
       section(t("Your data"), "書き出し", el("p", { class: "soft" }, t("Take your words with you. Restoring adds what is missing and changes nothing else.")),
         el("div", { class: "actions" },
@@ -101,6 +144,10 @@ export default async function settings(box, app) {
   }
   draw();
   return {
+    updated(facts) {
+      news = facts;
+      fresh();
+    },
     // The language changed, perhaps in another window.
     async redraw() {
       s = await api("settings");

@@ -1,5 +1,6 @@
 ; Yomibento-Setup-x86_64.exe, for this user only. packaging/bundle.py gives BUNDLE, VERSION and OUT.
-; Silent: /S (with /NOTRANSLATION to leave the translation out).
+; Silent: /S (with /NOTRANSLATION to leave the translation out). An update from inside Study adds /REOPEN, which opens
+; Study again, and /OVERLAY, which starts the overlay again (yomibento/update.py).
 Unicode true
 ManifestDPIAware true
 RequestExecutionLevel user
@@ -88,6 +89,22 @@ Section "-Downloads"
     SetErrorLevel 3
     MessageBox MB_OK|MB_ICONEXCLAMATION "$(Incomplete)" /SD IDOK
   ${EndIf}
+SectionEnd
+
+Section "-Again"
+  ${GetParameters} $2
+  SetOutPath "$INSTDIR"
+  ClearErrors
+  ${GetOptions} $2 "/OVERLAY" $1
+  ${IfNot} ${Errors}
+    Exec '"$LOCALAPPDATA\yomibento\bin\yomibento.exe" background'
+  ${EndIf}
+  ClearErrors
+  ${GetOptions} $2 "/REOPEN" $1
+  ${IfNot} ${Errors}
+    Exec '"$LOCALAPPDATA\yomibento\venv\Scripts\pythonw.exe" -m yomibento reopen'
+  ${EndIf}
+  ClearErrors
 SectionEnd
 
 !insertmacro MUI_FUNCTION_DESCRIPTION_BEGIN

@@ -107,6 +107,21 @@ class Server:
 
 
 class Kana(unittest.TestCase):
+    def test_every_kana_has_example_words(self):
+        page = (ROOT / "yomibento/web/kana-page.js").read_text("utf-8")
+        rows = json.loads((ROOT / "yomibento/web/kana-words.json").read_text("utf-8"))
+        self.assertEqual(len({(r[1], r[2]) for r in rows}), len(rows))
+        for number, kana, kanji, english, portuguese in rows:
+            self.assertRegex(kana, r"^[ぁ-ゖァ-ヺー]+$")
+            self.assertTrue(isinstance(number, int) and english and portuguese, kana)
+        hiragana = lambda text: "".join(chr(ord(c) - 96) if "ァ" <= c <= "ヶ" else c for c in text)
+        parts = [set(re.findall(r".[ゃゅょ]|.", hiragana(r[1]))) for r in rows]
+        singles = [c for c in re.search(r'title: msg\("Basic"\).*?title: msg\("Combined"\)', page, re.S)[0] if "ぁ" <= c <= "ゖ"]
+        kana = singles + [a + b for a in "きしちにひみりぎじびぴ" for b in "ゃゅょ"]
+        self.assertEqual(len(kana), 104)
+        for c in kana:
+            self.assertGreaterEqual(sum(c in p for p in parts), 2, c)
+
     def test_both_ways(self):
         for kana, latin in {"きょう": "kyou", "がっこう": "gakkou", "まっちゃ": "matcha", "しんよう": "shin'you", "つづく": "tsuzuku",
                             "ダーリン": "daarin", "ファム": "famu", "じゃない": "janai"}.items():

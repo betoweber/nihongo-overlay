@@ -486,7 +486,11 @@ p.translation.translation.translation{background:none;font-family:inherit;font-w
 .kana-hint::after{content:"";position:absolute;top:100%;height:24px;width:1px}
 @media (max-width:899px){.kana-hint{scroll-margin-bottom:104px}.kana-hint::after{height:104px}}
 .hint-tip{font-size:15px;line-height:1.5}
-.hint-word{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding-top:8px;border-top:2px dotted var(--line)}
+.hint-words{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;padding-top:12px;border-top:2px dotted var(--line)}
+.hint-word{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:8px;overflow-wrap:anywhere}
+.hint-word>div>p:first-child{display:flex;flex-wrap:wrap;align-items:baseline;gap:0 8px;line-height:1.45}
+.hint-word>button:last-child{min-width:72px;padding-inline:10px}
+.hint-word>div>p:last-child{font-size:14px;line-height:1.4}
 .hint-ja{font-size:22px;font-weight:600}
 .quiz .big .maru{position:absolute;inset:6%;width:88%;height:88%;stroke-width:3}
 .correction{position:absolute;right:14px;bottom:4px;font:600 28px/1.4 var(--round);color:var(--shu);rotate:-6deg}

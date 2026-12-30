@@ -68,7 +68,7 @@ pub fn App.load_settings(mut a: App) needs { Host } {
     a.settings = load_settings(a.data)
     a.scale = a.usual * size_factor(a.settings.size)
     a.grab_keys()
-    a.view.voice = std.sys.Fs.exists("${a.data}/models/tts/kokoro.onnx") ?? false
+    a.view.voice = (std.sys.Fs.exists("${a.data}/models/tts/kokoro.onnx") ?? false)
         && (!(std.os.target() is .Linux) || study_program() is .Some(_))
 }
 
@@ -539,7 +539,7 @@ priv fn App.new_shortcut(mut a: App, mods: u32, name: str) needs { Host } {
     a.draw()
 }
 
-/// `yomibento-study study` from `PATH`, or from beside this program; elsewhere the app from the menu.
+/// `yomibento-study study` from `PATH`, from ~/.local/bin or from beside this program; elsewhere the app from the menu.
 priv fn App.open_study(mut a: App) needs { Host } {
     if !(std.os.target() is .Linux) {
         if Native.open_study() == 0 { a.view.show_message(.Failed, "Yomibento Study is not installed.") }
@@ -565,6 +565,8 @@ priv fn App.say(mut a: App, text: str) needs { Host } {
 priv fn study_program() -> Option<str> needs { Host } {
     let places = (std.sys.Env.var("PATH") ?? "").split(":")
     let me = try { std.sys.Process.self_path()? } catch { _ => "" }
+    // Where install.py puts it, which many desktops leave out of PATH.
+    if std.sys.Env.var("HOME") is .Some(home) { places.push("$home/.local/bin") }
     if !me.is_empty() { places.push(try { std.path.parent(me)? } catch { _ => "." }) }
     for dir in places {
         let path = "$dir/yomibento-study"

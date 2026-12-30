@@ -23,6 +23,10 @@ priv const BOX_THRESH: f32 = 0.5
 priv const UNCLIP: f32 = 1.6
 /// Lines read with less confidence are icons and ornaments more often than text.
 priv const SURE: f32 = 0.8
+/// One Japanese character with no other to back it is where icons get in: a bell is read as 么 and a
+/// window as 口, and the reader is quite sure of it. It is surer still of a real one.
+priv const SURE_LONE_KANJI: f32 = 0.998
+priv const SURE_LONE_KANA: f32 = 0.9
 priv const MAX_BOXES: u64 = 200
 priv const PAD: i64 = 20
 priv const HIGH: i64 = 48
@@ -117,20 +121,36 @@ pub fn regions(map: [f32], w: u64, h: u64, page: Page) -> Vec<Rect> {
 }
 
 /// The text of the steps' best classes: repeats collapse and blanks (class 0) drop. With it, the
-/// mean probability of the characters kept.
-pub fn decode(characters: [str], labels: [i64], sure: [f32]) -> (str, f32) {
+/// mean probability of the characters kept, and the lowest of a Japanese one (1 without any).
+pub fn decode(characters: [str], labels: [i64], sure: [f32]) -> (str, f32, f32) {
     let text = ""
     let total: f32 = 0.0
+    let least: f32 = 1.0
     let n: u64 = 0
     for t in 0..labels.len {
         if labels[t] == 0 || (t > 0 && labels[t] == labels[t - 1]) { continue }
         // The class after the last character is a space.
         let at = (labels[t] - 1).to_u64()
-        text.push(if at < characters.len && !characters[at].is_empty() { characters[at].clone() } else { " " })
+        let letter = if at < characters.len && !characters[at].is_empty() { characters[at].clone() } else { " " }
+        if is_japanese(letter) { least = std.num.min(least, sure[t]) }
+        text.push(letter)
         total += sure[t]
         n += 1
     }
-    (text, if n == 0 { 0.0f32 } else { total / n.to_f32() })
+    (text, if n == 0 { 0.0f32 } else { total / n.to_f32() }, least)
+}
+
+/// Whether what was read is text and not an icon, from what `decode` answers.
+pub fn surely(text: str, mean: f32, least: f32) -> bool {
+    if mean < SURE { return false }
+    let lone = ""
+    for c: u32 in text.chars() {
+        let letter = std.text.from_scalar(c)
+        if !is_japanese(letter) || letter == lone { continue }
+        if !lone.is_empty() { return true }
+        lone = letter
+    }
+    lone.is_empty() || least >= if has_kanji(lone) { SURE_LONE_KANJI } else { SURE_LONE_KANA }
 }
 
 /// Reads the line in `box`, or `.None` when it is not surely text.
@@ -152,8 +172,8 @@ priv fn Engine.read(e: Engine, rgba: [u8], page: Page, box: Rect) -> Option<Seen
     let steps = Ocr.read(e.raw, rgba, page.width.to_i64(), box.left, box.top, box.right, box.bottom,
         if turned { 1 } else { 0 }, drawn, padded, mut labels, mut sure, mut why)
     if steps < 0 { fail reason(why) }
-    let (text, score) = decode(e.characters.view_of(), labels.view_of()[0..steps.to_u64()], sure.view_of()[0..steps.to_u64()])
-    if score < SURE { return .None }
+    let (text, mean, least) = decode(e.characters.view_of(), labels.view_of()[0..steps.to_u64()], sure.view_of()[0..steps.to_u64()])
+    if !surely(text, mean, least) { return .None }
     .Some(Seen { text, at: box })
 }
 

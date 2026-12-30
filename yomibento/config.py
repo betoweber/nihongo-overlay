@@ -18,6 +18,7 @@ VOICE = Path(os.environ.get("YOMIBENTO_VOICE") or DATA)
 STUDY = DATA / "study.sqlite"
 CONFIG = DATA / "config.json"
 # Shared with the overlay, see docs/architecture.md.
+SHARED = DATA / "shared.json"
 INBOX = DATA / "inbox.jsonl"
 SAVED = DATA / "saved.txt"
 # Where install.py puts the overlay.
@@ -31,6 +32,10 @@ LEVELS = ("beginner", "intermediate", "advanced", "fluent")
 THEMES = ("grape", "tako", "matcha", "milk", "plain")  # their colours are in web/app.css
 UPDATES = ("auto", "ask", "off")  # new versions: install them, say so, do not look
 LANGUAGES = ("en", "pt")  # what the app speaks; Portuguese is in web/pt.js
+# Chosen once for everywhere. The level goes to the online copy and back; the other two are in
+# shared.json, so that the overlay has them too. Each has `<name>_at`, when it was chosen (ms).
+CHOICES = {"theme": THEMES, "language": LANGUAGES, "level": ("", *LEVELS)}
+WITH_OVERLAY = ("theme", "language")
 
 
 def plasma():
@@ -78,12 +83,60 @@ def write(path, text):
             time.sleep(0.05)
 
 
-def load():
+def _read(path):
     try:
-        with _using:
-            return DEFAULTS | json.loads(CONFIG.read_text("utf-8"))
-    except (FileNotFoundError, ValueError, TypeError):
-        return dict(DEFAULTS)
+        found = json.loads(path.read_text("utf-8"))
+        return found if isinstance(found, dict) else {}
+    except (FileNotFoundError, ValueError):
+        return {}
+
+
+def load():
+    with _using:
+        return DEFAULTS | _read(CONFIG) | _read(SHARED)
+
+
+def _at(settings, name):
+    at = settings.get(name + "_at", 0)
+    return at if type(at) is int else 0
+
+
+def choices():
+    """{name: [value, when it was chosen]}, for the other side."""
+    settings = load()
+    return {name: [settings[name] if settings[name] in known else DEFAULTS[name], _at(settings, name)] for name, known in CHOICES.items()}
+
+
+def take(given):
+    """Keep what the other side chose later than this one. Says whether anything changed."""
+    with _using:
+        mine, changes = load(), {}
+        for name, known in CHOICES.items():
+            value, at = (given or {}).get(name) or (None, 0)
+            if type(at) is int and at > _at(mine, name) and value in known:
+                changes |= {name: value, name + "_at": at}
+        if changes:
+            _keep(changes)
+        return bool(changes)
+
+
+def adopt(hosted):
+    """Versions before 0.1.1 kept a theme and a language in each program, without saying when they were chosen.
+    Of those, what was chosen in Study counts before the overlay's, and this computer's before the online copy's."""
+    with _using:
+        mine, shared, overlay, changes = _read(CONFIG), _read(SHARED), _read(DATA / "overlay.json"), {}
+        for name, known in CHOICES.items():
+            there = shared if name in WITH_OVERLAY else mine
+            found = [(_at(there, name), there.get(name))]
+            if name + "_at" not in mine:
+                found.append((1 if hosted else 3, mine.get(name)))
+            if name in WITH_OVERLAY:
+                found.append((2, overlay.get(name)))
+            at, value = max(((at, value) for at, value in found if value in known and value != DEFAULTS[name] or at > 3), default=(0, None))
+            if at > _at(there, name):
+                changes |= {name: value, name + "_at": at}
+        if changes or any(name in mine for name in WITH_OVERLAY):
+            _keep(changes)
 
 
 def theme(settings):
@@ -105,5 +158,15 @@ def words():
 
 
 def save(changes):
+    """Change settings here. A choice says when, and is always newer than the one before, whatever the clock says."""
     with _using:
-        write(CONFIG, json.dumps(load() | changes, indent=2))
+        mine = load()
+        now = int(time.time() * 1000)
+        _keep(changes | {name + "_at": max(now, _at(mine, name) + 1) for name in CHOICES if name in changes})
+
+
+def _keep(changes):
+    ours = {key for name in WITH_OVERLAY for key in (name, name + "_at")}
+    settings = load() | changes
+    write(SHARED, json.dumps({key: settings[key] for key in sorted(ours & settings.keys())}, indent=2))
+    write(CONFIG, json.dumps({key: value for key, value in settings.items() if key not in ours}, indent=2))

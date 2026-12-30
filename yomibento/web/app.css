@@ -409,11 +409,12 @@ progress::-moz-progress-bar{background:var(--mint);border-radius:7px}
 
 /* Lines */
 .lines-page{display:grid;grid-template-columns:minmax(0,1fr);gap:10px}
-/* One column in the middle of the page, its title too. */
-.page:has(>.lines-page){max-width:980px}
 .lines-page .toolbar{display:flex;flex-wrap:wrap;gap:8px 24px;align-items:flex-start}
 .lines-page .toolbar>.kana-field{flex:0 1 560px}
-.lines{display:grid;grid-template-columns:minmax(0,1fr);gap:16px}
+.lines{display:grid;grid-template-columns:minmax(0,1fr);gap:16px;align-items:start}
+/* Beside each other only where two fit. */
+@media (max-width:1079px){.lines-view{display:none!important}}
+@media (min-width:1080px){.lines-page.grid .lines:not(:has(.empty)){grid-template-columns:repeat(2,minmax(0,1fr))}}
 .lines li:not(.notes li,.senses li,.kanji li){padding:18px 20px 8px;border-radius:26px;background:var(--surface);border:2px solid var(--line);overflow-wrap:anywhere}
 .lines .empty.empty.empty{gap:12px;background:none;border:0}
 .empty button{margin-top:12px}

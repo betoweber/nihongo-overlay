@@ -1,4 +1,5 @@
-"""Exchange rows with the online copy. Both sides keep the newest version of each row."""
+"""Exchange rows with the online copy. Both sides keep the newest version of each row, and of
+the theme, the language and the level."""
 import base64
 import json
 import threading
@@ -34,7 +35,7 @@ def run(store):
         try:
             while True:
                 rows, pulled = store.changes(int(store.state("pushed") or 0)), int(store.state("pulled") or 0)
-                answer = _call(url, password, {"rows": rows, "since": pulled})
+                answer = _call(url, password, {"rows": rows, "since": pulled, "choices": config.choices()})
                 # Another database at the same address, or an older copy of it: begin again.
                 known, there = store.state("remote_id"), answer["id"]
                 store.state("remote_id", there)
@@ -45,6 +46,7 @@ def run(store):
                 if rows:
                     store.state("pushed", rows[-1]["seq"])
                 store.merge(answer["rows"])
+                config.take(answer.get("choices"))  # an older server has none
                 if answer["rows"]:
                     store.state("pulled", answer["rows"][-1]["seq"])
                 if not rows and not answer["rows"]:

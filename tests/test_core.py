@@ -346,11 +346,11 @@ class Local(unittest.TestCase):
         server = self.start()
         for theme in config.THEMES:
             self.assertEqual(server.get("/api/settings", {"theme": theme}, "PATCH")["theme"], theme)
-            self.assertEqual(json.loads(self.read("config.json"))["theme"], theme)
+            self.assertEqual(json.loads(self.read("shared.json"))["theme"], theme)
             self.assertEqual(server.get("/api/state")["theme"], theme)
         self.assertEqual(server.status("/api/settings", {"theme": "neon"}, "PATCH"), 400)
         self.assertEqual(server.get("/api/settings")["theme"], config.THEMES[-1])
-        (Path(self.folder.name) / "config.json").write_text('{"theme": "neon"}')
+        (Path(self.folder.name) / "shared.json").write_text('{"theme": "neon"}')
         self.assertEqual(server.get("/api/settings")["theme"], "grape")
         self.assertEqual(server.get("/api/state")["theme"], "grape")
 
@@ -358,11 +358,11 @@ class Local(unittest.TestCase):
         server = self.start()
         for language in config.LANGUAGES[::-1] + ("pt",):
             self.assertEqual(server.get("/api/settings", {"language": language}, "PATCH")["language"], language)
-            self.assertEqual(json.loads(self.read("config.json"))["language"], language)
+            self.assertEqual(json.loads(self.read("shared.json"))["language"], language)
             self.assertEqual(server.get("/api/state")["language"], language)
         self.assertEqual(server.status("/api/settings", {"language": "fr"}, "PATCH"), 400)
         self.assertEqual(server.get("/api/settings")["language"], "pt")
-        (Path(self.folder.name) / "config.json").write_text('{"language": "fr"}')
+        (Path(self.folder.name) / "shared.json").write_text('{"language": "fr"}')
         self.assertEqual(server.get("/api/settings")["language"], "en")
         with urllib.request.urlopen(server.url + "/pt.js", timeout=20) as table:
             self.assertEqual(table.headers["Content-Type"].split(";")[0], "text/javascript")
@@ -539,10 +539,51 @@ class Online(unittest.TestCase):
         self.assertEqual(status("/api/state", Cookie=cookie, **there), 200)
         self.assertEqual(status("/api/state", Authorization=good, **{"X-Forwarded-For": "198.51.100.7"}), 200)
 
+    def test_one_theme_everywhere(self):
+        auth = {"Authorization": basic(self.PASSWORD)}
+        there = lambda: self.server.call("/api/settings", **auth)[0]
+        choose = lambda body: self.server.call("/api/settings", body, "PATCH", **auth)
+        with tempfile.TemporaryDirectory() as folder:
+            folder = Path(folder)
+            shared = lambda: json.loads((folder / "shared.json").read_text("utf-8"))
+            # From 0.1.0: Study and the overlay each had a theme of their own.
+            (folder / "config.json").write_text(json.dumps({"theme": "plain", "level": "beginner", "sync_url": self.server.url, "sync_password": self.PASSWORD}), "utf-8")
+            (folder / "overlay.json").write_text('{"theme":"tako","language":"pt"}', "utf-8")
+            here = Server(folder)
+            try:
+                mine = here.get("/api/settings")
+                self.assertEqual((mine["theme"], mine["language"]), ("plain", "pt"))
+                self.assertNotIn("theme", (folder / "config.json").read_text("utf-8"))
+                self.assertIs(mine["sync_password"], True)
+                def soon(check):
+                    for _ in range(100):
+                        if check():
+                            return
+                        time.sleep(0.1)
+                    self.fail("the choice did not arrive")
+                soon(lambda: there() == {"level": "beginner", "theme": "plain", "language": "pt"})
+                # Chosen online, then something here wakes the exchange.
+                choose({"theme": "milk"})
+                here.get("/api/settings", {"level": "advanced"}, "PATCH")
+                soon(lambda: here.get("/api/settings")["theme"] == "milk" == shared()["theme"] and there()["level"] == "advanced")
+                # Chosen in the overlay, which writes the file.
+                config.write(folder / "shared.json", json.dumps(shared() | {"theme": "matcha", "theme_at": shared()["theme_at"] + 1}))
+                soon(lambda: there()["theme"] == "matcha" == here.get("/api/settings")["theme"])
+                # An older version sends none, and nonsense changes nothing.
+                for choices in ({}, {"choices": None}, {"choices": {"theme": ["neon", 9 ** 20], "level": ["fluent", "now"]}}):
+                    self.server.call("/api/sync", {"rows": [], "since": 0} | choices, **auth)
+                self.assertEqual(there(), {"level": "advanced", "theme": "matcha", "language": "pt"})
+            finally:
+                here.stop()
+
     def test_two_devices_meet(self):
         with tempfile.TemporaryDirectory() as folder:
             one, two = Store(folder + "/one"), Store(folder + "/two")
             original = config.load
+            for name in ("CONFIG", "SHARED"):  # never the tester's own
+                away = mock.patch.object(config, name, Path(folder) / f"{name}.json")
+                away.start()
+                self.addCleanup(away.stop)
             config.load = lambda: config.DEFAULTS | {"sync_url": self.server.url, "sync_password": self.PASSWORD}
             try:
                 one.save_word("猫", "ねこ", "cat", 1)

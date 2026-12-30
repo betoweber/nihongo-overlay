@@ -21,7 +21,7 @@ priv fn not_shown() -> Vec<str> {
         "\" background\nX-Yomibento=1\n",
         "ok\n",
     ]
-    let names = "off dictionary.sqlite \"op\":\"read\" read say portuguese toggle quit hello settings Escape PATH study fc-match
+    let names = "off {}.part dictionary.sqlite \"op\":\"read\" read say portuguese toggle quit hello settings Escape PATH study fc-match
         sans-serif:lang=ja:weight=regular ctrl control shift alt super meta none romaji unknown tap guard cut shrink
         worker KDE GNOME notify-send key typed button move up command en pt kana show small normal large space Ctrl+
         Alt+ Shift+ Meta+ down analyze grape tako matcha milk plain Ctrl+Alt+J Ctrl+Alt+Shift+J TEMP TMPDIR known line

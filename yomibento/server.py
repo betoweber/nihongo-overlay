@@ -61,7 +61,7 @@ GET    /api/export/anki, /api/export/json        downloads
 POST   /api/import                 {data: what /api/export/json gave} -> {count}. Adds the rows that are missing, replaces nothing.
 POST   /api/window                 {} -> {shown: bool}. Used by a second "yomibento study" (local only).
 POST   /api/login                  {password} sets the cookie (hosted only)
-POST   /api/sync                   {rows, since} -> {rows, id: of this database, last: its newest seq} (hosted only)
+POST   /api/sync                   {rows, since, choices} -> {rows, choices: {theme|language|level: [value, when chosen in ms]}, id: of this database, last: its newest seq} (hosted only)
 """
 import base64
 import hashlib
@@ -97,6 +97,7 @@ class App:
     def __init__(self, hosted=False, password=""):
         config.DATA.mkdir(parents=True, exist_ok=True)
         self.hosted, self.password = hosted, password
+        config.adopt(hosted)
         self.store = Store(config.STUDY)
         self.listeners, self.sync_state = set(), {"on": False}
         self.guessing, self.writing = threading.Lock(), threading.Lock()
@@ -141,7 +142,10 @@ class App:
             try:
                 if config.load()["sync_url"]:
                     from . import sync  # the network code is only loaded by those who sync
+                    chosen = config.choices()
                     state = sync.run(self.store)
+                    if config.choices() != chosen:
+                        self.tell("settings")
                     self.write_saved()
                     if self.store.arrived:
                         self.store.arrived = False
@@ -238,7 +242,12 @@ class App:
 
     def watch_inbox(self):
         taking, failed = config.INBOX.with_name("inbox.taking"), None
+        chosen = config.choices()
         while not self.stop.is_set():
+            if (now := config.choices()) != chosen:  # a theme or language chosen in the overlay
+                chosen = now
+                self.tell("settings")
+                self.changed.set()
             found = [p.stat().st_mtime_ns for p in (config.INBOX, taking) if p.exists()]
             if found and found != failed:
                 try:
@@ -611,7 +620,9 @@ class Handler(BaseHTTPRequestHandler):
             rows, since = body.get("rows", []), int(body.get("since", 0))
             if store.merge(rows):
                 app.tell("study")
-            return self._json({"rows": store.changes(since), "id": store.state("id"), "last": store.last()})
+            if config.take(body.get("choices")):
+                app.tell("settings")
+            return self._json({"rows": store.changes(since), "choices": config.choices(), "id": store.state("id"), "last": store.last()})
         if route == ("POST", "window") and not app.hosted:
             if app.show:
                 app.show()

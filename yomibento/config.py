@@ -1,6 +1,7 @@
 import json
 import os
 import shutil
+import ssl
 import sys
 import tempfile
 import threading
@@ -40,6 +41,20 @@ def gnome():
 def overlay_program():
     """The installed overlay, or None."""
     return str(OVERLAY) if OVERLAY.is_file() else shutil.which("yomibento")
+
+
+def trust():
+    """Who to believe about HTTPS. Python from elsewhere may not find the system's certificates, so it brings some."""
+    context = ssl.create_default_context()
+    try:
+        import certifi
+    except ImportError:
+        try:
+            from pip._vendor import certifi
+        except ImportError:
+            return context
+    context.load_verify_locations(certifi.where())
+    return context
 
 
 _using = threading.RLock()

@@ -59,16 +59,24 @@ the words, and enjoy them later. It is two programs that work alone and better t
 
 ## Install
 
-No administrator needed. Download this project (**Code → Download ZIP**), open the folder and run the installer. Both programs come
-together. It needs [Python](https://www.python.org/downloads/) 3.11 or newer; on Windows the installer offers to install it if it is missing.
+No administrator needed, and nothing else to install first. Both programs come together, and the first time they download what they read
+and translate with.
 
 | System | Install | Then open it from |
 | --- | --- | --- |
-| 64-bit Linux: X11, KDE, GNOME, Sway and others with Wayland | `./install.sh` | the application menu |
-| Windows 10 or 11 | double-click `install.bat` | the Start menu |
-| macOS 15 or newer on Apple silicon (M1 and later) | `./install.sh` in Terminal | the Applications folder in your home folder |
+| Windows 10 or 11, 64-bit | download [**Yomibento-Setup-x86_64.exe**](https://github.com/betoweber/yomibento/releases/latest/download/Yomibento-Setup-x86_64.exe) and open it | the Start menu |
+| 64-bit Linux: X11, KDE, GNOME, Sway and others with Wayland | download [**Yomibento-x86_64.AppImage**](https://github.com/betoweber/yomibento/releases/latest/download/Yomibento-x86_64.AppImage), allow it to run (Properties → Permissions) and open it | the application menu |
+| macOS 15 or newer on Apple silicon (M1 and later) | with [Homebrew](https://brew.sh), the two lines below in Terminal | the Applications folder in your home folder |
 
-Linux has to be recent: Ubuntu 24.04, Debian 13, Fedora 39, current SteamOS or newer. Intel Macs run only Study.
+```sh
+brew tap betoweber/yomibento https://github.com/betoweber/yomibento
+brew install --cask yomibento
+```
+
+To update, install the newer version the same way (on a Mac, `brew upgrade`). To remove it, use Windows' Settings, open the AppImage again or
+run `brew uninstall --cask yomibento`. Your words stay on the computer.
+
+Linux has to be recent: Ubuntu 24.04, Debian 13, Fedora 39, current SteamOS or newer.
 
 The first time, some systems ask for something:
 
@@ -76,10 +84,16 @@ The first time, some systems ask for something:
 - **GNOME**: permission to take screenshots. It appears as soon as the Overlay opens; choose **Allow**.
 - **Sway, Hyprland and similar**: install `grim`, and add the shortcut to their configuration. For Sway:
   `bindsym Ctrl+Alt+j exec yomibento toggle`.
-- **Windows**: the program is not signed, so a blue warning may appear: **More info → Run anyway**.
+- **Windows**: the installer is not signed, so a blue warning may appear: **More info → Run anyway**.
 
-Options: `--study` (only Study), `--no-translation` (without automatic translation, 270 MB less) and `--remove` (removes the programs and
-keeps your data).
+<details>
+<summary>Install from the source instead</summary>
+
+With [Python](https://www.python.org/downloads/) 3.11 or newer, download this project (**Code → Download ZIP**), open the folder and run
+`./install.sh`, or `install.bat` on Windows. Options: `--study` (only Study), `--no-translation` (without automatic translation, 270 MB
+less) and `--remove` (removes the programs and keeps your data). On an Intel Mac this installs only Study.
+
+</details>
 
 ## Use
 
@@ -136,7 +150,10 @@ sudo sh overlay/get_tools.sh   # compiler and libraries (Ubuntu 24.04 or Debian;
 blood pkg fetch && blood test reader   # also translate, overlay and, on Linux, desktop
 overlay/build.sh               # makes dist/, which install.py uses instead of the published version
 python -m unittest tests.test_core
+python packaging/bundle.py     # the package for this system, from dist/
 ```
+
+A release is made from what GitHub built and tried on `main`: write the version in `packaging/version.txt` and run `packaging/release.sh`.
 
 GitHub Actions runs everything on each change, and tries the Overlay on a real desktop on Linux, Windows and macOS (`tests/smoke.py`). A
 `v*` tag publishes all three. No password or key goes into git: the one for the online copy stays in `deploy/.env` on your server.

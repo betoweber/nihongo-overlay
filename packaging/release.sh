@@ -1,0 +1,30 @@
+#!/bin/sh
+# Publishes what main built: writes the checksum for Homebrew, commits, and pushes the tag of packaging/version.txt.
+# release.sh --find   only the number of the run of overlay.yml that built this commit, or nothing
+set -eu
+cd "$(dirname "$0")/.."
+
+# The newest commit whose programs are the same as here: what changed since then is in none of them (see overlay.yml).
+find_run() {
+    for commit in $(git rev-list --first-parent -n 20 HEAD); do
+        git diff --quiet "$commit" HEAD -- . ':(exclude,glob)*.md' ':!docs' ':!deploy' ':!Casks' ':!packaging/release.sh' || return 0
+        run=$(gh run list --workflow overlay.yml --commit "$commit" --status success --limit 1 --json databaseId --jq '.[].databaseId')
+        [ -z "$run" ] || { echo "$run"; return 0; }
+    done
+}
+
+if [ "${1:-}" = --find ]; then find_run; exit; fi
+[ -z "$(git status --porcelain)" ] || { echo "Commit your changes first." >&2; exit 1; }
+tag=v$(cat packaging/version.txt)
+! git rev-parse -q --verify "refs/tags/$tag" >/dev/null || { echo "$tag exists already: raise packaging/version.txt." >&2; exit 1; }
+run=$(find_run)
+[ -n "$run" ] || { echo "overlay.yml has not finished well for this commit on GitHub." >&2; exit 1; }
+temporary=$(mktemp -d)
+trap 'rm -rf "$temporary"' EXIT
+gh run download "$run" --name yomibento-macos --dir "$temporary"
+sum=$(cut -d' ' -f1 "$temporary/Yomibento-macos-arm64-app.tar.gz.sha256")
+sed -i.old -e "s/^  version .*/  version \"${tag#v}\"/" -e "s/^  sha256 .*/  sha256 \"$sum\"/" Casks/yomibento.rb
+rm Casks/yomibento.rb.old
+git diff --quiet || git commit -qm "Homebrew: $tag" Casks/yomibento.rb
+git tag "$tag"
+git push origin HEAD:main "$tag"

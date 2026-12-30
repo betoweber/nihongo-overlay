@@ -15,7 +15,6 @@ import os
 import platform
 import runpy
 import shutil
-import ssl
 import subprocess
 import sys
 import tarfile
@@ -25,6 +24,9 @@ import zipfile
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+from yomibento import config  # noqa: E402  (standard library only)
+
 WHEELS = "https://files.pythonhosted.org/packages/"
 ORT = "https://github.com/microsoft/onnxruntime/releases/download/v1.32.0/onnxruntime-"
 OCR = "https://www.modelscope.cn/models/RapidAI/RapidOCR/resolve/v3.10.0/onnx/PP-OCRv6/"
@@ -76,23 +78,29 @@ def digest(path):
         return hashlib.file_digest(file, "sha256").hexdigest()
 
 
+def copy(answer, out, name):
+    """Large files say how far they are, a line for every tenth."""
+    size, done, told = int(answer.headers.get("Content-Length") or 0), 0, 0
+    while block := answer.read(1 << 20):
+        out.write(block)
+        done += len(block)
+        if size > 20 << 20 and done * 10 // size > told:
+            told = done * 10 // size
+            print(f"Downloading {name} {told * 10}%", flush=True)
+
+
 def fetch(url, target, sha=None):
     """Nothing to do when `target` is there (and right, if `sha` says what that is)."""
     if target.exists() and (sha is None or digest(target) == sha):
         return
     print("Downloading", target.name, flush=True)
     target.parent.mkdir(parents=True, exist_ok=True)
-    context = ssl.create_default_context()
-    try:  # Python from python.org on macOS has no certificates of its own; pip brings some
-        from pip._vendor import certifi
-        context.load_verify_locations(certifi.where())
-    except ImportError:
-        pass
+    context = config.trust()
     part = target.with_name(target.name + ".part")
     for left in (2, 1, 0):
         try:
             with urllib.request.urlopen(url, timeout=60, context=context) as answer, open(part, "wb") as out:
-                shutil.copyfileobj(answer, out, 1 << 20)
+                copy(answer, out, target.name)
             if sha and digest(part) != sha:
                 raise Wrong(f"{target.name}: the download is damaged")
             break
@@ -248,7 +256,6 @@ def speech(data):
 
 
 def main():
-    from yomibento import config
     wanted = sys.argv[1:] or ["reading", "library", "translation", "speech"]
     if set(wanted) - {"reading", "library", "translation", "speech"}:
         sys.exit(__doc__)

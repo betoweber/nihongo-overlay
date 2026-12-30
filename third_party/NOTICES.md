@@ -130,3 +130,13 @@ them with their licenses.
 > LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 > OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 > SOFTWARE.
+
+## In the ready-made packages only
+
+The AppImage, the Windows installer and the Homebrew package also carry:
+
+- Python 3.13, from <https://github.com/astral-sh/python-build-standalone>. Copyright Python Software Foundation; its licence is
+  in the package, in `python/lib/python3.13/LICENSE.txt` or `python/LICENSE.txt`.
+- py-fsrs, <https://github.com/open-spaced-repetition/py-fsrs>, MIT licence, and certifi, <https://github.com/certifi/python-certifi>,
+  Mozilla Public License 2.0. Their licences are beside them in `site-packages`.
+- In the AppImage, the AppImage runtime, <https://github.com/AppImage/type2-runtime>, MIT licence.

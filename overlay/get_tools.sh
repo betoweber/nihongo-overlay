@@ -8,7 +8,7 @@ case "$(uname -s)" in
 Linux)
     apt-get update -qq
     DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends clang lld curl ca-certificates git python3 \
-        libx11-dev libxext-dev libxrandr-dev libxres-dev libdbus-1-dev libfreetype6 libx11-xcb1 >/dev/null
+        libx11-dev libxext-dev libxrandr-dev libxres-dev libdbus-1-dev libfreetype6 libx11-xcb1 squashfs-tools >/dev/null
     name=linux-x86_64.tar.gz sum=6722f48ec0407017595c0539682077132385607710f1657e3766884a6483365b folder=/opt/blood ;;
 Darwin) name=macos-arm64.tar.gz sum=67037f4b13d6e8eacfd9f320dac2a02f9f6fe393263bed06d02ba281db2d9ee1 folder=$HOME/blood ;;
 *) name=windows-x86_64.zip sum=096ab95093b94792736121437f43f5eed7a240d14030196c126db79dd1f6aa0b folder=$HOME/blood ;;

@@ -110,6 +110,21 @@ A word is what `yomibento/japanese.py` `analyze` returns today:
 `python -m yomibento study` opens its own window (Python server on `127.0.0.1:8777`, pages from `yomibento/web/`), `python -m yomibento host` is the online copy.
 It reads no screen and loads no model. The data lives in `study.sqlite`; the online copy syncs rows (`store.py`, `sync.py`).
 
+## What people download
+
+`packaging/bundle.py` makes one package for each system: `Yomibento-Setup-x86_64.exe` (NSIS), `Yomibento-x86_64.AppImage` and the archive
+that `Casks/yomibento.rb` gives to Homebrew. All three carry the same folder: a Python of their own in `python/`, the overlay in `dist/`,
+Study and `install.py`, which does the same work as from the source. The models are downloaded by it, not carried: the translation
+model's licence does not let us pass it on.
+
+- **Windows** keeps the folder in `%LOCALAPPDATA%\Programs\Yomibento`.
+- **The AppImage** copies the folder to `app/` in the data folder and opens it from there. KWin gives pictures of the screen only to a
+  program whose place is in the menu, and an AppImage has a new place each time it runs.
+- **Homebrew** keeps it in its Caskroom.
+
+`overlay.yml` builds, installs and tries all of it on `main`. `release.yml` does not build again: it publishes the files of the last run
+whose programs are the same as the tag's. `packaging/release.sh` makes that tag, with the checksum in the cask.
+
 ## Freezing the game
 
 Only when `freeze` is on (the overlay's settings page), only the process of the active full-screen window, never a desktop, browser or our own process. The game always resumes:

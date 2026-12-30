@@ -6,9 +6,11 @@ python3 install.py --no-translation  the overlay without automatic translation (
 python3 install.py --remove          take the launchers and programs away; your study data stays
 
 The overlay comes from dist/ if you built it (overlay/build.sh), otherwise from the project's latest release.
+The ready-made packages (packaging/) run this file too, with a Python of their own in python/.
 """
 import ast
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -46,14 +48,30 @@ RELEASE = "https://github.com/betoweber/yomibento/releases/latest/download/" + P
 APPS = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local/share") / "applications"
 ENTRIES = ["yomibento-study", "yomibento", "yomibento-read", "yomibento-toggle"]
 SHORTCUTS = [("toggle", "Yomibento: capture text or close", "Ctrl+Alt+J")]
+BUNDLED = (HERE / "python").is_dir()
 BUNDLE = "io.github.betoweber.yomibento"
 
 
+def right_python():
+    """The one there was made by this kind of installer, and what it stands on is still there."""
+    try:
+        text = (VENV / "pyvenv.cfg").read_text("utf-8")
+    except OSError:
+        return False
+    settings = dict(re.findall(r"^(\S+) = (.*)$", text, re.M))
+    home = Path(settings.get("home", ""))
+    if BUNDLED:
+        return PYTHON.exists() and home == Path(sys._base_executable).parent
+    return PYTHON.exists() and settings.get("include-system-site-packages") == "false"
+
+
 def packages():
-    if not PYTHON.exists():
-        print("Preparing Python…", flush=True)
-        venv.create(VENV, with_pip=True)
-    subprocess.run([PYTHON, "-m", "pip", "install", "-q", "--disable-pip-version-check", "-r", str(HERE / "requirements.txt")], check=True)
+    if not right_python():
+        print("Preparing Python...", flush=True)
+        # A package's Python already has what requirements.txt asks for.
+        venv.create(VENV, clear=VENV.exists(), symlinks=os.name != "nt", with_pip=not BUNDLED, system_site_packages=BUNDLED)
+    if not BUNDLED:
+        subprocess.run([PYTHON, "-m", "pip", "install", "-q", "--disable-pip-version-check", "-r", str(HERE / "requirements.txt")], check=True)
     # So that `python -m yomibento` works from any folder: the overlay has Study say words that way.
     places = subprocess.run([PYTHON, "-c", "import sysconfig; print(sysconfig.get_path('purelib'))"], check=True, capture_output=True, text=True).stdout.strip()
     (Path(places) / "yomibento.pth").write_text(f"{HERE}\n", "utf-8")
@@ -75,7 +93,7 @@ def data():
                 half.replace(plain)
             packed.unlink()
         made.append(plain)
-    print("Building the dictionary…", flush=True)
+    print("Building the dictionary...", flush=True)
     half = DATA / "dictionary.part"
     dictionary.build(*made, half)
     half.replace(config.DICTIONARY)
@@ -225,7 +243,7 @@ def launchers():
             subprocess.run(["powershell", "-NoProfile", "-Command", script], check=True, env=os.environ | {
                 "N_LINK": str(windows_menu() / f"{name}.lnk"), "N_PROGRAM": str(program), "N_ARGUMENTS": arguments, "N_HERE": str(HERE),
                 "N_ICON": str(HERE / "overlay/native/icon.ico")})
-        return "Open " + " or ".join(f"“{name}”" for name, _, _ in links) + " from the Start menu."
+        return "Open " + " or ".join(f"\"{name}\"" for name, _, _ in links) + " from the Start menu."
     starter = f'#!/bin/sh\ncd "{HERE}" && exec "{PYTHON}" -m yomibento "$@"\n'
     if sys.platform == "darwin":
         app = mac_app("Yomibento Study") / "Contents"
@@ -239,8 +257,8 @@ def launchers():
         run = app / "MacOS/yomibento-study"
         run.write_text(starter, "utf-8")
         run.chmod(0o755)
-        return ("Open “Yomibento Study” or “Yomibento” in the Applications folder of your home. The overlay asks once to record "
-                "the screen: allow it, then open the overlay again." if OVERLAY.is_file() else "Open “Yomibento Study” in the Applications folder of your home.")
+        return ("Open \"Yomibento Study\" or \"Yomibento\" in the Applications folder of your home. The overlay asks once to record "
+                "the screen: allow it, then open the overlay again." if OVERLAY.is_file() else "Open \"Yomibento Study\" in the Applications folder of your home.")
     for folder in (COMMAND.parent, APPS):
         folder.mkdir(parents=True, exist_ok=True)
     command = COMMAND
@@ -249,7 +267,7 @@ def launchers():
     command.write_text(starter, "utf-8")
     command.chmod(0o755)
     entries = [("yomibento-study", "Yomibento Study", f'"{command}" study', "Comment=Your Japanese words and practice\nCategories=Education;\n")]
-    message = "Open “Yomibento Study” from the application menu."
+    message = "Open \"Yomibento Study\" from the application menu."
     if OVERLAY.is_file():
         if not os.path.lexists(OVERLAY_LINK):
             OVERLAY_LINK.symlink_to(OVERLAY)
@@ -261,9 +279,9 @@ def launchers():
         if config.plasma():
             entries += [(f"yomibento-{verb}", title, f'"{OVERLAY}" {verb}', f"NoDisplay=true\nX-KDE-Shortcuts={keys}\n{pictures}")
                         for verb, title, keys in SHORTCUTS]
-        message = "Open “Yomibento Study” or “Yomibento” from the application menu."
+        message = "Open \"Yomibento Study\" or \"Yomibento\" from the application menu."
         if (config.gnome() and not gnome_shortcuts(True)) or (os.environ.get("WAYLAND_DISPLAY") and not config.gnome() and not config.plasma()):
-            message += "\nGive two keys to these commands in your desktop's keyboard settings: “yomibento read” and “yomibento toggle”."
+            message += "\nGive two keys to these commands in your desktop's keyboard settings: \"yomibento read\" and \"yomibento toggle\"."
     for name, title, run, more in entries:
         entry = APPS / f"{name}.desktop"
         if os.path.lexists(entry):  # still there after remove_launchers: not ours
@@ -280,7 +298,7 @@ def refresh_menu():
         subprocess.run(["kbuildsycoca6"], capture_output=True, check=False)
 
 
-def remove():
+def remove(downloads=True):
     remove_launchers()
     if OVERLAY.is_file():
         subprocess.run([OVERLAY, "quit"], check=False, timeout=30)
@@ -294,6 +312,10 @@ def remove():
     if (VENV / "pyvenv.cfg").exists():
         shutil.rmtree(VENV)
     # Programs and downloads, by name: everything else in the folder is yours.
+    for name in OVERLAY_PARTS:
+        (DATA / "bin" / name).unlink(missing_ok=True)
+    if not downloads:
+        return print("Removed. The downloads, your words and your settings are still in", DATA)
     for folder in ("models/sugoi", "models/ocr", "models/tts"):
         shutil.rmtree(DATA / folder, ignore_errors=True)
     libraries = [*models.RUNTIME[sys.platform][2].values(), *models.LIBRARY[sys.platform][2].values()] if sys.platform in models.RUNTIME else []
@@ -306,6 +328,8 @@ def remove():
             (DATA / folder).rmdir()
         except OSError:
             pass
+    if BUNDLED and HERE == DATA / "app":  # where the AppImage puts itself
+        shutil.rmtree(HERE)
     print(f"Removed. Your words and settings are still in {DATA}")
 
 
@@ -317,25 +341,32 @@ def main():
         return data()
     if args == ["--remove"]:
         return remove()
+    if args == ["--remove", "--keep-downloads"]:  # Homebrew does this before each update
+        return remove(downloads=False)
     if set(args) - {"--study", "--no-translation"}:
         sys.exit(__doc__)
     DATA.mkdir(parents=True, exist_ok=True)
     packages()
     subprocess.run([PYTHON, __file__, "--data"], check=True)
+    complete = True
     if models.supported():
         try:
             models.speech(DATA)
         except OSError as error:
+            complete = False
             print("Pronunciation voice not installed:", error)
     if "--study" not in args:
         if models.supported():
             try:
                 install_overlay("--no-translation" not in args)
             except (OSError, KeyError, tarfile.TarError, zipfile.BadZipFile, subprocess.SubprocessError) as error:
+                complete = False
                 print("Yomibento is not complete:", error, "\nYomibento Study is ready. Run this again later for the overlay.")
         else:
             print("Yomibento is made for 64-bit Linux and Windows on Intel or AMD, and for Macs with Apple silicon. Installing only Yomibento Study.")
     print("Ready.", launchers())
+    if not complete:
+        sys.exit(1)
 
 
 if __name__ == "__main__":

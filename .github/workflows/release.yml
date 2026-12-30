@@ -1,18 +1,43 @@
-# A tag such as v0.1.0 builds and tries the overlay on the three systems, then puts it on the releases page,
-# where install.py finds it.
+# A tag such as v0.1.0 puts the programs on the releases page, where install.py and Homebrew find them.
+# They are the ones that overlay.yml built and tried on main, not built again. Make the tag with packaging/release.sh.
 name: Release
 on:
   push: { tags: ["v*"] }
 permissions: { contents: read }
 jobs:
+  find:
+    runs-on: ubuntu-latest
+    permissions: { contents: read, actions: read }
+    outputs: { run: "${{ steps.find.outputs.run }}" }
+    env: { GH_TOKEN: "${{ github.token }}" }
+    steps:
+      - uses: actions/checkout@v7
+        with: { fetch-depth: 50 }
+      - id: find
+        run: echo "run=$(sh packaging/release.sh --find)" >> "$GITHUB_OUTPUT"
   overlay:
+    needs: find
+    if: needs.find.outputs.run == ''
     uses: ./.github/workflows/overlay.yml
   publish:
-    needs: overlay
+    needs: [find, overlay]
+    if: ${{ !cancelled() && needs.find.result == 'success' && (needs.overlay.result == 'success' || needs.overlay.result == 'skipped') }}
     runs-on: ubuntu-latest
-    permissions: { contents: write }
+    permissions: { contents: write, actions: read }
+    env: { GH_TOKEN: "${{ github.token }}", GH_REPO: "${{ github.repository }}" }
     steps:
+      - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8
-        with: { pattern: "yomibento-*", path: dist, merge-multiple: true }
+        with:
+          pattern: yomibento-*
+          path: dist
+          merge-multiple: true
+          run-id: ${{ needs.find.outputs.run || github.run_id }}
+          github-token: ${{ github.token }}
+      - name: Check
+        run: |
+          (cd dist && sha256sum -c ./*.sha256)
+          grep -q "sha256 \"$(cut -d' ' -f1 dist/Yomibento-macos-arm64-app.tar.gz.sha256)\"" Casks/yomibento.rb ||
+            { echo "Casks/yomibento.rb has another checksum: make the tag with packaging/release.sh"; exit 1; }
+          [ "v$(cat packaging/version.txt)" = "$GITHUB_REF_NAME" ]
       - run: gh release create "$GITHUB_REF_NAME" dist/* --title "$GITHUB_REF_NAME" --generate-notes
-        env: { GH_TOKEN: "${{ github.token }}", GH_REPO: "${{ github.repository }}" }

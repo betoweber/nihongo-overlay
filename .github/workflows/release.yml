@@ -1,5 +1,5 @@
 # A tag such as v0.1.0 puts the programs on the releases page, where install.py and Homebrew find them.
-# They are the ones that overlay.yml built and tried on main, not built again. Make the tag with packaging/release.sh.
+# They are the ones that checks.yml built and tried, not built again. Make the tag with packaging/release.sh.
 name: Release
 on:
   push: { tags: ["v*"] }

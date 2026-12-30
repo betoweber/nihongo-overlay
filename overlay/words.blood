@@ -167,7 +167,7 @@ priv fn exact(english: str) -> str {
         "Lunch-box red, like an octopus sausage." => "Vermelho de marmita, como salsicha em forma de polvo.",
         "Green tea." => "Chá verde.",
         "Light, with ink letters." => "Claro, com letras cor de tinta.",
-        "Calm and dark, without the mascot." => "Escuro e discreto, sem o mascote.",
+        "Calm and dark." => "Escuro e discreto.",
         "Pause the game while the strip is open (experimental)" => "Pausar o jogo com o painel aberto (experimental)",
         "Only for offline games. Turn it off before playing anything online." => "Só para jogos offline. Desative antes de jogar qualquer coisa online.",
         "In your system's keyboard settings, bind the command “yomibento toggle” to a key." => "Nas configurações de teclado do sistema, crie um atalho para o comando “yomibento toggle”.",

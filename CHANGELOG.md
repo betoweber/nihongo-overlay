@@ -6,6 +6,23 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-31
+
+### Added
+
+- **Report a problem.** A flag beside the translation in the Overlay, and on each line in Study, opens a page to tell what is wrong: a translation, a word, a sound, or text that was not read. You need no account, a picture of the game is up to you, and nothing is sent before you press Send.
+- **Copy a line**, in the Overlay and on the Lines page of Study. Text you select there with the mouse now comes out clean, without the small readings.
+- **Study is back on the bar of the Overlay**, as a book. The Overlay closes when Study opens.
+
+### Changed
+
+- **Fewer words on the buttons.** Edit, remove, undo, back and others are icons, with their name when you point at them, and they move a little when used.
+
+### Fixed
+
+- **The menu of Study no longer scrolls** in a low window.
+- **The figures of today** on the Practice page fill the width of the window.
+
 ## [0.2.0] - 2026-12-31
 
 About 23 MB more to download, for the reading of comics and drawn letters.
@@ -68,7 +85,8 @@ Version 0.1.0 cannot update itself: install this one by hand, one last time. You
 
 The first version: the Overlay, which reads the screen and explains Japanese over any game or window, and Yomibento Study, which keeps your words and helps you remember them. For Windows, Linux and macOS.
 
-[Unreleased]: https://github.com/betoweber/yomibento/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/betoweber/yomibento/compare/v0.2.1...HEAD
+[0.2.1]: https://github.com/betoweber/yomibento/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/betoweber/yomibento/compare/v0.1.1...v0.2.0
 [0.1.1]: https://github.com/betoweber/yomibento/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/betoweber/yomibento/releases/tag/v0.1.0

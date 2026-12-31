@@ -2,8 +2,8 @@
 # brew install --cask yomibento
 # packaging/release.sh writes the version and the checksum.
 cask "yomibento" do
-  version "0.2.0"
-  sha256 "d8a8e9b01b56c1a0adac9ab6fe2215ee61f29464c8d44247eaf71f6cc0f177cd"
+  version "0.2.1"
+  sha256 "38b5910f7a255855f58c5738c5293b1142c38cdd61be3a85693590c1a7b076e6"
 
   url "https://github.com/betoweber/yomibento/releases/download/v#{version}/Yomibento-macos-arm64-app.tar.gz"
   name "Yomibento"

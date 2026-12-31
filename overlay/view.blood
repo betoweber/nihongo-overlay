@@ -31,6 +31,8 @@ pub struct View {
     /// The same of each of their lines, and how many lines were asked for; 0 for the text as it was found.
     pub lines: Vec<Vec<Vec<i64>>> = []
     pub taken: u64 = 0
+    /// Whether anything was done with this text: a word looked up, a sound, its translation, a line more or less.
+    pub used: bool = false
     /// A short warning under the line.
     pub note: str = ""
     pub line: Option<Line>
@@ -80,6 +82,7 @@ pub fn View.start(mut v: View) {
     v.menu = false
     v.translating = false
     v.taken = 0
+    v.used = false
     v.off_button = false
     v.note = ""
 }
@@ -214,6 +217,7 @@ priv fn View.read_lines(mut v: View, n: u64) -> Effect {
     if n == 0 || n > v.reach().len() { return .Redraw }
     v.start()
     v.taken = n
+    v.used = true
     .Analyze(v.text())
 }
 
@@ -247,6 +251,7 @@ pub fn View.is_saved(v: View, w: Word) -> bool {
 pub fn View.act(mut v: View, act: Act) -> Effect {
     let menu = v.menu
     v.menu = false
+    if act is .Word(_) || act == .Reveal || act == .SayLine { v.used = true }
     match act {
         .Word(i) => {
             v.picked = if v.picked is .Some(p) && p == i { .None } else { .Some(i) }

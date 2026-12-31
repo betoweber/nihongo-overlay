@@ -109,6 +109,9 @@ less) and `--remove` (removes the programs and keeps your data). On an Intel Mac
 In the strip, click a word for its meaning, a loudspeaker to hear the line or the word and **保存 Save** to keep it. Drag the strip anywhere, also
 to another monitor; **⋯ → Reset position** sends it back.
 
+Study keeps the text that was open when you closed the strip, and every other one in which you clicked a word, listened or opened the translation.
+Texts you only step past are not kept.
+
 The Overlay's settings are in the **⋯** menu of the strip. You can also open **Yomibento** again while it runs: it shows buttons for
 its settings, for Study and for closing it. The shortcut and what starts with the computer are in Study's settings too.
 

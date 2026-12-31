@@ -109,6 +109,8 @@ priv fn header(v: View, mut fonts: Fonts, scale: f64) -> i64 needs { Letters } {
 }
 /// Room above the sheet, where the mascot peeks out.
 priv const PEEK: i64 = 25
+/// How far from the sheet's right side the mascot starts.
+priv const HEAD: i64 = 108
 /// Room the mascot takes beside a message.
 priv const BESIDE: i64 = 68
 
@@ -116,7 +118,7 @@ priv const BESIDE: i64 = 68
 priv fn Page.peek(mut g: Page, art: Art) {
     let w = g.p(52)
     // The drawing is twice as wide as tall, and its bottom is the sheet's edge.
-    g.scene.fixed.push(.Mascot { x: g.scene.width - g.p(56) - w, y: g.scene.top - w / 2, w, art })
+    g.scene.fixed.push(.Mascot { x: g.scene.width - g.p(HEAD), y: g.scene.top - w / 2, w, art })
 }
 
 /// What the mascot thinks of the strip as it is.
@@ -125,6 +127,19 @@ priv fn mood(v: View) -> Art {
     if v.phase == .Reading || v.translating { return .PeekThink }
     if v.word() is .Some(w) && v.is_saved(w) { return .PeekJoy }
     .PeekHappy
+}
+
+/// Whether the card at `card`, over the text's sheet at `text`, would cover the mascot on that sheet's edge.
+pub fn covers_mascot(text: Area, card: Area, scale: f64) -> bool {
+    card.y + card.h <= text.y && card.x + card.w > text.x + text.w - scaled(scale, HEAD + APART).to_i32()
+}
+
+/// The scene without its mascot, which sits on the card then.
+pub fn Scene.without_mascot(mut s: Scene) {
+    for item in std.mem.take(mut s.fixed) {
+        if item is .Mascot { .. } { continue }
+        s.fixed.push(item.clone())
+    }
 }
 
 /// How wide the card of a picked word is, and the room between it and the text.
@@ -654,12 +669,13 @@ priv fn Page.head(mut g: Page, v: View, mut fonts: Fonts) needs { Letters } {
 
 /// The picked word on a sheet of its own, beside the text, which stays where it is. It is as tall as the page it
 /// shows; the arrows to the other pages are at the edge that is held, as the text's buttons are.
-pub fn card(v: View, mut fonts: Fonts, scale: f64, max_width: i64, up: bool) -> Option<Scene> needs { Letters } {
+pub fn card(v: View, mut fonts: Fonts, scale: f64, max_width: i64, up: bool, mascot: bool) -> Option<Scene> needs { Letters } {
     let Some(w) = v.word() else { return .None }
     let c = theme_of(v.prefs.theme).colors
     let width = std.num.min(scaled(scale, CARD), max_width)
     let pad = scaled(scale, 16)
-    let g = Page { scene: Scene { width, height: 0, fill: c.panel, rim: c.rim }, scale, y: pad, pad, inner: width - pad * 2, c, lang: v.prefs.language.clone() }
+    let top = if mascot { scaled(scale, PEEK) } else { 0 }
+    let g = Page { scene: Scene { width, height: 0, top, fill: c.panel, rim: c.rim }, scale, y: top + pad, pad, inner: width - pad * 2, c, lang: v.prefs.language.clone() }
     let all = pages(w)
     let current = std.num.min(v.page, std.num.max(all.len(), 1) - 1)
     g.heading(v, mut fonts, w, current)
@@ -672,6 +688,7 @@ pub fn card(v: View, mut fonts: Fonts, scale: f64, max_width: i64, up: bool) -> 
     // Under the part that scrolls, so that a long page does not push the arrows out of sight.
     if all.len() > 1 && up { g.y += g.p(14); g.pager(mut fonts, current, all.len()) }
     g.scene.height = g.y + pad
+    if mascot { g.peek(mood(v)) }
     .Some(move g.scene)
 }
 

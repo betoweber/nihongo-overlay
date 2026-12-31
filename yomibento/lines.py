@@ -12,6 +12,19 @@ from . import config
 VERSION = 2
 
 
+def rows(text):
+    """The letters of each row of a text. Spaces, marks and ー come and go from one reading of the screen to the next."""
+    return [row for row in ("".join(c for c in line if c.isalnum() and c != "ー") for line in text.splitlines()) if row]
+
+
+def holds(long, short):
+    """Whether the rows of `short` stand together among those of `long`. A word or two may be anywhere, and says nothing."""
+    if "".join(long) == "".join(short):
+        return True
+    n = len(short)
+    return sum(map(len, short)) >= 8 and any(long[i:i + n] == short for i in range(len(long) - n + 1))
+
+
 def _run(command, text):
     hidden = {"creationflags": subprocess.CREATE_NO_WINDOW} if sys.platform == "win32" else {}
     return subprocess.run(command, input=text, capture_output=True, text=True, encoding="utf-8", timeout=120, check=False, **hidden).stdout

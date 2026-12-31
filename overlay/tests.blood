@@ -99,7 +99,7 @@ test "everything laid out stays inside the strip" {
             assert s.width <= 700
             assert !s.bar_hits.is_empty()
             for h in all_hits(s) { assert h.x >= 0 && h.x + h.w <= s.width && h.y >= s.top && h.y + h.h <= s.height }
-            let .Some(c) = card(v, mut fonts, scale, 700, true) else { assert false; return }
+            let .Some(c) = card(v, mut fonts, scale, 700, true, false) else { assert false; return }
             assert c.width <= 700
             for h in all_hits(c) { assert h.x >= 0 && h.x + h.w <= c.width && h.y >= 0 && h.y + h.h <= c.height }
         }
@@ -207,12 +207,12 @@ test "a picked word opens a card of its own, and the text stays as it is" {
         for up in [true, false] {
             v.picked = .None
             let before = layout(v, mut fonts, 1.0, 1400, .Some(up))
-            assert card(v, mut fonts, 1.0, 1400, true).is_none()
+            assert card(v, mut fonts, 1.0, 1400, true, false).is_none()
             let _ = v.act(.Word(0))
             let after = layout(v, mut fonts, 1.0, 1400, .Some(up))
             assert after.height == before.height && after.width == before.width
             assert first_word(after) == first_word(before) && word_left(after) == word_left(before)
-            assert card(v, mut fonts, 1.0, 1400, true) is .Some(c) && c.part.to > c.part.from && offers(c.hits, .Save) && offers(c.hits, .Say)  == v.voice
+            assert card(v, mut fonts, 1.0, 1400, true, false) is .Some(c) && c.part.to > c.part.from && offers(c.hits, .Save) && offers(c.hits, .Say)  == v.voice
         }
     }
 }
@@ -735,7 +735,7 @@ test "on a narrow portrait screen nothing to click lies on anything else" {
                         for j in i + 1..all.len() { assert !crossed(all[i], all[j]) }
                     }
                     for item in s.items { if item is .Text { x, size, text, .. } { assert x >= 0 && x + fonts.width(text, size) <= s.width } }
-                    let .Some(c) = card(v, mut fonts, 1.0, widest, true) else { assert false; return }
+                    let .Some(c) = card(v, mut fonts, 1.0, widest, true, false) else { assert false; return }
                     let own = all_hits(c)
                     for i in 0..own.len() { for j in i + 1..own.len() { assert !crossed(own[i], own[j]) } }
                     for item in c.items { if item is .Text { x, size, text, .. } { assert x >= 0 && x + fonts.width(text, size) <= c.width } }
@@ -884,9 +884,9 @@ test "stepping through the meanings keeps the arrows in place and in sight" {
         v.picked = .Some(0)
         for up in [true, false] {
             v.page = 0
-            let .Some(first) = card(v, mut fonts, 1.0, 1400, up) else { assert false; return }
+            let .Some(first) = card(v, mut fonts, 1.0, 1400, up, false) else { assert false; return }
             v.page = 1
-            let .Some(second) = card(v, mut fonts, 1.0, 1400, up) else { assert false; return }
+            let .Some(second) = card(v, mut fonts, 1.0, 1400, up, false) else { assert false; return }
             assert second.height > first.height
             let places: Vec<i64> = []
             for s in [first, second] {
@@ -1027,9 +1027,40 @@ test "the card stands beside the text where there is room, and never over it" {
     let tall = Area { x: 0, y: 0, w: 800, h: 1280 }
     let wide = Area { x: 100, y: 700, w: 600, h: 200 }
     let over = beside(tall, wide, 25, true, 460, 500, 260, 24, 12)
-    assert over.x == 100 && over.y + over.h == 663 && over.h == 500
+    assert over.x == 100 && over.y + over.h == 688 && over.h == 500
     let under = beside(tall, Area { x: 300, y: 100, w: 476, h: 200 }, 25, true, 460, 500, 260, 24, 12)
     assert under.y == 312 && under.x == 300 && under.h == 500
+}
+
+test "a card over the text stands as near as one under it, and takes the mascot along when it is in the way" {
+    provide { FreeType, Native, std.Unsafe } {
+        let fonts = Fonts.fake()
+        let v = shown()
+        let _ = v.act(.Word(0))
+        let text = Area { x: 100, y: 700, w: 600, h: 200 }
+        assert !covers_mascot(text, Area { x: 100, y: 188, w: 460, h: 500 }, 1.0) && covers_mascot(text, Area { x: 120, y: 188, w: 461, h: 500 }, 1.0)
+        // Beside the text or under it nothing is covered.
+        assert !covers_mascot(text, Area { x: 712, y: 400, w: 460, h: 500 }, 1.0) && !covers_mascot(text, Area { x: 200, y: 912, w: 460, h: 300 }, 1.0)
+        let strip = layout(v, mut fonts, 1.0, 1400, .Some(true))
+        let marks = strip.fixed.len()
+        strip.without_mascot()
+        assert strip.fixed.len() == marks - 1
+        let .Some(plain) = card(v, mut fonts, 1.0, 1400, true, false) else { assert false; return }
+        let .Some(with) = card(v, mut fonts, 1.0, 1400, true, true) else { assert false; return }
+        assert plain.top == 0 && with.top > 0 && with.height == plain.height + with.top && with.fixed.len() == plain.fixed.len() + 1
+        for i in 0..plain.hits.len() { assert with.hits[i].y == plain.hits[i].y + with.top }
+    }
+}
+
+test "a text counts as used once something was done with it" {
+    let v = shown()
+    assert !v.used
+    let _ = v.act(.Menu)
+    assert !v.used
+    let _ = v.act(.Word(0))
+    assert v.used
+    v.start()
+    assert !v.used
 }
 
 test "both sheets are on one canvas, with nothing to click between them" {
@@ -1038,7 +1069,7 @@ test "both sheets are on one canvas, with nothing to click between them" {
         let v = shown()
         let _ = v.act(.Word(0))
         let text = layout(v, mut fonts, 1.0, 1400, .Some(true))
-        let .Some(c) = card(v, mut fonts, 1.0, 1400, true) else { assert false; return }
+        let .Some(c) = card(v, mut fonts, 1.0, 1400, true, false) else { assert false; return }
         let gap = text.width + 6
         let (tall, high) = (text.height, c.height)
         let b = board(Sheet { scene: text.clone(), x: 300, y: 500, height: tall }, .Some(Sheet { scene: c.clone(), x: 300 + text.width + 12, y: 480, height: high }))

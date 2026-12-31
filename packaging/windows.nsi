@@ -50,7 +50,8 @@ LangString OpenStudy ${LANG_PORTUGUESEBR} "Abrir o Yomibento Study"
 !macro STOP
   nsExec::Exec '"$LOCALAPPDATA\yomibento\bin\yomibento.exe" quit'
   Pop $0
-  nsExec::Exec `powershell -NoProfile -Command "Get-Process | Where-Object { $$_.Path -like '$INSTDIR\*' -or $$_.Path -like '$LOCALAPPDATA\yomibento\*' } | Stop-Process -Force"`
+  ; This installer is a 32-bit program and so is the PowerShell it gets, whose Get-Process has no paths for 64-bit programs.
+  nsExec::Exec `powershell -NoProfile -Command "Get-CimInstance Win32_Process | Where-Object { $$_.ExecutablePath -like '$INSTDIR\*' -or $$_.ExecutablePath -like '$LOCALAPPDATA\yomibento\*' } | ForEach-Object { Stop-Process -Force -Id $$_.ProcessId -ErrorAction SilentlyContinue }"`
   Pop $0
   Sleep 1000
 !macroend

@@ -113,6 +113,9 @@ def update(python):
             seen = seen and "restarting"
         time.sleep(0.25)
     else:
+        if sys.platform == "win32":  # what it is waiting for
+            subprocess.run(["powershell", "-NoProfile", "-Command", "Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -match 'yomibento|update' } | "
+                            "ForEach-Object { \"$($_.ProcessId) < $($_.ParentProcessId) $($_.CreationDate) $($_.CommandLine)\" }"], check=False, timeout=60)
         raise AssertionError(f"the update did not end: {seen}")
     print(f"ok     updated from its own page in {time.monotonic() - began:.0f} s")
     if sys.platform == "win32":  # opened again by the installer, so not our child

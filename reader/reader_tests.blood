@@ -69,6 +69,14 @@ test "lines of one box of dialogue join, and dialogue comes before menus" {
     assert blocks_event(2, blocks([]).view_of()) == r#"{"id":2,"event":"blocks","blocks":[],"boxes":[],"lines":[]}"#
 }
 
+test "every screen is seen as large as one of 1920x1080" {
+    assert shrinking(Page { width: 1920, height: 1080 }, false) == 1.0 && shrinking(Page { width: 1080, height: 1920 }, false) == 1.0
+    assert shrinking(Page { width: 3840, height: 2160 }, false) == 0.5
+    // A wide one by its height, and a small one as it is.
+    assert shrinking(Page { width: 5120, height: 1440 }, false) == 0.75 && shrinking(Page { width: 1280, height: 720 }, false) == 1.0
+    assert shrinking(Page { width: 1920, height: 1080 }, true) == 0.375 && shrinking(Page { width: 1280, height: 720 }, true) == 0.5
+}
+
 test "protocol" {
     let q = Request.parse(r#"{"id":7,"op":"read","image":"/tmp/x","width":4,"height":2,"translate":true}"#)?
     assert q.id == 7 && q.op == "read" && q.width == 4 && q.height == 2 && q.translate
@@ -257,8 +265,15 @@ test "a line's box is cut at its wide gaps and nowhere else" {
     }
     let cut = parts(rgba.view_of(), 100, Rect { left: 0, top: 0, right: 100, bottom: 10 })
     assert cut.len() == 3
-    assert cut[0].left == 0 && cut[0].right == cut[1].left && cut[2].right == 100
-    assert cut[1].left > 12 && cut[1].left < 30 && cut[2].left > 34 && cut[2].left < 60
+    assert cut[0].at.left == 0 && cut[0].at.right == cut[1].at.left && cut[2].at.right == 100
+    assert cut[1].at.left > 12 && cut[1].at.left < 30 && cut[2].at.left > 34 && cut[2].at.left < 60
+    assert cut[0].gap == 17 && cut[2].gap == 0
+}
+
+test "the empty half of a comma's square is no space" {
+    assert is_space("クリーム", 30, 40) && is_space("危ないから、", 60, 40)
+    assert is_space("強い！", 30, 40)
+    assert !is_space("危ないから、", 34, 40) && !is_space("行こう。", 34, 40)
 }
 
 fn verse(text: str, top: i64) -> Seen { Seen { text: text.clone(), at: Rect { left: 100, top, right: 400, bottom: top + 22 } } }

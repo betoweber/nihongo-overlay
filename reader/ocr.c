@@ -110,35 +110,56 @@ uint64_t yomibento_reader_ocr_open(const uint8_t *library, size_t library_size, 
     return (uint64_t)(uintptr_t)e;
 }
 
+/* The points from which one of `to` points along a side of `from` is made, and the weight of the
+ * first `n` of them: those nearer than one point of the coarser side, the nearest the most. */
+typedef struct { int64_t first, n; } Span;
+
+static Span span(int64_t i, int64_t from, int64_t to, float *weights) {
+    float step = (float)from / to, reach = step > 1 ? step : 1, middle = (i + 0.5f) * step - 0.5f, sum = 0;
+    int64_t first = (int64_t)(middle - reach + 1), last = (int64_t)(middle + reach);
+    if (middle - reach < 0) first = 0;
+    if (last > from - 1) last = from - 1;
+    for (int64_t k = first; k <= last; k++) {
+        float distance = k > middle ? k - middle : middle - k;
+        sum += weights[k - first] = distance < reach ? reach - distance : 0;
+    }
+    for (int64_t k = first; k <= last; k++) weights[k - first] /= sum;
+    return (Span){first, last - first + 1};
+}
+
 /* The box of the page resized to `tw` x `th` as blue, green and red planes from -1 to 1, into
- * planes `stride` wide. Bilinear with pixel centres, as OpenCV resizes. A turned line is rotated a
- * quarter counterclockwise, so `tw` runs down the box. */
-static void planes(const uint8_t *rgba, int64_t page, int64_t left, int64_t top, int64_t w, int64_t h,
-                   int turned, int64_t tw, int64_t th, float *out, int64_t stride) {
-    int64_t rw = turned ? h : w, rh = turned ? w : h;
-    for (int64_t y = 0; y < th; y++) {
-        float fy = (y + 0.5f) * rh / th - 0.5f;
-        if (fy < 0) fy = 0;
-        if (fy > rh - 1) fy = (float)(rh - 1);
-        int64_t y0 = (int64_t)fy, y1 = y0 + 1 < rh ? y0 + 1 : y0;
-        float ay = fy - y0;
-        for (int64_t x = 0; x < tw; x++) {
-            float fx = (x + 0.5f) * rw / tw - 0.5f;
-            if (fx < 0) fx = 0;
-            if (fx > rw - 1) fx = (float)(rw - 1);
-            int64_t x0 = (int64_t)fx, x1 = x0 + 1 < rw ? x0 + 1 : x0;
-            float ax = fx - x0;
+ * planes `stride` wide. Bilinear with pixel centres; made smaller, every pixel counts, or thin
+ * strokes would fall between the points. A turned line is rotated a quarter counterclockwise, so
+ * `tw` runs down the box. Answers 0 when out of memory. */
+static int planes(const uint8_t *rgba, int64_t page, int64_t left, int64_t top, int64_t w, int64_t h,
+                  int turned, int64_t tw, int64_t th, float *out, int64_t stride) {
+    int64_t rw = turned ? h : w, rh = turned ? w : h, most = 2 * (rw / tw + 1) + 2, tall = 2 * (rh / th + 1) + 2;
+    Span *spans = malloc(tw * sizeof *spans);
+    float *across = malloc(tw * most * sizeof *across), *down = malloc(tall * sizeof *down), *row = malloc(3 * rw * sizeof *row);
+    int ok = spans && across && down && row;
+    if (ok) for (int64_t x = 0; x < tw; x++) spans[x] = span(x, rw, tw, across + x * most);
+    for (int64_t y = 0; ok && y < th; y++) {
+        Span rows = span(y, rh, th, down);
+        memset(row, 0, 3 * rw * sizeof *row);
+        for (int64_t k = 0; k < rows.n; k++) {
             /* Turned, a column of the result is a row of the box and rows count from its right. */
-#define AT(X, Y) (rgba + 4 * (turned ? (top + (X)) * page + left + w - 1 - (Y) : (top + (Y)) * page + left + (X)))
-            const uint8_t *a = AT(x0, y0), *b = AT(x1, y0), *c = AT(x0, y1), *d = AT(x1, y1);
-#undef AT
-            for (int channel = 0; channel < 3; channel++) {
-                int from = 2 - channel;
-                float high = a[from] + (b[from] - a[from]) * ax, low = c[from] + (d[from] - c[from]) * ax;
-                out[(channel * th + y) * stride + x] = (high + (low - high) * ay) / 127.5f - 1.0f;
-            }
+            int64_t at = rows.first + k, step = turned ? page * 4 : 4;
+            const uint8_t *from = rgba + 4 * (turned ? top * page + left + w - 1 - at : (top + at) * page + left);
+            for (int64_t x = 0; x < rw; x++, from += step)
+                for (int c = 0; c < 3; c++) row[3 * x + c] += from[2 - c] * down[k];
+        }
+        for (int64_t x = 0; x < tw; x++) {
+            const float *weights = across + x * most, *from = row + 3 * spans[x].first;
+            float sum[3] = {0};
+            for (int64_t k = 0; k < spans[x].n; k++) for (int c = 0; c < 3; c++) sum[c] += from[3 * k + c] * weights[k];
+            for (int c = 0; c < 3; c++) out[(c * th + y) * stride + x] = sum[c] / 127.5f - 1.0f;
         }
     }
+    free(spans);
+    free(across);
+    free(down);
+    free(row);
+    return ok;
 }
 
 static void *tensor(Engine *e, void *data, size_t size, const int64_t *shape, Message m) {
@@ -174,9 +195,12 @@ int32_t yomibento_reader_ocr_detect(uint64_t engine, const uint8_t *rgba, size_t
     int64_t across = tw > cw ? (tw - OVERLAP + cw - OVERLAP - 1) / (cw - OVERLAP) : 1;
     int64_t down = th > ch ? (th - OVERLAP + ch - OVERLAP - 1) / (ch - OVERLAP) : 1;
     float *page = malloc(3 * tw * th * sizeof *page), *x = malloc(3 * cw * ch * sizeof *x);
-    int ok = page && x;
+    int ok = page && x && planes(rgba, width, 0, 0, width, height, 0, tw, th, page, tw);
     if (!ok) say(m, "out of memory");
-    else planes(rgba, width, 0, 0, width, height, 0, tw, th, page, tw);
+    /* What the detectors were trained with: the mean and the spread of each plane, blue first. */
+    static const float mean[3] = {0.485f, 0.456f, 0.406f}, spread[3] = {0.229f, 0.224f, 0.225f};
+    for (int c = 0; ok && c < 3; c++) for (int64_t i = c * tw * th; i < (c + 1) * tw * th; i++)
+        page[i] = ((page[i] + 1) / 2 - mean[c]) / spread[c];
     for (int64_t j = 0; ok && j < down; j++) for (int64_t i = 0; ok && i < across; i++) {
         int64_t left = start_of(i, across, tw, cw), top = start_of(j, down, th, ch);
         for (int c = 0; c < 3; c++) for (int64_t y = 0; y < ch; y++)
@@ -212,8 +236,11 @@ int64_t yomibento_reader_ocr_read(uint64_t engine, const uint8_t *rgba, size_t r
     Message m = {(char *)text, text_size};
     (void)rgba_size;
     float *x = calloc(3 * HIGH * padded, sizeof *x), *data = 0;
-    if (!x) { say(m, "out of memory"); return -1; }
-    planes(rgba, width, left, top, right - left, bottom - top, turned, drawn, HIGH, x, padded);
+    if (!x || !planes(rgba, width, left, top, right - left, bottom - top, turned, drawn, HIGH, x, padded)) {
+        say(m, "out of memory");
+        free(x);
+        return -1;
+    }
     int64_t shape[] = {1, 3, HIGH, padded}, dims[3] = {0}, steps = -1;
     size_t rank = 0;
     void *input = tensor(e, x, 3 * HIGH * padded * sizeof *x, shape, m), *result = run(e, comic ? e->comic : e->rec, input, m), *info = 0;

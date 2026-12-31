@@ -10,7 +10,7 @@ from pathlib import Path
 from .config import DICTIONARY
 from .kana import from_romaji, hiragana, is_japanese
 
-_connection, _tags, _opening = None, {}, threading.Lock()
+_connection, _tags, _opening, _asking = None, {}, threading.Lock(), threading.Lock()
 
 
 # What build() writes. install.py makes a dictionary of an older form again.
@@ -100,8 +100,15 @@ def _db():
     return _connection
 
 
+def rows_of(sql, values=()):
+    """All of an answer. One question at a time: two threads asking the same one at once fail with an InterfaceError."""
+    db = _db()
+    with _asking:
+        return db.execute(sql, values).fetchall()
+
+
 def entry(entry_id):
-    row = _db().execute("SELECT data FROM entries WHERE id=?", (entry_id,)).fetchone()
+    row = next(iter(rows_of("SELECT data FROM entries WHERE id=?", (entry_id,))), None)
     if not row:
         return None
     e = json.loads(zlib.decompress(row[0]))
@@ -112,11 +119,11 @@ def entry(entry_id):
 
 
 def exists(text):
-    return _db().execute("SELECT 1 FROM forms WHERE text=? LIMIT 1", (text,)).fetchone() is not None
+    return rows_of("SELECT 1 FROM forms WHERE text=? LIMIT 1", (text,)) != []
 
 
 def lookup(text, limit=6, prefer=lambda e: 0):
-    ids = [r[0] for r in _db().execute("SELECT DISTINCT entry FROM forms WHERE text=?", (text,))]
+    ids = [r[0] for r in rows_of("SELECT DISTINCT entry FROM forms WHERE text=?", (text,))]
     found = [entry(i) for i in ids]
 
     def score(e):
@@ -140,9 +147,9 @@ def suggest(text, limit=8):
         return []
     rows = []
     for start in dict.fromkeys((kana, hiragana(kana))):
-        rows += _db().execute(
+        rows += rows_of(
             "SELECT entry, text, common FROM forms WHERE text >= ? AND text < ? "
-            "ORDER BY text != ?, common DESC, length(text), text, entry LIMIT ?", (start, start + "\uffff", start, limit * 6)).fetchall()
+            "ORDER BY text != ?, common DESC, length(text), text, entry LIMIT ?", (start, start + "\uffff", start, limit * 6))
     starts = (kana, hiragana(kana))
     rows.sort(key=lambda r: (r[1] not in starts, not r[2], len(r[1])))
     out = {}
@@ -175,9 +182,9 @@ def search(query, limit=20):
     if not is_japanese(query):
         words = re.findall(r"[a-z0-9]+", query.lower())
         if words:
-            rows = _db().execute(
+            rows = rows_of(
                 "SELECT rowid FROM glosses WHERE glosses MATCH ? ORDER BY bm25(glosses) LIMIT 400",
-                (" ".join(f'"{w}"' for w in words),)).fetchall()
+                (" ".join(f'"{w}"' for w in words),))
             english = [entry(r[0]) for r in rows]
 
             def rank(e):
@@ -190,13 +197,13 @@ def search(query, limit=20):
             exact_kana = [i for i in ids if entry(i)["common"]]
             ids = exact_kana[:3] + english + [i for i in ids if i not in exact_kana[:3]]
     elif len(ids) < limit:
-        add(_db().execute("SELECT entry FROM forms WHERE text >= ? AND text < ? ORDER BY common DESC, length(text) LIMIT ?",
-                          (kana, kana + "\uffff", limit * 2)))
+        add(rows_of("SELECT entry FROM forms WHERE text >= ? AND text < ? ORDER BY common DESC, length(text) LIMIT ?",
+                    (kana, kana + "\uffff", limit * 2)))
     return [entry(i) for i in ids[:limit]]
 
 
 def kanji(literal):
-    row = _db().execute("SELECT data FROM kanji WHERE literal=?", (literal,)).fetchone()
+    row = next(iter(rows_of("SELECT data FROM kanji WHERE literal=?", (literal,))), None)
     return json.loads(row[0]) if row else None
 
 

@@ -414,6 +414,9 @@ class Local(unittest.TestCase):
         self.assertEqual(found[2], {"id": 1, "word": "猫", "kana": "ねこ", "gloss": "cat"})
         self.assertEqual(server.get("/api/suggest?q=" + urllib.parse.quote("こーひ"))[0]["word"], "コーヒー")
         self.assertEqual(len(server.get("/api/suggest?q=ne&limit=2")), 2)
+        # The page asks several things at once.
+        with ThreadPoolExecutor(8) as many:
+            self.assertEqual(set(many.map(lambda i: server.get(f"/api/entry/{i % 7 + 1}")["id"] == i % 7 + 1, range(200))), {True})
         self.assertEqual(server.get("/api/search?q=cat&limit=1")[0]["saved"], False)
         entry = server.get("/api/entry/1")
         self.assertEqual((entry["saved"], entry["kanji_info"][0]["literal"], entry["romaji"]), (None, "猫", "neko"))

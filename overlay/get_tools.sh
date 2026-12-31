@@ -15,7 +15,7 @@ Darwin) name=macos-arm64.tar.gz sum=67037f4b13d6e8eacfd9f320dac2a02f9f6fe393263b
 esac
 mkdir -p "$folder"
 file=$folder/blood-$name
-curl -fsSL -o "$file" "https://github.com/anomalyco/blood/releases/download/v$version/blood-$version-$name"
+curl -fsSL --retry 5 --retry-delay 5 --retry-all-errors -o "$file" "https://github.com/anomalyco/blood/releases/download/v$version/blood-$version-$name"
 got=$( (sha256sum "$file" 2>/dev/null || shasum -a 256 "$file") | cut -d' ' -f1)
 [ "$got" = "$sum" ] || { echo "Blood: wrong checksum" >&2; exit 1; }
 case $name in *.zip) python -m zipfile -e "$file" "$folder" ;; *) tar -xzf "$file" -C "$folder" ;; esac

@@ -240,7 +240,6 @@ export default {
   "Kana keyboard": "Teclado de kana",
   "Romaji turns into kana": "O romaji vira kana",
   "Type English or plain letters": "Digitar em inglês ou letras comuns",
-  "Keyboard": "Teclado",
   "Romaji becomes kana (neko → ねこ). Hold Shift for katakana, type - for ー.": "O romaji vira kana (neko → ねこ). Segure Shift para katakana e digite - para ー.",
   "Dakuten": "Dakuten",
   "Handakuten": "Handakuten",

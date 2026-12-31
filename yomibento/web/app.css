@@ -677,7 +677,7 @@ p.translation.translation.translation{background:none;font-family:inherit;font-w
   button,.button,select{font-size:14px}
   button,.button{padding-inline:16px}
   .page-head .segmented button{padding-inline:10px}
-  .page-head>.gear,.kb-toggle{padding:0}
+  .page-head>.gear{padding:0}
   .quiz .kana-bar>*{padding-inline:6px;gap:5px}
   .field-row{gap:8px}
   input:not([type=checkbox],[type=radio]),textarea,.field-box input:not([type=checkbox]){padding-inline:14px;font-size:16px}

@@ -1,6 +1,6 @@
 // Japanese input for computers without it: romaji turns into kana while typing, and an
 // on-screen kana keyboard with dictionary suggestions. Every Japanese field in the app uses this.
-import { api, el, ja, memory, pair, t } from "./common.js";
+import { api, el, ja, memory, t } from "./common.js";
 
 /* Conversion */
 
@@ -115,7 +115,7 @@ export function kanaField(input, { name, label, mode = "ja", suggest } = {}) {
   const keyboard = el("div", { class: "keyboard", role: "group", "aria-label": t("Kana keyboard"), hidden: true });
   const modeButton = (value, text, title) => el("button", { type: "button", title, "aria-label": title, onclick: () => setMode(value) }, el("span", { lang: "ja" }, text));
   const modes = [modeButton(true, "あ", t("Romaji turns into kana")), modeButton(false, "A", t("Type English or plain letters"))];
-  const toggle = el("button", { type: "button", class: "kb-toggle", "aria-expanded": "false", "aria-label": t("Kana keyboard"), onclick: () => show(!open) }, keyboardIcon(), pair("かな", t("Keyboard")));
+  const toggle = el("button", { type: "button", class: "kb-toggle", "aria-expanded": "false", "aria-label": t("Kana keyboard"), title: t("Kana keyboard"), onclick: () => show(!open) }, keyboardIcon(), ja("かな"));
   const hint = el("p", { class: "hint" });
   input.autocomplete = "off";
   input.setAttribute("autocapitalize", "off");

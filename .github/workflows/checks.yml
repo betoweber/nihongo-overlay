@@ -7,10 +7,11 @@ on:
 permissions: { contents: read, actions: read }
 concurrency: { group: "checks-${{ github.ref == 'refs/heads/main' && github.sha || github.ref }}", cancel-in-progress: true }
 jobs:
+  # On macOS these run in the overlay's job: GitHub has few machines for it, and often none for a second job.
   study:
     strategy:
       fail-fast: false
-      matrix: { os: [ubuntu-latest, windows-latest, macos-latest] }
+      matrix: { os: [ubuntu-latest, windows-latest] }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 10
     env: { PYTHONUTF8: "1" }

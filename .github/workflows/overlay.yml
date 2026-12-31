@@ -81,3 +81,9 @@ jobs:
         with: { name: "screen-${{ matrix.system }}", path: smoke, if-no-files-found: ignore }
       - name: Take the package away
         run: python tests/package.py --remove
+      # Last: macOS asks whether Python may use the network, over the screen that is read above.
+      - name: Study's tests, which have a job of their own on the other systems
+        if: matrix.system == 'macos'
+        run: |
+          python -m pip install -q -r requirements.txt
+          python -m unittest -v tests.test_core

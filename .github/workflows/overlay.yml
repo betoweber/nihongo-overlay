@@ -1,17 +1,20 @@
 # Builds the overlay and the package people download on each system, installs them and tries them on a real
 # desktop there. checks.yml runs it, and release.yml publishes what it made.
 name: Overlay
-on: workflow_call
+on:
+  workflow_call:
+    inputs: { mac: { type: boolean, default: true } }
 permissions: { contents: read }
 jobs:
   build:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - { os: ubuntu-24.04, system: linux, data: ~/.local/share/yomibento }
-          - { os: windows-latest, system: windows, data: ~/AppData/Local/yomibento }
-          - { os: macos-15, system: macos, data: ~/Library/Application Support/yomibento }
+        include: >-
+          ${{ fromJSON(format('[{0}, {1}{2}]',
+          '{"os": "ubuntu-24.04", "system": "linux", "data": "~/.local/share/yomibento"}',
+          '{"os": "windows-latest", "system": "windows", "data": "~/AppData/Local/yomibento"}',
+          inputs.mac && ', {"os": "macos-15", "system": "macos", "data": "~/Library/Application Support/yomibento"}' || '')) }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 40
     env: { PYTHONUTF8: "1" }

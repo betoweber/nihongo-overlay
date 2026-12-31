@@ -166,8 +166,8 @@ python packaging/bundle.py     # the package for this system, from dist/
 A release is a pull request of its own, with the version in `packaging/version.txt` and what is new in [CHANGELOG.md](CHANGELOG.md). Once its
 checks have passed, run `packaging/release.sh --homebrew` and push. After the merge, run `packaging/release.sh` on `main`.
 
-GitHub Actions runs everything on each change, and tries the Overlay on a real desktop on Linux, Windows and macOS (`tests/smoke.py`). A
-`v*` tag publishes all three. No password or key goes into git: the one for the online copy stays in `deploy/.env` on your server.
+GitHub Actions runs everything on each change, and tries the Overlay on a real desktop on Linux and Windows (`tests/smoke.py`); on macOS for a
+release, or when asked: `gh workflow run checks.yml --ref BRANCH`. A `v*` tag publishes all three. No password or key goes into git: the one for the online copy stays in `deploy/.env` on your server.
 
 ## Licence and credits
 

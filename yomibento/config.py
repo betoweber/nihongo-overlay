@@ -13,6 +13,8 @@ _BASE = {"win32": Path(os.environ.get("LOCALAPPDATA", Path.home() / "AppData/Loc
              sys.platform, Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local/share"))
 DATA = Path(os.environ.get("YOMIBENTO_DATA") or _BASE / "yomibento")
 DICTIONARY = Path(os.environ.get("YOMIBENTO_DICTIONARY", DATA / "dictionary.sqlite"))
+# Where the pronunciation voice is: beside the data, or inside the server's image.
+VOICE = Path(os.environ.get("YOMIBENTO_VOICE") or DATA)
 STUDY = DATA / "study.sqlite"
 CONFIG = DATA / "config.json"
 # Shared with the overlay, see docs/architecture.md.

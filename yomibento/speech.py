@@ -159,11 +159,11 @@ def encode_tokens(kana):
 
 def _ort_lib_path():
     name = {"win32": "onnxruntime.dll", "darwin": "libonnxruntime.dylib"}.get(sys.platform, "libonnxruntime.so")
-    return config.DATA / "lib" / name
+    return config.VOICE / "lib" / name
 
 
 def _model_paths():
-    folder = config.DATA / "models/tts"
+    folder = config.VOICE / "models/tts"
     return folder / "kokoro.onnx", folder / "jf_alpha.bin"
 
 

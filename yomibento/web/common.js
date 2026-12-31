@@ -216,6 +216,7 @@ export const origin = x => x.sentence || x.text ? t("Automatic translation") : "
 
 // Offline Japanese pronunciation via /api/speak (with Web Speech fallback when the voice is absent).
 let audioPlayer = null, audioNode = null;
+window.speechSynthesis?.getVoices(); // Chrome fills the list only after it is first asked for.
 export function pronounce(text, node) {
   if (!text) return;
   if (audioPlayer) { audioPlayer.pause(); audioPlayer.currentTime = 0; }
@@ -224,7 +225,12 @@ export function pronounce(text, node) {
   if (audioNode) audioNode.classList.add("speaking");
   const done = () => { if (audioNode === node) { node?.classList.remove("speaking"); audioNode = null; } };
   const fallback = () => {
-    if (!window.speechSynthesis) return done();
+    if (audioPlayer !== a) return; // another word was asked for meanwhile
+    // A browser without a Japanese voice would say nothing at all, and not tell.
+    if (!window.speechSynthesis?.getVoices().some(v => v.lang.startsWith("ja"))) {
+      done();
+      return toast(t("Pronunciation voice is not installed."));
+    }
     window.speechSynthesis.cancel();
     const u = new SpeechSynthesisUtterance(text);
     u.lang = "ja-JP";

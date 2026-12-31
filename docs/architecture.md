@@ -110,7 +110,7 @@ A word is what `yomibento/japanese.py` `analyze` returns today:
 ## Study
 
 `python -m yomibento study` opens its own window (Python server on `127.0.0.1:8777`, pages from `yomibento/web/`), `python -m yomibento host` is the online copy.
-It reads no screen and loads no model. The data lives in `study.sqlite`; the online copy syncs rows (`store.py`, `sync.py`).
+It reads no screen and translates nothing; its only model is the voice, loaded when a word is first listened to. The data lives in `study.sqlite`; the online copy syncs rows (`store.py`, `sync.py`).
 
 ## What people download
 

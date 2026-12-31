@@ -3,18 +3,18 @@
 # release.sh --homebrew   on the branch, once checks.yml has passed: commits the checksum for Homebrew, to go into the pull request
 # release.sh              on main, after the merge: pushes the tag of packaging/version.txt, and release.yml does the rest
 # release.sh --notes      what the releases page says: this version's part of CHANGELOG.md
-# release.sh --find       only the number of the run of checks.yml that built these programs, or nothing
+# release.sh --find [N]   only the number of the run of checks.yml that built these programs, for all three systems or N of them, or nothing
 set -eu
 cd "$(dirname "$0")/.."
 
-# The newest commit whose programs are the same as here, those of merged branches too.
+# The newest commit whose programs are the same as here, those of merged branches too, built for `$1` systems.
 find_run() {
     for commit in $(git rev-list -n 20 HEAD); do
         git diff --quiet "$commit" HEAD -- . ':(exclude,glob)*.md' ':!docs' ':!deploy' ':!Casks' ':!packaging/release.sh' || continue
         for run in $(gh run list --workflow checks.yml --commit "$commit" --status success --json databaseId --jq '.[].databaseId'); do
             # A run may have built nothing, or its files may be too old to be kept.
             kept=$(gh api "repos/{owner}/{repo}/actions/runs/$run/artifacts" --jq '[.artifacts[] | select(.expired | not) | .name | select(startswith("yomibento-"))] | length')
-            [ "$kept" != 3 ] || { echo "$run"; return 0; }
+            [ "$kept" -lt "${1:-3}" ] || { echo "$run"; return 0; }
         done
     done
 }
@@ -25,7 +25,7 @@ notes() {
     printf '%s\n' "$changes"
 }
 
-if [ "${1:-}" = --find ]; then find_run; exit; fi
+if [ "${1:-}" = --find ]; then find_run "${2:-3}"; exit; fi
 if [ "${1:-}" = --notes ]; then notes; exit; fi
 [ -z "$(git status --porcelain)" ] || { echo "Commit your changes first." >&2; exit 1; }
 tag=v$(cat packaging/version.txt)

@@ -1,4 +1,6 @@
 # Everything that is tried for a pull request, and again on main: Study, and the overlay with its packages.
+# macOS only for a version that is not published yet, so on the pull request of a release: GitHub has few machines for it.
+# To try another branch there, without holding up its pull request: gh workflow run checks.yml --ref BRANCH
 name: Checks
 on:
   push: { branches: [main] }
@@ -7,7 +9,7 @@ on:
 permissions: { contents: read, actions: read }
 concurrency: { group: "checks-${{ github.ref == 'refs/heads/main' && github.sha || github.ref }}", cancel-in-progress: true }
 jobs:
-  # On macOS these run in the overlay's job: GitHub has few machines for it, and often none for a second job.
+  # On macOS these run in the overlay's job, to need one machine and not two.
   study:
     strategy:
       fail-fast: false
@@ -24,20 +26,24 @@ jobs:
   # The overlay is built only if no run built and tried the same programs already: not for a change of the README.
   find:
     runs-on: ubuntu-latest
-    outputs: { run: "${{ steps.find.outputs.run }}" }
+    outputs: { run: "${{ steps.find.outputs.run }}", mac: "${{ steps.find.outputs.mac }}" }
     env: { GH_TOKEN: "${{ github.token }}", GH_REPO: "${{ github.repository }}" }
     steps:
       - uses: actions/checkout@v7
         with: { fetch-depth: 50 }
       - id: find
         run: |
-          run=$(sh packaging/release.sh --find)
+          mac=true
+          if [ "$GITHUB_EVENT_NAME" != workflow_dispatch ] && gh api "repos/$GH_REPO/git/ref/tags/v$(cat packaging/version.txt)" --silent; then mac=false; fi
+          echo "mac=$mac" >> "$GITHUB_OUTPUT"
+          run=$(sh packaging/release.sh --find $([ $mac = true ] || echo 2))
           echo "run=$run" >> "$GITHUB_OUTPUT"
           echo "${run:+Built already: https://github.com/$GH_REPO/actions/runs/$run}" >> "$GITHUB_STEP_SUMMARY"
   overlay:
     needs: find
     if: needs.find.outputs.run == ''
     uses: ./.github/workflows/overlay.yml
+    with: { mac: "${{ needs.find.outputs.mac == 'true' }}" }
   # What main asks of a pull request. The overlay may be skipped, the rest not.
   passed:
     needs: [study, find, overlay]

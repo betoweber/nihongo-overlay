@@ -45,6 +45,10 @@ pub fn put_there(monitor: Area, x: i32, y: i32, w: i32, h: i32) -> str {
     "${if up { "up" } else { "down" }} $centre ${(edge - monitor.y) * 1000 / std.num.max(monitor.h, 1)}"
 }
 
+pub fn inside(a: Area, x: i64, y: i64) -> bool {
+    x >= a.x.to_i64() && y >= a.y.to_i64() && x < (a.x + a.w).to_i64() && y < (a.y + a.h).to_i64()
+}
+
 /// Reads what `put_there` wrote: the strip's centre on this monitor, and its spot. `.None` for a
 /// strip that finds its own place.
 pub fn put_back(text: str, monitor: Area) -> Option<(i32, Spot)> {

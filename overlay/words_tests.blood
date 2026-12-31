@@ -39,7 +39,7 @@ priv fn not_shown() -> Vec<str> {
         XCreateSimpleWindow XChangeProperty XMapRaised XSetInputFocus XDestroyWindow XSync XSetErrorHandler libXRes.so.1 bar open pwrite
         background gsettings get set binding org.kde.kglobalaccel org.kde.KGlobalAccel shortcutKeys setForeignShortcutKeys ai
         Escape Tab Return Insert Delete Pause Print Home End Left Up Right Down PageUp PageDown primary mod1 mod4 super <Ctrl> <Alt> <Shift> <Super>
-        yomibento-toggle.desktop HDMI- HDMI-A- HDMI-A-{} eDP LVDS Hidden=true X-GNOME-Autostart-enabled=false
+        yomibento-toggle.desktop Hidden=true X-GNOME-Autostart-enabled=false
         org.gnome.settings-daemon.plugins.media-keys.custom-keybinding:/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/yomibento-toggle/
         XResQueryClientIds XResGetClientPid XResClientIdsDestroy STRING CARDINAL"
     for line in names.split("\n") { for n in line.trim().split(" ") { out.push(n.clone()) } }

@@ -318,8 +318,6 @@ pub struct Monitor {
     pub name: str
     pub area: Area
     pub scale: f64 = 0.0
-    /// What people call it, or empty.
-    pub title: str = ""
 }
 
 /// Every monitor with its output name, or the whole screen without RandR. Never empty.

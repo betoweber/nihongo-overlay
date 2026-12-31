@@ -36,27 +36,6 @@ pub fn size_choices() -> Vec<Choice> {
     [choice("small", "Small", ""), choice("normal", "Normal", ""), choice("large", "Large", "")]
 }
 
-/// Every monitor there is, and the chosen one also while it is unplugged.
-pub fn monitor_choices(v: View) -> Vec<Choice> {
-    let out: Vec<Choice> = [choice("", "The one in use", "The monitor with the active window.")]
-    let there = v.prefs.monitor.is_empty()
-    for m in v.monitors {
-        if m.name.is_empty() { continue }
-        if m.name == v.prefs.monitor { there = true }
-        out.push(choice(m.name, title_of(v.monitors.view_of(), m), "Always this monitor."))
-    }
-    if !there { out.push(choice(v.prefs.monitor, v.prefs.monitor, "Not connected now. Until it is, another one is used.")) }
-    move out
-}
-
-/// What to call a monitor: what is written on it, with its socket too when two are alike.
-priv fn title_of(all: [Monitor], m: Monitor) -> str {
-    if m.title.is_empty() { return m.name.clone() }
-    let alike: u64 = 0
-    for o in all { if o.title == m.title { alike += 1 } }
-    if alike > 1 { "${m.title} (${m.name})" } else { m.title.clone() }
-}
-
 /// A pressed key as the settings write it, or empty while it is not a whole shortcut: a letter or
 /// digit with Ctrl, Alt or Meta, or a function key.
 pub fn shortcut_text(mods: u32, key: str) -> str {
@@ -82,7 +61,7 @@ priv fn Page.section(mut g: Page, mut fonts: Fonts, color: u32, text: str) -> i6
     g.y += g.p(SECTION)
     // As wide as the longest name, whatever the language and the system's font make of it.
     let column: i64 = 0
-    for name in ["Language  言語", "Readings  読み方", "Translation  訳", "Monitor  画面", "Theme  色", "Size  大きさ", "Game  ゲーム", "Shortcut  ショートカット", "Startup  起動"] {
+    for name in ["Language  言語", "Readings  読み方", "Translation  訳", "Theme  色", "Size  大きさ", "Game  ゲーム", "Shortcut  ショートカット", "Startup  起動"] {
         column = std.num.max(column, name_width(mut fonts, g.say(name), g.size(16)) + g.p(20))
     }
     if g.inner >= column + g.p(500) {
@@ -173,9 +152,6 @@ pub fn Page.settings(mut g: Page, v: View, mut fonts: Fonts) needs { Letters } {
     g.choices(mut fonts, g.c.good, "Language  言語", language_choices(), v.prefs.language, |i| Act.Language(i))
     g.choices(mut fonts, g.c.noun, "Readings  読み方", reading_choices(), v.prefs.reading, |i| Act.Reading(i))
     g.choices(mut fonts, g.c.particle, "Translation  訳", translation_choices(), v.prefs.translation, |i| Act.Translation(i))
-    if v.monitors.len() > 1 || !v.prefs.monitor.is_empty() {
-        g.choices(mut fonts, g.c.good, "Monitor  画面", monitor_choices(v), v.prefs.monitor, |i| Act.Monitor(i))
-    }
     g.themes(mut fonts, v.prefs.theme)
     g.choices(mut fonts, g.c.adjective, "Size  大きさ", size_choices(), v.prefs.size, |i| Act.Size(i))
 

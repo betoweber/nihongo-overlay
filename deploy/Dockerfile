@@ -1,4 +1,5 @@
-# The online copy of Yomibento Study: words, practice, lines read and kana. No screen, no models.
+# The online copy of Yomibento Study: words, practice, lines read and kana, and the voice that says them.
+# No screen, no reader, no translation.
 FROM docker.io/library/python:3.13-slim AS dictionary
 WORKDIR /build
 RUN apt-get update && apt-get install -y --no-install-recommends curl ca-certificates
@@ -7,12 +8,19 @@ RUN sh tools/get_dictionary.sh /build/dict
 COPY yomibento yomibento
 RUN python -m yomibento.dictionary dict/jmdict.json dict/kanjidic.json /build/dictionary.sqlite
 
+FROM docker.io/library/python:3.13-slim AS voice
+WORKDIR /build
+COPY models.py .
+COPY yomibento/__init__.py yomibento/config.py yomibento/
+RUN YOMIBENTO_DATA=/voice python models.py speech
+
 FROM docker.io/library/python:3.13-slim
 RUN pip install --no-cache-dir fsrs==6.3.5 && useradd --uid 10001 app && mkdir /data && chown app /data
 WORKDIR /app
 COPY yomibento yomibento
+COPY --from=voice /voice /app/voice
 COPY --from=dictionary /build/dictionary.sqlite /app/dictionary.sqlite
-ENV YOMIBENTO_DATA=/data YOMIBENTO_DICTIONARY=/app/dictionary.sqlite YOMIBENTO_PORT=8777 PYTHONUNBUFFERED=1
+ENV YOMIBENTO_DATA=/data YOMIBENTO_DICTIONARY=/app/dictionary.sqlite YOMIBENTO_VOICE=/app/voice YOMIBENTO_PORT=8777 PYTHONUNBUFFERED=1
 USER app
 VOLUME /data
 EXPOSE 8777

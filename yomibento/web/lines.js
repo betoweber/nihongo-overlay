@@ -1,5 +1,5 @@
 // What was read in games, newest first. The words of a line open their meaning, as in the overlay.
-import { api, art, day, debounce, el, failed, heading, ja, locale, onReach, plural, reconcile, remove, ruby, speakButton, t, toast, upTo } from "./common.js";
+import { api, art, day, debounce, el, failed, heading, ja, locale, memory, onReach, pair, plural, reconcile, remove, ruby, segmented, speakButton, t, toast, upTo } from "./common.js";
 import { kanjiBlock, senses } from "./entry.js";
 import { kanaField } from "./kana-input.js";
 
@@ -121,8 +121,14 @@ export default async function lines(box, app) {
     if (mine === turn) put(answer.rows, answer.total);
   }
 
-  box.replaceChildren(heading("台詞", t("Lines")), el("div", { class: "lines-page" },
-    el("div", { class: "toolbar" }, kanaField(query, { name: "search", mode: "en" }), cover), count, list, end));
+  const views = segmented(t("View"), [["list", pair("一覧", t("List"))], ["grid", pair("格子", t("Grid"))]], memory.get("lines") === "grid" ? "grid" : "list", v => {
+    memory.set("lines", v);
+    page.classList.toggle("grid", v === "grid");
+  });
+  views.classList.add("lines-view");
+  const page = el("div", { class: "lines-page" + (memory.get("lines") === "grid" ? " grid" : "") },
+    el("div", { class: "toolbar" }, kanaField(query, { name: "search", mode: "en" }), cover), count, list, end);
+  box.replaceChildren(heading("台詞", t("Lines"), views), page);
   const stop = onReach(end, () => !end.hidden && load());
   await load(true);
   return { leave: stop, refresh };

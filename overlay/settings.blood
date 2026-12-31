@@ -5,32 +5,96 @@ namespace yomibento.overlay
 pub struct Settings {
     pub reading: str = "romaji"
     pub translation: str = "show"
-    pub monitor: str = ""
     pub freeze: bool = false
     pub read_key: str = "Ctrl+Alt+J"
     pub toggle_key: str = "Ctrl+Alt+Shift+J"
     pub theme: str = "grape"
     /// How big the strip is drawn: `size_factor` says by how much.
     pub size: str = "normal"
-    /// Where the strip was dragged to; empty while it places itself.
+    /// Where the strip was dragged to (place.blood); empty while it places itself.
     pub place: str = ""
     /// What the overlay is written in: `en` or `pt` (words.blood).
     pub language: str = "en"
 }
 
+/// The look and the language, one choice for the overlay, Study and the online copy: `shared.json`.
+@derive(std.Json)
+pub struct Shared {
+    pub theme: str = "grape"
+    /// When it was chosen, in milliseconds since 1970: the latest choice counts everywhere.
+    pub theme_at: i64 = 0
+    pub language: str = "en"
+    pub language_at: i64 = 0
+}
+
+/// The settings on the disk. Before 0.1.1 the theme and the language were the overlay's own, in overlay.json.
+pub fn load_settings(data: str) -> Settings needs { std.sys.Fs } {
+    let s = settings_from(read_or_empty("$data/overlay.json"))
+    if shared_in(data) is .Some(both) {
+        s.theme = theme_of(both.theme).id
+        s.language = if both.language == "pt" { "pt" } else { "en" }
+    }
+    move s
+}
+
+priv fn shared_in(data: str) -> Option<Shared> needs { std.sys.Fs } {
+    try { .Some(std.json.decode<Shared>(std.sys.Fs.read_text("$data/shared.json")?)?) } catch { _ => .None }
+}
+
+/// Saves `s`. The theme and the language are touched only when they are not those of `before`: Study
+/// may have changed them since.
+pub fn save_settings(data: str, before: Settings, s: Settings, now_ms: i64) -> bool needs { Sys, Native, std.sys.Fs } {
+    try { std.sys.Fs.make_dir_all(data)? } catch { std.sys.IoError { .. } => return false }
+    let found = shared_in(data)
+    let first = found.is_none()
+    let both = found ?? Shared { theme: before.theme.clone(), theme_at: if before.theme == "grape" { 0 } else { 2 }, language: before.language.clone(), language_at: if before.language == "en" { 0 } else { 2 } }
+    if s.theme != before.theme {
+        both.theme = s.theme.clone()
+        both.theme_at = std.num.max(now_ms, both.theme_at + 1)
+    }
+    if s.language != before.language {
+        both.language = s.language.clone()
+        both.language_at = std.num.max(now_ms, both.language_at + 1)
+    }
+    if first || s.theme != before.theme || s.language != before.language {
+        if !replace("$data/shared.json", std.json.encode(both)) { return false }
+    }
+    let own = s.clone()
+    own.theme = ""
+    own.language = ""
+    replace("$data/overlay.json", std.json.encode(own))
+}
+
 /// Replaces the file in one step, so that a full disk never leaves half of it.
-pub fn save_settings(data: str, s: Settings) -> bool needs { Sys, Native, std.sys.Fs } {
-    let part = "$data/overlay.json.part"
+priv fn replace(path: str, text: str) -> bool needs { Sys, Native, std.sys.Fs } {
+    let part = "$path.part"
     try {
-        std.sys.Fs.make_dir_all(data)?
         remove_file(part)
-        if !append_line(part, std.json.encode(s)) {
+        if !append_line(part, text) {
             remove_file(part)
             return false
         }
-        std.sys.Fs.rename(part, "$data/overlay.json")?
+        std.sys.Fs.rename(part, path)?
         true
     } catch { std.sys.IoError { .. } => false }
+}
+
+/// Study waits for a new shortcut for a moment and writes since when (ms). The old one, pressed then, is
+/// for its page: what to write back, or nothing when nobody waits.
+pub fn waiting_shortcut(text: str, now_ms: i64) -> Option<str> {
+    let since = text.trim().split(" ")[0].clone()
+    let at = try { std.num.parse_i64(since)? } catch { _ => return .None }
+    if now_ms < at || now_ms > at + 20_000 { return .None }
+    since.push(" ")
+    since.push("pressed")
+    .Some(move since)
+}
+
+pub fn told_study(data: str) -> bool needs { Host } {
+    let file = "$data/shortcut.wait"
+    let .Some(answer) = waiting_shortcut(read_or_empty(file), std.sys.Clock.wall().ns / 1_000_000) else { return false }
+    try { std.sys.Fs.write(file, std.bytes.of_str(answer))? } catch { std.sys.IoError { .. } => {} }
+    true
 }
 
 /// What to multiply the monitor's scale by.

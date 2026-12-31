@@ -35,15 +35,20 @@ Writers replace a file (write to a temporary name, then rename) or append one wh
 - `saved.txt`: Study writes, the overlay reads. One dictionary id a line, with ` known` after it for words marked as known. The overlay adds its
   own fresh saves in memory until Study catches up.
 - `overlay.json`: settings of the overlay, which alone reads it (at every reading) and writes it (its settings page). Missing file or key = default:
-  `{"reading":"romaji","translation":"show","monitor":"","freeze":false,"read_key":"Ctrl+Alt+J","toggle_key":"Ctrl+Alt+Shift+J","theme":"grape","size":"normal","place":"","language":"en"}` (`theme`: `grape`, `tako`, `matcha`, `milk` or `plain`; `size`: `small`, `normal` or `large`)
+  `{"reading":"romaji","translation":"show","freeze":false,"read_key":"Ctrl+Alt+J","toggle_key":"Ctrl+Alt+Shift+J","size":"normal","place":""}` (`size`: `small`, `normal` or `large`)
   - `reading`: what stands with the words. `romaji` = kana and romaji, `kana` = kana above kanji, `unknown` = kana above kanji of words not
     marked known, `none` = nothing (still shown for the word that is picked).
   - `translation`: `show`, `tap` (hidden until asked for) or `off` (not even computed).
-  - `monitor`: a monitor's connector, such as `DP-3`, or empty for the one with the active window. The settings page shows what is written on it.
   - `place`: where the strip was dragged to: `up` or `down` (the way it grows), its centre and the edge that stays put, in thousandths of the
-    monitor. Empty while it places itself, next to the text it reads.
+    monitor being read. A strip dragged to another monitor stays there only while it is open. Empty while it places itself, next to the text it reads.
   - `freeze`: stop the game while the strip is open. Off by default.
-  - `language`: what the overlay is written in, `en` or `pt` (Brazilian Portuguese); missing or unknown means `en`. The worker and the
+- `shortcut.wait`: there for the few seconds in which Study's settings wait for a new shortcut: since when (ms). The old shortcut, pressed
+  then, adds ` pressed` instead of reading the screen, and Study says that it is already the one.
+- `shared.json`: the theme and the language, which are one choice for the overlay, Study and the online copy. Both programs read and replace it:
+  `{"theme":"grape","theme_at":0,"language":"en","language_at":0}`. `_at` is when it was chosen (ms); syncing sends both, and Study's level, and
+  the latest choice wins. Study sees a change within a second, the overlay at its next reading. Missing (before 0.1.1): each program's old choice.
+  - `theme`: `grape`, `tako`, `matcha`, `milk` or `plain`.
+  - `language`: `en` or `pt` (Brazilian Portuguese); missing or unknown means `en`. The worker and the
     programs under it write English; the overlay translates where it shows (`overlay/words.blood`). Meanings and line translations stay English.
 - `models/sugoi/`: the optional translation model (`model.bin` in 8 bits, see `yomibento/shrink.py`). `models/ocr/`: `det.onnx`, `rec.onnx`,
   `dict.txt` (PP-OCRv6 small). `models/ipadic.bin`. `lib/`: ONNX Runtime and CTranslate2.
@@ -61,6 +66,8 @@ Writers replace a file (write to a temporary name, then rename) or append one wh
   a line apart; the words are kept with the line, so the online copy shows them without having the overlay.
 - `yomibento-study say WORD`: pronounces a word and ends. The overlay's loudspeaker starts it; an open Study, which has the voice loaded, does the work.
 - `yomibento worker`: the process with the models. Started by the overlay, ends when idle or when its input closes.
+- `yomibento key [KEYS]`, `yomibento startup [on|off]`: short processes that answer with, and change, the shortcut and the start with the
+  computer. Study's settings ask them (`yomibento/startup.py`), and the running overlay is told to `reload`.
 - `yomibento cut`: only on Wayland outside KDE, a short process that turns the desktop's picture file into the pixels of one monitor, so
   that the overlay itself never holds a whole picture.
 
@@ -110,7 +117,7 @@ A word is what `yomibento/japanese.py` `analyze` returns today:
 ## Study
 
 `python -m yomibento study` opens its own window (Python server on `127.0.0.1:8777`, pages from `yomibento/web/`), `python -m yomibento host` is the online copy.
-It reads no screen and loads no model. The data lives in `study.sqlite`; the online copy syncs rows (`store.py`, `sync.py`).
+It reads no screen and translates nothing; its only model is the voice, loaded when a word is first listened to. The data lives in `study.sqlite`; the online copy syncs rows (`store.py`, `sync.py`).
 
 ## What people download
 

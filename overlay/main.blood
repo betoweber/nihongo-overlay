@@ -6,6 +6,8 @@ yomibento background   the same, without the greeting
 yomibento read     read the Japanese on screen
 yomibento toggle   read, or close the strip
 yomibento settings open the settings
+yomibento key [Ctrl+Alt+J]    say what the shortcut is, or change it
+yomibento startup [on|off]    whether it starts with the computer
 yomibento quit     close the program
 yomibento shrink SOURCE TARGET   make the translation model smaller
 "
@@ -64,18 +66,20 @@ priv fn run() -> u8 needs { Host, std.sys.Stdio } {
     let args = std.os.args()
     let word = if args.len() > 0 { args[0].clone() } else { "" }
     match word {
-        "" | "background" | "read" | "toggle" | "settings" | "quit" => {}
+        "" | "background" | "read" | "toggle" | "settings" | "quit" | "key" | "startup" => {}
         _ => {
             std.sys.Stdio.eprintln(HELP)
             return if word == "--help" || word == "-h" { 0 } else { 2 }
         }
     }
+    if word == "key" || word == "startup" { return ask_or_change(word, if args.len() > 1 { args[1].clone() } else { "" }) }
     if runtime_dir().is_empty() {
         complain("The session has no private folder (XDG_RUNTIME_DIR on Linux). A desktop session sets it.")
         return 1
     }
     let socket = "${runtime_dir()}/yomibento.sock"
     let command = if word.is_empty() { "hello" } else { word.clone() }
+    if word == "toggle" && told_study(data_dir()) { return 0 }
     if send_command(socket, command) || word == "quit" { return 0 }
     let server: i32 = -1
     if std.os.target() is .Linux {
@@ -108,14 +112,14 @@ priv fn run() -> u8 needs { Host, std.sys.Stdio } {
     }
     fonts.free()
     if std.os.target() is .Linux { std.sys.Process.ignore_sigpipe() }
-    let app = App { stage: move stage, view: View.new(), fonts: move fonts, data: data_dir(), worker: Worker.new(), spot: .None, centre: .None, right: .None, grip: .None, marked: .None, scene: .None, anim_canvas: .None, debounce: Debounce.new(), game: Game.running() }
+    let app = App { stage: move stage, seen: Monitor { name: "", area: Area { x: 0, y: 0, w: 1280, h: 720 } }, view: View.new(), fonts: move fonts, data: data_dir(), worker: Worker.new(), spot: .None, away: .None, centre: .None, right: .None, grip: .None, marked: .None, scene: .None, anim_canvas: .None, debounce: Debounce.new(), game: Game.running() }
     let desktop = std.sys.Env.var("XDG_CURRENT_DESKTOP") ?? ""
     // The installer sets the shortcuts up in these two.
     app.keeper = keeper(desktop)
-    let own = app.keeper != .None
+    app.listens = who_listens(app.keeper)
+    let own = app.listens == .Desktop
     let session = yomibento.desktop.current_session()
     let wayland = (std.os.target() is .Linux) && (session == .KdeWayland || session == .OtherWayland)
-    app.listens = if own { .Desktop } else if wayland { .Unbound } else { .Ours }
     app.load_settings()
     if word.is_empty() {
         let grabbed = app.keys.contains(0)
@@ -135,6 +139,57 @@ priv fn run() -> u8 needs { Host, std.sys.Stdio } {
     0
 }
 
+priv fn who_listens(k: Keeper) -> Keys needs { Host } {
+    if k != .None { return .Desktop }
+    let session = yomibento.desktop.current_session()
+    if (std.os.target() is .Linux) && (session == .KdeWayland || session == .OtherWayland) { .Unbound } else { .Ours }
+}
+
+/// The two settings that Study shows too. Answers `on` or `off` for the start with the computer, and
+/// for the shortcut who listens for it, `desktop`, `ours` or `unbound`, and its keys. 1 when the
+/// change was refused.
+priv fn ask_or_change(what: str, to: str) -> u8 needs { Host, std.sys.Stdio } {
+    let socket = "${runtime_dir()}/yomibento.sock"
+    let done = true
+    let answer = ""
+    if what == "startup" {
+        if to == "on" || to == "off" {
+            done = start_by_itself(to == "on")
+            let _ = send_command(socket, "reload")
+        }
+        answer = if starts_by_itself() { "on" } else { "off" }
+    } else {
+        let k = keeper(std.sys.Env.var("XDG_CURRENT_DESKTOP") ?? "")
+        let listens = who_listens(k)
+        let s = load_settings(data_dir())
+        if !to.is_empty() {
+            let whole = if parse_keys(to) is .Some((mods, key)) { shortcut_text(mods, key) } else { "" }
+            if whole.is_empty() || listens == .Unbound { done = false }
+            else if listens == .Desktop {
+                done = k.change(whole)
+                let _ = send_command(socket, "reload")
+            } else {
+                let next = s.clone()
+                next.read_key = whole.clone()
+                done = save_settings(data_dir(), s, next, 0)
+                // The running overlay takes the key, or puts the old one back.
+                if done && send_command(socket, "reload") { std.sys.Clock.sleep(std.time.millis(400)) }
+                s = load_settings(data_dir())
+                done = done && s.read_key == whole
+            }
+        }
+        answer = match listens {
+            .Desktop => "desktop"
+            .Unbound => "unbound"
+            .Ours => "ours"
+        }
+        let keys = if listens == .Desktop { k.key() ?? "" } else if listens == .Ours { s.read_key.clone() } else { "" }
+        if !keys.is_empty() { answer.push(" $keys") }
+    }
+    try { std.sys.Stdio.write_out(std.bytes.of_str("$answer\n").view_of())? } catch { _ => return 1 }
+    if done { 0 } else { 1 }
+}
+
 /// Another copy was faster; it does what this one was asked.
 priv fn tell_the_first(socket: str, command: str) -> u8 needs { Host } {
     std.sys.Clock.sleep(std.time.millis(300))
@@ -144,7 +199,7 @@ priv fn tell_the_first(socket: str, command: str) -> u8 needs { Host } {
 
 /// Says why the program ends, where the user sees it.
 priv fn complain(text: str) needs { Host, std.sys.Stdio } {
-    let lang = settings_from(read_or_empty("${data_dir()}/overlay.json")).language.clone()
+    let lang = load_settings(data_dir()).language
     let why = say(lang, "Yomibento cannot start. ${say(lang, text)}")
     std.sys.Stdio.eprintln(why)
     if std.os.target() is .Linux {

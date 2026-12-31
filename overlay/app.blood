@@ -9,7 +9,10 @@ pub struct App {
     pub worker: Worker
     pub settings: Settings = Settings {}
     pub scene: Option<Scene>
+    /// The monitor the strip is on, and the one that was read: the strip may be moved to another.
+    pub on: str = ""
     pub monitor: Area = Area { x: 0, y: 0, w: 1280, h: 720 }
+    pub seen: Monitor
     /// How large things are on this monitor, and that times the size chosen in the settings.
     pub usual: f64 = 1.0
     pub scale: f64 = 1.0
@@ -26,6 +29,10 @@ pub struct App {
     /// Where in the strip the mouse holds it, and whether it has moved yet.
     pub grip: Option<(i64, i64)>
     pub dragged: bool = false
+    /// It is on another monitor than when it was drawn.
+    pub moved: bool = false
+    /// The other monitor it was moved to and its place there, for as long as it stays open.
+    pub away: Option<(str, str)>
     /// The text with the marker around it.
     pub marked: Option<u64>
     pub shown_height: i64 = 0
@@ -61,11 +68,12 @@ pub struct App {
 }
 
 priv const SECOND: u64 = 1_000_000_000
+priv const SAME_KEYS: str = "This is already the shortcut."
 priv const ANIM_NS: u64 = 160_000_000
 
 /// Reads the settings again and moves the grabs when the shortcuts changed.
 pub fn App.load_settings(mut a: App) needs { Host } {
-    a.settings = settings_from(read_or_empty("${a.data}/overlay.json"))
+    a.settings = load_settings(a.data)
     a.scale = a.usual * size_factor(a.settings.size)
     a.grab_keys()
     a.view.voice = (std.sys.Fs.exists("${a.data}/models/tts/kokoro.onnx") ?? false)
@@ -160,7 +168,7 @@ pub fn App.draw(mut a: App) needs { Host } {
 }
 
 /// Where the text being read is on the desktop.
-priv fn App.text_place(a: App) -> Option<Area> { on_screen(a.view.found().view_of(), a.picture_width, a.picture_height, a.monitor) }
+priv fn App.text_place(a: App) -> Option<Area> { on_screen(a.view.found().view_of(), a.picture_width, a.picture_height, a.seen.area) }
 
 /// Frames the text being read, when there are others it could be.
 priv fn App.mark(mut a: App) needs { Host } {
@@ -169,7 +177,9 @@ priv fn App.mark(mut a: App) needs { Host } {
     let .Some(t) = a.text_place() else { a.stage.unmark(); return }
     let air = (10.0 * a.scale).to_i64().to_i32()
     let frame = marker((t.w + air * 2).to_i64(), (t.h + air * 2).to_i64(), a.scale, theme_of(a.settings.theme).colors)
+    a.stage.aim(a.seen)
     a.stage.mark(t.x - air, t.y - air, frame)
+    a.stage.aim(Monitor { name: a.on.clone(), area: a.monitor })
 }
 
 /// Another text of the same picture: the strip's top right corner stays, unless the text is there.
@@ -181,8 +191,9 @@ priv fn App.stay(mut a: App) {
     let tall = a.shown_height.to_i32()
     let covers = a.text_place() is .Some(t) && t.x < a.x + wide && t.x + t.w > a.x && t.y < a.y + tall && t.y + t.h > a.y
     let room = a.monitor.y + a.monitor.h - sheet_y
-    if a.settings.place.is_empty() && covers || room < std.num.max(tall - top, (220.0 * a.scale).to_i32()) {
-        if a.settings.place.is_empty() { a.spot = .None }
+    let free = a.settings.place.is_empty() && a.away.is_none()
+    if free && covers || room < std.num.max(tall - top, (220.0 * a.scale).to_i32()) {
+        if free { a.spot = .None }
         return
     }
     a.spot = .Some(Spot { up: false, edge: sheet_y, room })
@@ -202,6 +213,15 @@ priv fn App.drag(mut a: App, across: i64, down: i64) needs { Host } {
         if std.mem.take(mut a.anim_canvas) is .Some(c) { a.stage.show(a.x, a.y, move c) }
     }
     a.dragged = true
+    if !inside(a.monitor, across, down) {
+        for m in a.stage.monitors() {
+            if !inside(m.area, across, down) { continue }
+            a.go_to(m)
+            // Drawn as large as things are there once it is let go.
+            a.moved = true
+            break
+        }
+    }
     a.x = std.num.clamp(x, a.monitor.x, std.num.max(a.monitor.x + a.monitor.w - scene.width.to_i32(), a.monitor.x))
     a.y = std.num.clamp(y, a.monitor.y, std.num.max(a.monitor.y + a.monitor.h - a.shown_height.to_i32(), a.monitor.y))
     a.stage.move_to(a.x, a.y)
@@ -213,6 +233,7 @@ priv fn App.drop(mut a: App) needs { Host } {
     a.dragged = false
     let .Some(scene) = a.scene else { return }
     let top = scene.top.to_i32()
+    let moved = std.mem.take(mut a.moved)
     let place = put_there(a.monitor, a.x, a.y + top, scene.width.to_i32(), a.shown_height.to_i32() - top)
     if put_back(place, a.monitor) is .Some((centre, s)) {
         a.centre = .Some(centre)
@@ -220,22 +241,53 @@ priv fn App.drop(mut a: App) needs { Host } {
         a.right = .None
     }
     a.until = 0
-    if a.view.settings || a.view.line.is_none() && a.view.phase != .Reading { return }
+    if a.view.settings || a.view.line.is_none() && a.view.phase != .Reading {
+        if moved { a.draw() }
+        return
+    }
+    // Only this strip: the next one opens where its text is.
+    a.away = if a.on != a.seen.name { .Some((a.on.clone(), place.clone())) } else { .None }
+    if a.away.is_some() {
+        a.draw()
+        return
+    }
     a.settings.place = place.clone()
     a.view.prefs.place = move place
-    let _ = save_settings(a.data, a.settings)
+    let _ = save_settings(a.data, a.settings, a.settings, now_ms())
     a.draw()
 }
 
-/// Picks the monitor to appear on and its scale.
+/// Picks the monitor to read and to appear on.
 pub fn App.aim(mut a: App, name: str) needs { Host } {
     let all = a.stage.monitors()
     let pick: u64 = 0
     for i in 0..all.len() { if all[i].name == name { pick = i } }
-    a.monitor = all[pick].area
-    a.usual = a.stage.scale(all[pick])
+    a.seen = all[pick].clone()
+    a.go_to(all[pick])
+}
+
+/// The strip goes to this monitor, where things may be larger or smaller.
+priv fn App.go_to(mut a: App, m: Monitor) needs { Host } {
+    a.on = m.name.clone()
+    a.monitor = m.area
+    a.usual = a.stage.scale(m)
     a.scale = a.usual * size_factor(a.settings.size)
-    a.stage.aim(all[pick])
+    a.stage.aim(m)
+}
+
+/// Back to the place on the other monitor, after a new reading or another size.
+priv fn App.stay_away(mut a: App) needs { Host } {
+    let .Some((name, place)) = a.away.clone() else { return }
+    for m in a.stage.monitors() {
+        if m.name != name || name == a.seen.name { continue }
+        a.go_to(m)
+        if put_back(place, a.monitor) is .Some((centre, s)) {
+            a.centre = .Some(centre)
+            a.spot = .Some(s)
+        }
+        return
+    }
+    a.away = .None
 }
 
 /// Takes the strip off the screen and gives its memory back.
@@ -250,6 +302,7 @@ pub fn App.hide(mut a: App) needs { Host } {
     a.marked = .None
     a.grip = .None
     a.dragged = false
+    a.moved = false
     a.fonts.free()
     trim_memory()
 }
@@ -299,6 +352,8 @@ priv fn App.log_line(mut a: App) needs { Host } {
     } else { a.view.note = "Could not save: the line was not added to the inbox. Is the disk full?" }
 }
 
+priv fn now_ms() -> i64 needs { Host } { std.sys.Clock.wall().ns / 1_000_000 }
+
 priv fn now_seconds() -> i64 needs { Host } { std.sys.Clock.wall().ns / 1_000_000_000 }
 
 priv fn App.add_to_inbox(a: App, record: str) -> bool needs { Host } {
@@ -306,15 +361,17 @@ priv fn App.add_to_inbox(a: App, record: str) -> bool needs { Host } {
     append_line("${a.data}/inbox.jsonl", record)
 }
 
-/// A new picture of the screen, read by the worker.
-pub fn App.read(mut a: App) needs { Host } {
+/// A new picture of the screen, read by the worker. `again` is from the open strip, which stays where it is.
+pub fn App.read(mut a: App, again: bool) needs { Host } {
+    if !again { a.away = .None }
     a.load_settings()
     let shown = a.stage.is_shown()
     a.close()
     // The compositor needs a few frames to take the strip off before the picture.
     if shown { std.sys.Clock.sleep(std.time.millis(150)) }
-    let name = if a.settings.monitor.is_empty() { target_monitor() } else { a.settings.monitor.clone() }
+    let name = target_monitor()
     a.aim(name)
+    a.stay_away()
     if (std.sys.Env.var("YOMIBENTO_WORKER") ?? "").is_empty() && !has_models(a.data) {
         a.view.show_message(.Failed, "The reading models are not installed. Run the Yomibento installer again.")
         a.draw()
@@ -403,14 +460,36 @@ pub fn App.command(mut a: App, command: str) needs { Host } {
     match command {
         "read" | "toggle" => {
             if !a.debounce.accept(command, std.sys.Clock.now()) { return }
+            // Pressed for the settings page, which waits for a new shortcut.
+            if a.view.listening.is_some() {
+                a.stop_listening()
+                a.view.problem = SAME_KEYS
+                a.draw()
+                return
+            }
             if command == "toggle" && a.stage.is_shown() && a.view.phase != .Notice { a.close() }
-            else { a.read() }
+            else { a.read(false) }
         }
         "quit" => a.quit = true
         "hello" => { a.load_settings(); a.notice("Yomibento is already running.", true, 10) }
         "settings" => a.open_settings()
+        "reload" => a.reload()
         _ => {}
     }
+}
+
+/// Study changed the shortcut or the start with the computer. A shortcut that somebody else has goes
+/// back to what it was, which is how Study finds out.
+priv fn App.reload(mut a: App) needs { Host } {
+    let before = a.key_text.clone()
+    a.load_settings()
+    if a.listens == .Ours && a.key_text != before && !a.keys.contains(0) {
+        let refused = a.settings.clone()
+        a.settings.read_key = move before
+        let _ = save_settings(a.data, refused, a.settings, now_ms())
+        a.grab_keys()
+    }
+    if a.view.settings { a.open_settings() }
 }
 
 priv fn App.click(mut a: App, x: i64, y: i64) needs { Host } {
@@ -424,7 +503,7 @@ priv fn App.click(mut a: App, x: i64, y: i64) needs { Host } {
     match effect {
         .Redraw => a.draw()
         .Close => a.close()
-        .Recapture => a.read()
+        .Recapture => a.read(true)
         .Off => a.quit = true
         .Study => {
             a.open_study()
@@ -480,8 +559,6 @@ priv fn App.open_settings(mut a: App) needs { Host } {
     a.until = 0
     a.scroll = 0
     a.view.prefs = a.settings.clone()
-    a.view.monitors = a.stage.monitors()
-    name_monitors(mut a.view.monitors)
     a.view.keys = a.listens
     a.view.key = if a.listens == .Desktop { a.keeper.key() ?? "" } else { a.settings.read_key.clone() }
     a.view.starts = starts_by_itself()
@@ -492,7 +569,7 @@ priv fn App.open_settings(mut a: App) needs { Host } {
 
 /// Uses and saves what the settings page says now.
 priv fn App.keep_settings(mut a: App) needs { Host } {
-    a.view.problem = if save_settings(a.data, a.view.prefs) { "" } else { "The settings could not be saved. Is the disk full?" }
+    a.view.problem = if save_settings(a.data, a.settings, a.view.prefs, now_ms()) { "" } else { "The settings could not be saved. Is the disk full?" }
     // Nobody who just turned it off expects the game to stay still.
     if a.settings.freeze && !a.view.prefs.freeze { a.game.resume() }
     let before = a.settings.clone()
@@ -502,6 +579,12 @@ priv fn App.keep_settings(mut a: App) needs { Host } {
         a.spot = .None
         a.centre = .None
         a.right = .None
+        if before.place != a.settings.place {
+            // Back to the text.
+            a.away = .None
+            let to = a.seen.clone()
+            a.go_to(to)
+        } else { a.stay_away() }
     }
     if before.theme != a.settings.theme || before.size != a.settings.size { a.marked = .None }
     a.grab_keys()
@@ -520,7 +603,8 @@ priv fn App.new_shortcut(mut a: App, mods: u32, name: str) needs { Host } {
     let text = shortcut_text(mods, name)
     if text.is_empty() && name != "Escape" { return }
     a.stop_listening()
-    if !text.is_empty() && a.listens == .Desktop {
+    if text == a.view.key { a.view.problem = SAME_KEYS }
+    else if !text.is_empty() && a.listens == .Desktop {
         a.view.problem = if a.keeper.change(text) { "" } else { "Another program already uses $text." }
         a.view.key = a.keeper.key() ?? ""
     } else if !text.is_empty() {
@@ -576,7 +660,7 @@ priv fn study_program() -> Option<str> needs { Host } {
 pub fn App.happened(mut a: App, what: Happening) needs { Host } {
     match what {
         .Typed { mods, key } => a.new_shortcut(mods, key)
-        .Shortcut(_) => a.command("toggle")
+        .Shortcut(_) => { if !told_study(a.data) { a.command("toggle") } }
         .Command(word) => a.command(word)
         .Worker => a.hear()
         .Pressed { button, x, y, .. } => {

@@ -7,7 +7,7 @@ pub enum Phase { Notice, Reading, Shown, Failed }
 @derive(Copy, Eq)
 pub enum Act {
     Word(u64), Save, Say, Page(u64), Reveal, Others, Block(u64), Menu, Study, Off, Close, Recapture,
-    Settings, Language(u64), Reading(u64), Translation(u64), Monitor(u64), Theme(u64), Size(u64), Freeze, Key(u64), Startup, Done,
+    Settings, Language(u64), Reading(u64), Translation(u64), Theme(u64), Size(u64), Freeze, Key(u64), Startup, Done,
     /// The text before or after this one on the screen, and the strip back to where it goes by itself.
     Up, Down, Unplace
 }
@@ -38,7 +38,6 @@ pub struct View {
     /// The settings in use, and whether their page is what the strip shows.
     pub prefs: Settings = Settings {}
     pub settings: bool = false
-    pub monitors: Vec<Monitor> = []
     pub keys: Keys = .Ours
     /// The shortcut as whoever listens for it has it; empty for none, or one we cannot name.
     pub key: str = ""
@@ -192,7 +191,6 @@ pub fn View.act(mut v: View, act: Act) -> Effect {
         .Language(i) => return v.choose(language_choices(), i, act)
         .Reading(i) => return v.choose(reading_choices(), i, act)
         .Translation(i) => return v.choose(translation_choices(), i, act)
-        .Monitor(i) => return v.choose(monitor_choices(v), i, act)
         .Theme(i) => {
             let all = themes()
             if i >= all.len() { return .Redraw }
@@ -266,7 +264,7 @@ priv fn View.choose(mut v: View, all: Vec<Choice>, i: u64, act: Act) -> Effect {
         .Reading(_) => v.prefs.reading = move value
         .Translation(_) => v.prefs.translation = move value
         .Size(_) => v.prefs.size = move value
-        _ => v.prefs.monitor = move value
+        _ => {}
     }
     .Keep
 }

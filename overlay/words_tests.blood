@@ -21,7 +21,7 @@ priv fn not_shown() -> Vec<str> {
         "\" background\nX-Yomibento=1\n",
         "ok\n",
     ]
-    let names = "off dictionary.sqlite \"op\":\"read\" read say portuguese toggle quit hello settings Escape PATH study fc-match
+    let names = "off {}.part dictionary.sqlite \"op\":\"read\" read say portuguese toggle quit hello settings Escape PATH study fc-match
         sans-serif:lang=ja:weight=regular ctrl control shift alt super meta none romaji unknown tap guard cut shrink
         worker KDE GNOME notify-send key typed button move up command en pt kana show small normal large space Ctrl+
         Alt+ Shift+ Meta+ down analyze grape tako matcha milk plain Ctrl+Alt+J Ctrl+Alt+Shift+J TEMP TMPDIR known line
@@ -36,10 +36,10 @@ priv fn not_shown() -> Vec<str> {
         DeletePermission screenshot org.freedesktop.host.portal.Registry Register org.freedesktop.portal.Screenshot
         Screenshot Response uri XOpenDisplay XCloseDisplay XDefaultRootWindow XInternAtom XGetAtomName
         XGetWindowProperty XFree XGetGeometry XTranslateCoordinates XGetImage XRRGetMonitors XRRFreeMonitors
-        XCreateSimpleWindow XChangeProperty XMapRaised XSetInputFocus XDestroyWindow XSync XSetErrorHandler libXRes.so.1 bar open pwrite
+        XCreateSimpleWindow XChangeProperty XMapRaised XSetInputFocus XDestroyWindow XSync XSetErrorHandler libXRes.so.1 bar open pwrite reload startup on desktop unbound ours shortcut.wait pressed
         background gsettings get set binding org.kde.kglobalaccel org.kde.KGlobalAccel shortcutKeys setForeignShortcutKeys ai
         Escape Tab Return Insert Delete Pause Print Home End Left Up Right Down PageUp PageDown primary mod1 mod4 super <Ctrl> <Alt> <Shift> <Super>
-        yomibento-toggle.desktop HDMI- HDMI-A- HDMI-A-{} eDP LVDS Hidden=true X-GNOME-Autostart-enabled=false
+        yomibento-toggle.desktop Hidden=true X-GNOME-Autostart-enabled=false
         org.gnome.settings-daemon.plugins.media-keys.custom-keybinding:/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/yomibento-toggle/
         XResQueryClientIds XResGetClientPid XResClientIdsDestroy STRING CARDINAL"
     for line in names.split("\n") { for n in line.trim().split(" ") { out.push(n.clone()) } }

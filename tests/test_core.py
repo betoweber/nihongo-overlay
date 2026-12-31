@@ -107,6 +107,21 @@ class Server:
 
 
 class Kana(unittest.TestCase):
+    def test_every_kana_has_example_words(self):
+        page = (ROOT / "yomibento/web/kana-page.js").read_text("utf-8")
+        rows = json.loads((ROOT / "yomibento/web/kana-words.json").read_text("utf-8"))
+        self.assertEqual(len({(r[1], r[2]) for r in rows}), len(rows))
+        for number, kana, kanji, english, portuguese in rows:
+            self.assertRegex(kana, r"^[ぁ-ゖァ-ヺー]+$")
+            self.assertTrue(isinstance(number, int) and english and portuguese, kana)
+        hiragana = lambda text: "".join(chr(ord(c) - 96) if "ァ" <= c <= "ヶ" else c for c in text)
+        parts = [set(re.findall(r".[ゃゅょ]|.", hiragana(r[1]))) for r in rows]
+        singles = [c for c in re.search(r'title: msg\("Basic"\).*?title: msg\("Combined"\)', page, re.S)[0] if "ぁ" <= c <= "ゖ"]
+        kana = singles + [a + b for a in "きしちにひみりぎじびぴ" for b in "ゃゅょ"]
+        self.assertEqual(len(kana), 104)
+        for c in kana:
+            self.assertGreaterEqual(sum(c in p for p in parts), 2, c)
+
     def test_both_ways(self):
         for kana, latin in {"きょう": "kyou", "がっこう": "gakkou", "まっちゃ": "matcha", "しんよう": "shin'you", "つづく": "tsuzuku",
                             "ダーリン": "daarin", "ファム": "famu", "じゃない": "janai"}.items():
@@ -346,11 +361,11 @@ class Local(unittest.TestCase):
         server = self.start()
         for theme in config.THEMES:
             self.assertEqual(server.get("/api/settings", {"theme": theme}, "PATCH")["theme"], theme)
-            self.assertEqual(json.loads(self.read("config.json"))["theme"], theme)
+            self.assertEqual(json.loads(self.read("shared.json"))["theme"], theme)
             self.assertEqual(server.get("/api/state")["theme"], theme)
         self.assertEqual(server.status("/api/settings", {"theme": "neon"}, "PATCH"), 400)
         self.assertEqual(server.get("/api/settings")["theme"], config.THEMES[-1])
-        (Path(self.folder.name) / "config.json").write_text('{"theme": "neon"}')
+        (Path(self.folder.name) / "shared.json").write_text('{"theme": "neon"}')
         self.assertEqual(server.get("/api/settings")["theme"], "grape")
         self.assertEqual(server.get("/api/state")["theme"], "grape")
 
@@ -358,14 +373,60 @@ class Local(unittest.TestCase):
         server = self.start()
         for language in config.LANGUAGES[::-1] + ("pt",):
             self.assertEqual(server.get("/api/settings", {"language": language}, "PATCH")["language"], language)
-            self.assertEqual(json.loads(self.read("config.json"))["language"], language)
+            self.assertEqual(json.loads(self.read("shared.json"))["language"], language)
             self.assertEqual(server.get("/api/state")["language"], language)
         self.assertEqual(server.status("/api/settings", {"language": "fr"}, "PATCH"), 400)
         self.assertEqual(server.get("/api/settings")["language"], "pt")
-        (Path(self.folder.name) / "config.json").write_text('{"language": "fr"}')
+        (Path(self.folder.name) / "shared.json").write_text('{"language": "fr"}')
         self.assertEqual(server.get("/api/settings")["language"], "en")
         with urllib.request.urlopen(server.url + "/pt.js", timeout=20) as table:
             self.assertEqual(table.headers["Content-Type"].split(";")[0], "text/javascript")
+
+    @unittest.skipUnless(sys.platform == "linux", "a program that is a script, and a folder of its own for what starts")
+    def test_shortcut_and_start_with_the_computer(self):
+        fake = self.data / "bin/yomibento"
+        fake.parent.mkdir()
+        fake.write_text(f"""#!/bin/sh
+cd "{self.data}"
+if [ "$1" = key ]; then
+  [ "$2" = Ctrl+Alt+Q ] && {{ echo "desktop $(cat key)"; exit 1; }}
+  [ -z "$2" ] || echo "$2" >key
+  echo "desktop $(cat key)"
+else
+  [ -z "$2" ] || echo "$2" >starts
+  cat starts
+fi
+""")
+        fake.chmod(0o755)
+        (self.data / "key").write_text("Ctrl+Alt+J")
+        (self.data / "starts").write_text("off")
+        self.server = Server(self.data, XDG_CONFIG_HOME=str(self.data / "home"))
+        ask = lambda body: self.server.get("/api/computer", body, "PATCH")
+        self.assertEqual(self.server.get("/api/computer"), {"listens": "desktop", "key": "Ctrl+Alt+J", "overlay": False, "study": False})
+        self.assertEqual(ask({"key": "Ctrl+Alt+K"}), {"listens": "desktop", "key": "Ctrl+Alt+K", "overlay": False, "study": False, "done": True})
+        taken = ask({"key": "Ctrl+Alt+Q"})
+        self.assertEqual((taken["done"], taken["key"]), (False, "Ctrl+Alt+K"))
+        # Each on its own.
+        entry = self.data / "home/autostart/yomibento-study.desktop"
+        self.assertEqual([ask({"study": True})[x] for x in ("overlay", "study", "done")], [False, True, True])
+        self.assertIn(" -m yomibento study\n", entry.read_text("utf-8"))
+        self.assertEqual([ask({"overlay": True})[x] for x in ("overlay", "study")], [True, True])
+        self.assertEqual([ask({"study": False})[x] for x in ("overlay", "study")], [True, False])
+        self.assertFalse(entry.exists())
+        for body in ({"key": 5}, {"study": "yes"}):
+            self.assertEqual(self.server.status("/api/computer", body, "PATCH"), 400)
+        # The shortcut in use, pressed while the page waits for a new one.
+        self.server.get("/api/computer/listen", {"on": True})
+        self.assertFalse(self.server.get("/api/computer/pressed")["pressed"])
+        since = self.read("shortcut.wait")
+        self.assertAlmostEqual(int(since) / 1000, time.time(), delta=10)
+        (self.data / "shortcut.wait").write_text(since + " pressed")
+        self.assertTrue(self.server.get("/api/computer/pressed")["pressed"])
+        self.server.get("/api/computer/listen", {"on": False})
+        self.assertFalse((self.data / "shortcut.wait").exists())
+        # An overlay from before 0.1.1 knows neither.
+        fake.write_text("#!/bin/sh\necho 'use: yomibento' >&2\nexit 2\n")
+        self.assertEqual(self.server.get("/api/computer"), {"listens": "", "key": "", "overlay": None, "study": False})
 
     def test_only_this_computer(self):
         server = self.start()
@@ -539,10 +600,51 @@ class Online(unittest.TestCase):
         self.assertEqual(status("/api/state", Cookie=cookie, **there), 200)
         self.assertEqual(status("/api/state", Authorization=good, **{"X-Forwarded-For": "198.51.100.7"}), 200)
 
+    def test_one_theme_everywhere(self):
+        auth = {"Authorization": basic(self.PASSWORD)}
+        there = lambda: self.server.call("/api/settings", **auth)[0]
+        choose = lambda body: self.server.call("/api/settings", body, "PATCH", **auth)
+        with tempfile.TemporaryDirectory() as folder:
+            folder = Path(folder)
+            shared = lambda: json.loads((folder / "shared.json").read_text("utf-8"))
+            # From 0.1.0: Study and the overlay each had a theme of their own.
+            (folder / "config.json").write_text(json.dumps({"theme": "plain", "level": "beginner", "sync_url": self.server.url, "sync_password": self.PASSWORD}), "utf-8")
+            (folder / "overlay.json").write_text('{"theme":"tako","language":"pt"}', "utf-8")
+            here = Server(folder)
+            try:
+                mine = here.get("/api/settings")
+                self.assertEqual((mine["theme"], mine["language"]), ("plain", "pt"))
+                self.assertNotIn("theme", (folder / "config.json").read_text("utf-8"))
+                self.assertIs(mine["sync_password"], True)
+                def soon(check):
+                    for _ in range(100):
+                        if check():
+                            return
+                        time.sleep(0.1)
+                    self.fail("the choice did not arrive")
+                soon(lambda: there() == {"level": "beginner", "theme": "plain", "language": "pt"})
+                # Chosen online, then something here wakes the exchange.
+                choose({"theme": "milk"})
+                here.get("/api/settings", {"level": "advanced"}, "PATCH")
+                soon(lambda: here.get("/api/settings")["theme"] == "milk" == shared()["theme"] and there()["level"] == "advanced")
+                # Chosen in the overlay, which writes the file.
+                config.write(folder / "shared.json", json.dumps(shared() | {"theme": "matcha", "theme_at": shared()["theme_at"] + 1}))
+                soon(lambda: there()["theme"] == "matcha" == here.get("/api/settings")["theme"])
+                # An older version sends none, and nonsense changes nothing.
+                for choices in ({}, {"choices": None}, {"choices": {"theme": ["neon", 9 ** 20], "level": ["fluent", "now"]}}):
+                    self.server.call("/api/sync", {"rows": [], "since": 0} | choices, **auth)
+                self.assertEqual(there(), {"level": "advanced", "theme": "matcha", "language": "pt"})
+            finally:
+                here.stop()
+
     def test_two_devices_meet(self):
         with tempfile.TemporaryDirectory() as folder:
             one, two = Store(folder + "/one"), Store(folder + "/two")
             original = config.load
+            for name in ("CONFIG", "SHARED"):  # never the tester's own
+                away = mock.patch.object(config, name, Path(folder) / f"{name}.json")
+                away.start()
+                self.addCleanup(away.stop)
             config.load = lambda: config.DEFAULTS | {"sync_url": self.server.url, "sync_password": self.PASSWORD}
             try:
                 one.save_word("猫", "ねこ", "cat", 1)
@@ -633,7 +735,7 @@ class Portuguese(unittest.TestCase):
 
     # Text in the code that is not to be translated: names, and a list of romaji.
     AS_IT_IS = {"Yomibento Study", "X-Yomibento", "Content-Type", "English", "Português (Brasil)",
-                "ky sh ch ny hy my ry gy j by py", "result error"}
+                "ky sh ch ny hy my ry gy j by py", "result error", "Ctrl", "Alt", "Shift", "Meta"}
 
     @classmethod
     def setUpClass(cls):

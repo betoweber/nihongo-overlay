@@ -179,35 +179,13 @@ static int find(const char *name) {
     return 0;
 }
 
-/* What is written on the monitor at `name` (as "DISPLAY1"), or nothing. */
-static void title_of(const char *name, char *out, int size) {
-    static DISPLAYCONFIG_PATH_INFO paths[64];
-    static DISPLAYCONFIG_MODE_INFO modes[128];
-    UINT32 n = 64, m = 128;
-    out[0] = 0;
-    if (QueryDisplayConfig(QDC_ONLY_ACTIVE_PATHS, &n, paths, &m, modes, 0) != ERROR_SUCCESS) return;
-    for (UINT32 i = 0; i < n; i++) {
-        DISPLAYCONFIG_SOURCE_DEVICE_NAME from = {.header = {DISPLAYCONFIG_DEVICE_INFO_GET_SOURCE_NAME, sizeof from, paths[i].sourceInfo.adapterId, paths[i].sourceInfo.id}};
-        DISPLAYCONFIG_TARGET_DEVICE_NAME to = {.header = {DISPLAYCONFIG_DEVICE_INFO_GET_TARGET_NAME, sizeof to, paths[i].targetInfo.adapterId, paths[i].targetInfo.id}};
-        char socket[64];
-        if (DisplayConfigGetDeviceInfo(&from.header) != ERROR_SUCCESS || DisplayConfigGetDeviceInfo(&to.header) != ERROR_SUCCESS) continue;
-        narrow(from.viewGdiDeviceName[0] == '\\' ? from.viewGdiDeviceName + 4 : from.viewGdiDeviceName, socket, sizeof socket);
-        if (strcmp(socket, name)) continue;
-        narrow(to.monitorFriendlyDeviceName, out, size);
-        for (char *c = out; *c; c++) if (*c == '\t' || *c == '\n') *c = ' ';
-        return;
-    }
-}
-
 int64_t yomibento_shell_monitors(char *out, size_t size) {
-    char all[SCREENS * 256] = "";
+    char all[SCREENS * 96] = "";
     look();
     for (int i = 0; i < screen_count; i++) {
         Screen *s = &screens[i];
-        char title[160];
-        title_of(s->name, title, sizeof title);
-        snprintf(all + strlen(all), sizeof all - strlen(all), "%s\t%ld\t%ld\t%ld\t%ld\t%d\t%s\n", s->name, s->at.left, s->at.top,
-                 s->at.right - s->at.left, s->at.bottom - s->at.top, s->scale, title);
+        snprintf(all + strlen(all), sizeof all - strlen(all), "%s\t%ld\t%ld\t%ld\t%ld\t%d\n", s->name, s->at.left, s->at.top,
+                 s->at.right - s->at.left, s->at.bottom - s->at.top, s->scale);
     }
     return put(out, size, all);
 }

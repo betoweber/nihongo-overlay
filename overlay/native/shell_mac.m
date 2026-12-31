@@ -46,6 +46,14 @@ static void tell(NSString *line) {
     wake();
 }
 
+/* Where a screen lies among the others, in pixels from the top left. Their pixels differ in size, so
+ * the screens are spread out until none covers another. */
+static NSPoint corner(NSScreen *s) {
+    CGFloat most = 1;
+    for (NSScreen *o in NSScreen.screens) most = MAX(most, o.backingScaleFactor);
+    return NSMakePoint(s.frame.origin.x * most, (NSMaxY(NSScreen.screens.firstObject.frame) - NSMaxY(s.frame)) * most);
+}
+
 /* The strip's one view: its picture, and the mouse over it in pixels from the top left. */
 @interface YomibentoStrip : NSView
 @property CGImageRef picture;
@@ -72,8 +80,11 @@ static void tell(NSString *line) {
 }
 - (NSPoint)desk {
     NSPoint p = NSEvent.mouseLocation;
-    CGFloat s = aimed.backingScaleFactor;
-    return NSMakePoint(p.x * s, -p.y * s);
+    NSScreen *on = aimed;
+    for (NSScreen *s in NSScreen.screens) if (NSMouseInRect(p, s.frame, NO)) on = s;
+    CGFloat by = on.backingScaleFactor;
+    NSPoint c = corner(on);
+    return NSMakePoint(c.x + (p.x - on.frame.origin.x) * by, c.y + (NSMaxY(on.frame) - p.y) * by);
 }
 - (void)mouseDown:(NSEvent *)e {
     NSPoint p = [self place:e], d = [self desk];
@@ -263,7 +274,7 @@ int64_t yomibento_shell_monitors(char *out, size_t size) {
             CGFloat by = s.backingScaleFactor;
             /* As large as text is elsewhere: twice on a sharp screen, more on a tall one. */
             CGFloat tall = MAX(1, MIN(3, MIN(s.frame.size.width, s.frame.size.height) / 1080));
-            [all appendFormat:@"%@\t%d\t%d\t%d\t%d\t%d\n", name_of(s), 0, 0, (int)(s.frame.size.width * by), (int)(s.frame.size.height * by), (int)(by * tall * 100)];
+            [all appendFormat:@"%@\t%d\t%d\t%d\t%d\t%d\n", name_of(s), (int)corner(s).x, (int)corner(s).y, (int)(s.frame.size.width * by), (int)(s.frame.size.height * by), (int)(by * tall * 100)];
         }
         return put(out, size, all.UTF8String);
     }

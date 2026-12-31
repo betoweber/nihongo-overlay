@@ -26,6 +26,12 @@ GET    /api/settings               local: {level, theme, language, updates: auto
                                    hosted: {level, theme, language}
 PATCH  /api/settings               any of the keys above; answers like GET. sync_password "" removes it.
 
+GET    /api/computer               {listens: desktop|ours|unbound|"" (who listens for the overlay's shortcut; "" without the overlay), key: str,
+                                    overlay: bool|null, study: bool (what starts with the computer)} (local only)
+PATCH  /api/computer               {key?, overlay?, study?} -> the same + {done: bool}
+POST   /api/computer/listen        {on: bool} -> {}   for up to 20 seconds the shortcut does not read the screen; then
+GET    /api/computer/pressed       {pressed: bool} says whether it was pressed
+
 GET    /api/update                 {version, latest: ""|str, page: URL, by_itself: bool (it can be installed from here), checked: unix seconds or 0,
                                     state: idle|checking|downloading|ready|installing|restarting|failed, done: percent, error: str} (local only)
 POST   /api/update                 {do: "check"|"install"} -> the same. Installing goes on after the answer and ends with a new server.
@@ -61,7 +67,7 @@ GET    /api/export/anki, /api/export/json        downloads
 POST   /api/import                 {data: what /api/export/json gave} -> {count}. Adds the rows that are missing, replaces nothing.
 POST   /api/window                 {} -> {shown: bool}. Used by a second "yomibento study" (local only).
 POST   /api/login                  {password} sets the cookie (hosted only)
-POST   /api/sync                   {rows, since} -> {rows, id: of this database, last: its newest seq} (hosted only)
+POST   /api/sync                   {rows, since, choices} -> {rows, choices: {theme|language|level: [value, when chosen in ms]}, id: of this database, last: its newest seq} (hosted only)
 """
 import base64
 import hashlib
@@ -79,7 +85,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from socketserver import TCPServer
 from urllib.parse import parse_qs, unquote, urlparse
 
-from . import config, dictionary, lines, speech, update
+from . import config, dictionary, lines, speech, startup, update
 from .kana import from_romaji, has_kanji, hiragana, romaji
 from .store import Store
 
@@ -97,6 +103,7 @@ class App:
     def __init__(self, hosted=False, password=""):
         config.DATA.mkdir(parents=True, exist_ok=True)
         self.hosted, self.password = hosted, password
+        config.adopt(hosted)
         self.store = Store(config.STUDY)
         self.listeners, self.sync_state = set(), {"on": False}
         self.guessing, self.writing = threading.Lock(), threading.Lock()
@@ -141,7 +148,10 @@ class App:
             try:
                 if config.load()["sync_url"]:
                     from . import sync  # the network code is only loaded by those who sync
+                    chosen = config.choices()
                     state = sync.run(self.store)
+                    if config.choices() != chosen:
+                        self.tell("settings")
                     self.write_saved()
                     if self.store.arrived:
                         self.store.arrived = False
@@ -238,7 +248,12 @@ class App:
 
     def watch_inbox(self):
         taking, failed = config.INBOX.with_name("inbox.taking"), None
+        chosen = config.choices()
         while not self.stop.is_set():
+            if (now := config.choices()) != chosen:  # a theme or language chosen in the overlay
+                chosen = now
+                self.tell("settings")
+                self.changed.set()
             found = [p.stat().st_mtime_ns for p in (config.INBOX, taking) if p.exists()]
             if found and found != failed:
                 try:
@@ -497,6 +512,21 @@ class Handler(BaseHTTPRequestHandler):
             elif method != "GET":
                 raise KeyError(path)
             return self._json(app.settings())
+        if route == ("GET", "computer") and item == "pressed" and not app.hosted:
+            return self._json({"pressed": startup.pressed()})
+        if route == ("POST", "computer") and item == "listen" and not app.hosted:
+            startup.listen(body.get("on") is True)
+            return self._json({})
+        if head == "computer" and not app.hosted:
+            if method == "PATCH":
+                if (not isinstance(body.get("key", ""), str) or len(body.get("key", "")) > 40
+                        or any(not isinstance(body.get(name, False), bool) for name in ("overlay", "study"))):
+                    raise Problem(400, "Bad request.")
+                done = startup.change(**{name: body[name] for name in ("key", "overlay", "study") if name in body})
+                return self._json(startup.facts() | {"done": done})
+            if method != "GET":
+                raise KeyError(path)
+            return self._json(startup.facts())
         if head == "update" and app.updates:
             if method == "POST":
                 if body.get("do") == "install":
@@ -611,7 +641,9 @@ class Handler(BaseHTTPRequestHandler):
             rows, since = body.get("rows", []), int(body.get("since", 0))
             if store.merge(rows):
                 app.tell("study")
-            return self._json({"rows": store.changes(since), "id": store.state("id"), "last": store.last()})
+            if config.take(body.get("choices")):
+                app.tell("settings")
+            return self._json({"rows": store.changes(since), "choices": config.choices(), "id": store.state("id"), "last": store.last()})
         if route == ("POST", "window") and not app.hosted:
             if app.show:
                 app.show()

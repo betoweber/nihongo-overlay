@@ -95,10 +95,10 @@ pub fn monitors_from(text: str) -> Vec<Monitor> {
     let out: Vec<Monitor> = []
     for line in text.split("\n") {
         let f = line.split("\t")
-        if f.len() < 6 { continue }
+        if f.len() != 6 { continue }
         let n = [try { std.num.parse_i64(p)? } catch { _ => 0 } for p in f]
         if n[3] <= 0 || n[4] <= 0 { continue }
-        out.push(Monitor { name: f[0].clone(), area: Area { x: n[1].to_i32(), y: n[2].to_i32(), w: n[3].to_i32(), h: n[4].to_i32() }, scale: n[5].to_f64() / 100.0, title: if f.len() > 6 { f[6].clone() } else { "" } })
+        out.push(Monitor { name: f[0].clone(), area: Area { x: n[1].to_i32(), y: n[2].to_i32(), w: n[3].to_i32(), h: n[4].to_i32() }, scale: n[5].to_f64() / 100.0 })
     }
     move out
 }

@@ -1,5 +1,5 @@
 /// What the settings page changes outside of our own files: the desktop's shortcut, and starting
-/// with the computer. And what the monitors are called.
+/// with the computer.
 namespace yomibento.overlay
 
 /// The desktops that keep the shortcut for us.
@@ -75,35 +75,4 @@ pub fn start_by_itself(on: bool) -> bool needs { Host } {
         std.sys.Fs.write(file, std.bytes.of_str(text))?
         true
     } catch { _ => false }
-}
-
-/// The name in a monitor's own description of itself (EDID), such as `VG279`; empty without one.
-pub fn edid_name(edid: [u8]) -> str {
-    for at in [54u64, 72, 90, 108] {
-        if edid.len < at + 18 { return "" }
-        if edid[at] != 0 || edid[at + 1] != 0 || edid[at + 2] != 0 || edid[at + 3] != 0xFC { continue }
-        let n: u64 = 0
-        while n < 13 && edid[at + 5 + n] != '\n' && edid[at + 5 + n] != 0 { n += 1 }
-        return std.text.from_utf8_lossy(edid[at + 5..at + 5 + n]).trim().clone()
-    }
-    ""
-}
-
-/// Fills in what the monitors are called, on Linux: the kernel has each one's own description, under
-/// the socket's name, `HDMI-A-1` where X says `HDMI-1`.
-pub fn name_monitors(mut all: Vec<Monitor>) needs { Host } {
-    if !(std.os.target() is .Linux) { return }
-    let sockets: Vec<str> = try { [e.name.clone() for e in std.sys.Fs.list("/sys/class/drm")?] } catch { std.sys.IoError { .. } => [] }
-    for i in 0..all.len() {
-        let name = all[i].name.clone()
-        if name.is_empty() { continue }
-        let other = if name.starts_with("HDMI-") && !name.starts_with("HDMI-A-") { "HDMI-A-${name[5..name.len()]}" } else { name.clone() }
-        for s in sockets {
-            if !s.ends_with("-$name") && !s.ends_with("-$other") { continue }
-            let edid: Vec<u8> = try { std.sys.Fs.read("/sys/class/drm/$s/edid")? } catch { std.sys.IoError { .. } => [] }
-            let found = edid_name(edid.view_of())
-            if !found.is_empty() { all[i].title = move found }
-        }
-        if all[i].title.is_empty() && (name.starts_with("eDP") || name.starts_with("LVDS")) { all[i].title = "Built-in screen" }
-    }
 }

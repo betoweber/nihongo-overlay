@@ -28,6 +28,88 @@ priv fn lower(text: str) -> str {
     std.text.from_utf8(out) ?? ""
 }
 
+/// Keys that are no letters, as we call them and as Qt counts them.
+priv fn named_keys() -> Vec<(str, u32)> {
+    [("space", 0x20), ("Escape", 0x01000000), ("Tab", 0x01000001), ("Return", 0x01000004), ("Insert", 0x01000006), ("Delete", 0x01000007),
+        ("Pause", 0x01000008), ("Print", 0x01000009), ("Home", 0x01000010), ("End", 0x01000011), ("Left", 0x01000012), ("Up", 0x01000013),
+        ("Right", 0x01000014), ("Down", 0x01000015), ("PageUp", 0x01000016), ("PageDown", 0x01000017)]
+}
+
+/// The number KDE keeps for `Ctrl+Alt+J`, or 0 when it is no shortcut.
+pub fn qt_key(text: str) -> u32 {
+    let .Some((mods, key)) = parse_keys(text) else { return 0 }
+    let n: u32 = 0
+    if key.len() == 1 {
+        let b = key.byte(0)
+        n = (if b >= 'a' && b <= 'z' { b - 32 } else { b }).to_u32()
+    } else if key.byte(0) == 'F' && (try { std.num.parse_u64(key[1..key.len()])? } catch { _ => 0 }) > 0 {
+        n = 0x01000030 + (try { std.num.parse_u64(key[1..key.len()])? } catch { _ => 0 }).to_u32() - 1
+    } else { for k in named_keys() { if k.0 == key { n = k.1 } } }
+    if n == 0 { return 0 }
+    if mods & SHIFT != 0 { n |= 0x02000000 }
+    if mods & CTRL != 0 { n |= 0x04000000 }
+    if mods & ALT != 0 { n |= 0x08000000 }
+    if mods & SUPER != 0 { n |= 0x10000000 }
+    n
+}
+
+/// The shortcut of such a number, or empty for one without a name here.
+pub fn from_qt_key(n: u32) -> str {
+    let key = n & 0x01FFFFFF
+    let name = ""
+    if key > 0x20 && key < 0x7F { name = char_text(key) }
+    else if key >= 0x01000030 && key < 0x01000030 + 35 { name = "F${key - 0x01000030 + 1}" }
+    else { for k in named_keys() { if k.1 == key { name = k.0.clone() } } }
+    if name.is_empty() { return "" }
+    written(if n & 0x04000000 != 0 { CTRL } else { 0 } | if n & 0x08000000 != 0 { ALT } else { 0 }
+        | if n & 0x02000000 != 0 { SHIFT } else { 0 } | if n & 0x10000000 != 0 { SUPER } else { 0 }, name)
+}
+
+/// `Ctrl+Alt+J` as GNOME writes it: `<Ctrl><Alt>j`.
+pub fn gtk_key(text: str) -> str {
+    let .Some((mods, key)) = parse_keys(text) else { return "" }
+    let out = ""
+    if mods & CTRL != 0 { out.push("<Ctrl>") }
+    if mods & ALT != 0 { out.push("<Alt>") }
+    if mods & SHIFT != 0 { out.push("<Shift>") }
+    if mods & SUPER != 0 { out.push("<Super>") }
+    out.push(if key.len() == 1 { lower(key) } else { key })
+    move out
+}
+
+pub fn from_gtk_key(text: str) -> str {
+    let mods: u32 = 0
+    let key = ""
+    for part in text.split("<") {
+        if part.is_empty() { continue }
+        let two = part.split(">")
+        if two.len() == 2 {
+            match lower(two[0]) {
+                "ctrl" | "control" | "primary" => mods |= CTRL
+                "alt" | "mod1" => mods |= ALT
+                "shift" => mods |= SHIFT
+                "super" | "meta" | "mod4" => mods |= SUPER
+                _ => {}
+            }
+            key = two[1].clone()
+        } else { key = part.clone() }
+    }
+    if key.is_empty() { return "" }
+    if key.len() == 1 && key.byte(0) >= 'a' && key.byte(0) <= 'z' { key = char_text((key.byte(0) - 32).to_u32()) }
+    written(mods, key)
+}
+
+/// Modifiers and a key, the way the settings write a shortcut.
+pub fn written(mods: u32, key: str) -> str {
+    let out = ""
+    if mods & CTRL != 0 { out.push("Ctrl+") }
+    if mods & ALT != 0 { out.push("Alt+") }
+    if mods & SHIFT != 0 { out.push("Shift+") }
+    if mods & SUPER != 0 { out.push("Meta+") }
+    out.push(key)
+    move out
+}
+
 @derive(Copy)
 pub struct Bound { pub code: u32, pub mods: u32 }
 

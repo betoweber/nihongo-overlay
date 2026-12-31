@@ -49,6 +49,8 @@ pub struct App {
     pub keys: Vec<u64> = []
     pub key_text: str = ""
     pub listens: Keys = .Ours
+    /// Who keeps the shortcut when it is the desktop.
+    pub keeper: Keeper = .None
     /// When waiting for the keys of a new shortcut ends by itself.
     pub listen_until: u64 = 0
     /// Smooth entrance and slide animation (idle when `anim_start` is 0).
@@ -66,7 +68,7 @@ pub fn App.load_settings(mut a: App) needs { Host } {
     a.settings = settings_from(read_or_empty("${a.data}/overlay.json"))
     a.scale = a.usual * size_factor(a.settings.size)
     a.grab_keys()
-    a.view.voice = std.sys.Fs.exists("${a.data}/models/tts/kokoro.onnx") ?? false
+    a.view.voice = (std.sys.Fs.exists("${a.data}/models/tts/kokoro.onnx") ?? false)
         && (!(std.os.target() is .Linux) || study_program() is .Some(_))
 }
 
@@ -424,7 +426,16 @@ priv fn App.click(mut a: App, x: i64, y: i64) needs { Host } {
         .Close => a.close()
         .Recapture => a.read()
         .Off => a.quit = true
-        .Study => { a.open_study(); a.draw() }
+        .Study => {
+            a.open_study()
+            // A notice has said what it had to.
+            if a.view.phase == .Notice && !a.view.settings { a.close() } else { a.draw() }
+        }
+        .Startup => {
+            a.view.problem = if start_by_itself(!a.view.starts) { "" } else { "That could not be changed." }
+            a.view.starts = starts_by_itself()
+            a.draw()
+        }
         .Say(text) => a.say(text)
         .Settings => a.open_settings()
         .Keep => {
@@ -432,7 +443,7 @@ priv fn App.click(mut a: App, x: i64, y: i64) needs { Host } {
             a.draw()
         }
         .Listen => {
-            if a.stage.take_keys() { a.listen_until = std.sys.Clock.now() + 15 * SECOND }
+            if a.stage.take_keys(a.listens == .Desktop && (std.sys.Env.var("WAYLAND_DISPLAY") ?? "").len() > 0, a.x, a.y) { a.listen_until = std.sys.Clock.now() + 15 * SECOND }
             else {
                 a.view.listening = .None
                 a.view.problem = "Another program holds the keyboard. Try again with the game closed."
@@ -469,9 +480,11 @@ priv fn App.open_settings(mut a: App) needs { Host } {
     a.until = 0
     a.scroll = 0
     a.view.prefs = a.settings.clone()
-    a.view.monitors = []
-    for m in a.stage.monitors() { a.view.monitors.push(m.name.clone()) }
+    a.view.monitors = a.stage.monitors()
+    name_monitors(mut a.view.monitors)
     a.view.keys = a.listens
+    a.view.key = if a.listens == .Desktop { a.keeper.key() ?? "" } else { a.settings.read_key.clone() }
+    a.view.starts = starts_by_itself()
     a.view.problem = ""
     a.view.settings = true
     a.draw()
@@ -507,7 +520,10 @@ priv fn App.new_shortcut(mut a: App, mods: u32, name: str) needs { Host } {
     let text = shortcut_text(mods, name)
     if text.is_empty() && name != "Escape" { return }
     a.stop_listening()
-    if !text.is_empty() {
+    if !text.is_empty() && a.listens == .Desktop {
+        a.view.problem = if a.keeper.change(text) { "" } else { "Another program already uses $text." }
+        a.view.key = a.keeper.key() ?? ""
+    } else if !text.is_empty() {
         let before = a.view.prefs.clone()
         a.view.prefs.read_key = text.clone()
         a.keep_settings()
@@ -516,11 +532,12 @@ priv fn App.new_shortcut(mut a: App, mods: u32, name: str) needs { Host } {
             a.keep_settings()
             a.view.problem = "Another program already uses $text."
         }
+        a.view.key = a.settings.read_key.clone()
     }
     a.draw()
 }
 
-/// `yomibento-study study` from `PATH`, or from beside this program; elsewhere the app from the menu.
+/// `yomibento-study study` from `PATH`, from ~/.local/bin or from beside this program; elsewhere the app from the menu.
 priv fn App.open_study(mut a: App) needs { Host } {
     if !(std.os.target() is .Linux) {
         if Native.open_study() == 0 { a.view.show_message(.Failed, "Yomibento Study is not installed.") }
@@ -546,6 +563,8 @@ priv fn App.say(mut a: App, text: str) needs { Host } {
 priv fn study_program() -> Option<str> needs { Host } {
     let places = (std.sys.Env.var("PATH") ?? "").split(":")
     let me = try { std.sys.Process.self_path()? } catch { _ => "" }
+    // Where install.py puts it, which many desktops leave out of PATH.
+    if std.sys.Env.var("HOME") is .Some(home) { places.push("$home/.local/bin") }
     if !me.is_empty() { places.push(try { std.path.parent(me)? } catch { _ => "." }) }
     for dir in places {
         let path = "$dir/yomibento-study"

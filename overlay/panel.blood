@@ -1,8 +1,8 @@
 /// The overlay's own settings, in the strip. What a game sees or feels is set here and nowhere else.
 namespace yomibento.overlay
 
-/// Who listens for the shortcuts: the desktop (KDE), nobody until the user binds the command
-/// (other Wayland desktops), or this program.
+/// Who listens for the shortcut: the desktop (KDE, GNOME), which we can ask for another, nobody until
+/// the user binds the command (other Wayland desktops), or this program.
 @derive(Copy, Eq)
 pub enum Keys { Desktop, Unbound, Ours }
 
@@ -40,13 +40,21 @@ pub fn size_choices() -> Vec<Choice> {
 pub fn monitor_choices(v: View) -> Vec<Choice> {
     let out: Vec<Choice> = [choice("", "The one in use", "The monitor with the active window.")]
     let there = v.prefs.monitor.is_empty()
-    for name in v.monitors {
-        if name.is_empty() { continue }
-        if name == v.prefs.monitor { there = true }
-        out.push(choice(name, name, "Always this monitor."))
+    for m in v.monitors {
+        if m.name.is_empty() { continue }
+        if m.name == v.prefs.monitor { there = true }
+        out.push(choice(m.name, title_of(v.monitors.view_of(), m), "Always this monitor."))
     }
     if !there { out.push(choice(v.prefs.monitor, v.prefs.monitor, "Not connected now. Until it is, another one is used.")) }
     move out
+}
+
+/// What to call a monitor: what is written on it, with its socket too when two are alike.
+priv fn title_of(all: [Monitor], m: Monitor) -> str {
+    if m.title.is_empty() { return m.name.clone() }
+    let alike: u64 = 0
+    for o in all { if o.title == m.title { alike += 1 } }
+    if alike > 1 { "${m.title} (${m.name})" } else { m.title.clone() }
 }
 
 /// A pressed key as the settings write it, or empty while it is not a whole shortcut: a letter or
@@ -61,17 +69,11 @@ pub fn shortcut_text(mods: u32, key: str) -> str {
         if b >= 'a' && b <= 'z' { name = char_text((b - 32).to_u32()) }
     }
     if !function && !(plain && mods & (CTRL | ALT | SUPER) != 0) { return "" }
-    let out = ""
-    if mods & CTRL != 0 { out.push("Ctrl+") }
-    if mods & ALT != 0 { out.push("Alt+") }
-    if mods & SHIFT != 0 { out.push("Shift+") }
-    if mods & SUPER != 0 { out.push("Meta+") }
-    out.push(name)
-    move out
+    written(mods, name)
 }
 
 /// Room between two sections, and between a row of buttons and what explains it.
-priv const SECTION: i64 = 24
+priv const SECTION: i64 = 18
 priv const UNDER: i64 = 8
 
 /// The name of a section: left of its controls when there is room, above them otherwise. Answers
@@ -80,7 +82,7 @@ priv fn Page.section(mut g: Page, mut fonts: Fonts, color: u32, text: str) -> i6
     g.y += g.p(SECTION)
     // As wide as the longest name, whatever the language and the system's font make of it.
     let column: i64 = 0
-    for name in ["Language  言語", "Readings  読み方", "Translation  訳", "Monitor  画面", "Theme  色", "Size  大きさ", "Game  ゲーム", "Shortcut  ショートカット"] {
+    for name in ["Language  言語", "Readings  読み方", "Translation  訳", "Monitor  画面", "Theme  色", "Size  大きさ", "Game  ゲーム", "Shortcut  ショートカット", "Startup  起動"] {
         column = std.num.max(column, name_width(mut fonts, g.say(name), g.size(16)) + g.p(20))
     }
     if g.inner >= column + g.p(500) {
@@ -179,32 +181,38 @@ pub fn Page.settings(mut g: Page, v: View, mut fonts: Fonts) needs { Letters } {
 
     let left = g.section(mut fonts, g.c.verb, "Game  ゲーム")
     let right = g.pad + g.inner
-    // A switch: a track with a knob at the side it is on.
-    let w = g.p(48)
-    let h = g.p(26)
-    let d = h - g.p(6)
-    let on = v.prefs.freeze
-    g.fill(left, g.y + g.p(3), w, h, h / 2, if on { g.c.good } else { g.c.line })
-    g.fill(if on { left + w - d - g.p(3) } else { left + g.p(3) }, g.y + g.p(6), d, d, d / 2, if on { g.c.panel } else { g.c.ink })
-    g.scene.hits.push(Hit { x: left, y: g.y, w: right - left, h: g.p(32), act: .Freeze })
-    g.wrapped(mut fonts, left + w + g.p(16), right - left - w - g.p(16), 32, 16, g.c.ink, g.say("Pause the game while the strip is open (experimental)"))
+    g.switch(mut fonts, left, v.prefs.freeze, "Pause the game while the strip is open (experimental)", .Freeze)
     g.y += g.p(UNDER)
     g.wrapped(mut fonts, left, right - left, 20, 15, g.c.soft, g.say("Only for offline games. Turn it off before playing anything online."))
 
     let keys = g.section(mut fonts, g.c.romaji, "Shortcut  ショートカット")
     match v.keys {
-        .Desktop => g.wrapped(mut fonts, keys, right - keys, 22, 15, g.c.soft, g.say("${v.prefs.read_key} captures text on screen or closes the strip, unless you changed it. Your desktop keeps it: see its keyboard settings."))
         .Unbound => g.wrapped(mut fonts, keys, right - keys, 22, 15, g.c.soft, g.say("In your system's keyboard settings, bind the command “yomibento toggle” to a key."))
-        .Ours => {
+        .Ours | .Desktop => {
             let label = g.say("Capture text or close")
             let column = std.num.max(g.p(208), fonts.width(label, g.size(16)) + g.p(20))
-            g.shortcut(v, mut fonts, keys, column, 0, label, v.prefs.read_key)
+            g.shortcut(v, mut fonts, keys, column, 0, label, v.key)
         }
     }
+    let start = g.section(mut fonts, g.c.noun, "Startup  起動")
+    g.switch(mut fonts, start, v.starts, "Start with the computer", .Startup)
     g.scene.part = Scrolled { from, to: g.y, item, items: g.scene.items.len() - item, hit, hits: g.scene.hits.len() - hit }
     g.y += g.p(SECTION)
-    let _ = g.button(mut fonts, g.pad, g.y, g.say("Done  完了"), g.c.primary, g.c.on_primary, .Done)
+    let done = g.button(mut fonts, g.pad, g.y, g.say("Done  完了"), g.c.primary, g.c.on_primary, .Done)
+    let _ = g.button(mut fonts, g.pad + done + g.p(8), g.y, g.say("Open Study  勉強"), g.c.card, g.c.ink, .Study)
     g.y += g.p(32)
+}
+
+/// A switch and what it does: a track with a knob at the side it is on.
+priv fn Page.switch(mut g: Page, mut fonts: Fonts, left: i64, on: bool, label: str, act: Act) needs { Letters } {
+    let room = g.pad + g.inner - left
+    let w = g.p(48)
+    let h = g.p(26)
+    let d = h - g.p(6)
+    g.fill(left, g.y + g.p(3), w, h, h / 2, if on { g.c.good } else { g.c.line })
+    g.fill(if on { left + w - d - g.p(3) } else { left + g.p(3) }, g.y + g.p(6), d, d, d / 2, if on { g.c.panel } else { g.c.ink })
+    g.scene.hits.push(Hit { x: left, y: g.y, w: room, h: g.p(32), act })
+    g.wrapped(mut fonts, left + w + g.p(16), room - w - g.p(16), 32, 16, g.c.ink, g.say(label))
 }
 
 /// A shortcut as the keys to press, or as text when they would not fit `room`.
@@ -238,5 +246,5 @@ priv fn Page.shortcut(mut g: Page, v: View, mut fonts: Fonts, left: i64, column:
         g.keycaps(mut fonts, x, g.p(196), keys)
         let _ = g.button(mut fonts, x + g.p(200), g.y, g.say("Change"), g.c.card, g.c.ink, .Key(which))
     }
-    g.y += g.p(42)
+    g.y += g.p(32)
 }

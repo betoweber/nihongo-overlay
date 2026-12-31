@@ -10,6 +10,8 @@ pub struct Stage {
     priv server: i32
     priv grabbed: Vec<(Bound, u64)>
     priv typing: bool
+    /// The window that has the keyboard meanwhile, where a program cannot just take it.
+    priv typist: Option<Win>
     /// What X11 asks to see again after covering it.
     priv canvas: Option<Canvas>
     /// The shape the strip's window has been cut to.
@@ -28,7 +30,7 @@ pub fn Stage.open(server: i32) -> Stage needs { Host } fails { Absent } {
         conn = Conn.open()
         if conn is .None { fail Absent.NoDisplay }
     } else if Native.open() == 0 { fail Absent.Running }
-    Stage { conn, window: .None, marker: .None, server, grabbed: [], typing: false, canvas: .None, shape: [], shown: false, aimed: Area { x: 0, y: 0, w: 1280, h: 720 } }
+    Stage { conn, window: .None, marker: .None, server, grabbed: [], typing: false, typist: .None, canvas: .None, shape: [], shown: false, aimed: Area { x: 0, y: 0, w: 1280, h: 720 } }
 }
 
 /// Every monitor. Never empty.
@@ -73,7 +75,7 @@ pub fn Stage.show(mut s: Stage, x: i32, y: i32, move canvas: Canvas) needs { Hos
         c.cut(w, canvas.pixels.view_of(), canvas.width, canvas.height, mut s.shape)
         c.present(w, canvas.pixels.view_of(), canvas.width, canvas.height)
     } else {
-        let w = c.window("Yomibento", x, y, canvas.width, canvas.height)
+        let w = c.window("Yomibento", x, y, canvas.width, canvas.height, false)
         s.shape.clear()
         c.cut(w, canvas.pixels.view_of(), canvas.width, canvas.height, mut s.shape)
         c.show(w)
@@ -99,7 +101,7 @@ pub fn Stage.mark(mut s: Stage, x: i32, y: i32, canvas: Canvas) needs { Host } {
         return
     }
     let .Some(c) = s.conn else { return }
-    let w = c.window("Yomibento: the text", x, y, canvas.width, canvas.height)
+    let w = c.window("Yomibento: the text", x, y, canvas.width, canvas.height, false)
     c.untouchable(w)
     c.show(w)
     c.present(w, canvas.pixels.view_of(), canvas.width, canvas.height)
@@ -153,7 +155,21 @@ pub fn Stage.ungrab(mut s: Stage) needs { Host } {
 }
 
 /// Every key comes to us as `Typed` until `ignore_keys`. False when another program holds the keyboard.
-pub fn Stage.take_keys(mut s: Stage) -> bool needs { Host } {
+/// A Wayland desktop gives keys only to the window in front (`ask`): one that nobody sees, behind the
+/// strip at (`x`, `y`), steps there.
+pub fn Stage.take_keys(mut s: Stage, ask: bool, x: i32, y: i32) -> bool needs { Host } {
+    if std.os.target() is .Linux {
+        if ask {
+            if s.conn is .Some(c) && s.typist.is_none() {
+                let w = c.window("Yomibento", x + 24, y + 48, 1, 1, true)
+                c.show(w)
+                c.to_front(w)
+                s.typist = .Some(w)
+            }
+            s.typing = true
+            return true
+        }
+    }
     s.typing = if std.os.target() is .Linux { if s.conn is .Some(c) && s.window is .Some(w) { c.take_keys(w) } else { false } } else { Native.take_keys() != 0 }
     s.typing
 }
@@ -161,7 +177,7 @@ pub fn Stage.take_keys(mut s: Stage) -> bool needs { Host } {
 pub fn Stage.ignore_keys(mut s: Stage) needs { Host } {
     if !s.typing { return }
     s.typing = false
-    if std.os.target() is .Linux { if s.conn is .Some(c) { c.ignore_keys() } } else { Native.ignore_keys() }
+    if std.os.target() is .Linux { if s.conn is .Some(c) { if std.mem.take(mut s.typist) is .Some(w) { c.destroy(w) } else { c.ignore_keys() } } } else { Native.ignore_keys() }
 }
 
 pub fn Stage.pointer_held(s: Stage) -> bool needs { Host } {

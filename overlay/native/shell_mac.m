@@ -654,6 +654,20 @@ int32_t yomibento_shell_say(const char *data, const char *text) {
         return [task launchAndReturnError:nil];
     }
 }
+int32_t yomibento_shell_startup(int32_t on) {
+    @autoreleasepool {
+        NSString *agents = [NSHomeDirectory() stringByAppendingPathComponent:@"Library/LaunchAgents"];
+        NSString *file = [agents stringByAppendingPathComponent:@"io.github.betoweber.yomibento.plist"];
+        NSFileManager *files = NSFileManager.defaultManager;
+        if (on < 0) return [files fileExistsAtPath:file];
+        if (!on) return ![files fileExistsAtPath:file] || [files removeItemAtPath:file error:nil];
+        [files createDirectoryAtPath:agents withIntermediateDirectories:YES attributes:nil error:nil];
+        /* Through `open`, so that it is the app that macOS allowed to record the screen. */
+        NSDictionary *agent = @{@"Label": @"io.github.betoweber.yomibento", @"RunAtLoad": @YES,
+                                @"ProgramArguments": @[@"/usr/bin/open", @"-g", NSBundle.mainBundle.bundlePath, @"--args", @"background"]};
+        return [agent writeToURL:[NSURL fileURLWithPath:file] error:nil];
+    }
+}
 void yomibento_shell_alert(const char *text) {
     @autoreleasepool {
         [NSApplication sharedApplication];

@@ -8,7 +8,7 @@
 int32_t yomibento_shell_tell(const char *command);
 /* Becomes the program that runs: 0 when another one was faster or there is no desktop. */
 int32_t yomibento_shell_open(void);
-/* One line for each monitor: name, x, y, width, height, scale in percent, tabs between. */
+/* One line for each monitor: name, x, y, width, height, scale in percent, what people call it, tabs between. */
 int64_t yomibento_shell_monitors(char *out, size_t size);
 /* The window in front: pid, monitor, 1 when it covers its monitor bare, name of its program; or nothing. */
 int64_t yomibento_shell_front(char *out, size_t size);
@@ -59,4 +59,7 @@ int32_t yomibento_shell_append(const char *path, const uint8_t *data, size_t siz
 int32_t yomibento_shell_open_study(void);
 /* Has Study, installed in the folder `data`, pronounce a Japanese word. */
 int32_t yomibento_shell_say(const char *data, const char *text);
+/* Starting with the computer: 1 and 0 switch it on and off and answer whether that worked, -1 answers
+ * whether it is on. */
+int32_t yomibento_shell_startup(int32_t on);
 void yomibento_shell_alert(const char *text);

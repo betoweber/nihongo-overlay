@@ -179,13 +179,35 @@ static int find(const char *name) {
     return 0;
 }
 
+/* What is written on the monitor at `name` (as "DISPLAY1"), or nothing. */
+static void title_of(const char *name, char *out, int size) {
+    static DISPLAYCONFIG_PATH_INFO paths[64];
+    static DISPLAYCONFIG_MODE_INFO modes[128];
+    UINT32 n = 64, m = 128;
+    out[0] = 0;
+    if (QueryDisplayConfig(QDC_ONLY_ACTIVE_PATHS, &n, paths, &m, modes, 0) != ERROR_SUCCESS) return;
+    for (UINT32 i = 0; i < n; i++) {
+        DISPLAYCONFIG_SOURCE_DEVICE_NAME from = {.header = {DISPLAYCONFIG_DEVICE_INFO_GET_SOURCE_NAME, sizeof from, paths[i].sourceInfo.adapterId, paths[i].sourceInfo.id}};
+        DISPLAYCONFIG_TARGET_DEVICE_NAME to = {.header = {DISPLAYCONFIG_DEVICE_INFO_GET_TARGET_NAME, sizeof to, paths[i].targetInfo.adapterId, paths[i].targetInfo.id}};
+        char socket[64];
+        if (DisplayConfigGetDeviceInfo(&from.header) != ERROR_SUCCESS || DisplayConfigGetDeviceInfo(&to.header) != ERROR_SUCCESS) continue;
+        narrow(from.viewGdiDeviceName[0] == '\\' ? from.viewGdiDeviceName + 4 : from.viewGdiDeviceName, socket, sizeof socket);
+        if (strcmp(socket, name)) continue;
+        narrow(to.monitorFriendlyDeviceName, out, size);
+        for (char *c = out; *c; c++) if (*c == '\t' || *c == '\n') *c = ' ';
+        return;
+    }
+}
+
 int64_t yomibento_shell_monitors(char *out, size_t size) {
-    char all[SCREENS * 96] = "";
+    char all[SCREENS * 256] = "";
     look();
     for (int i = 0; i < screen_count; i++) {
         Screen *s = &screens[i];
-        snprintf(all + strlen(all), sizeof all - strlen(all), "%s\t%ld\t%ld\t%ld\t%ld\t%d\n", s->name, s->at.left, s->at.top,
-                 s->at.right - s->at.left, s->at.bottom - s->at.top, s->scale);
+        char title[160];
+        title_of(s->name, title, sizeof title);
+        snprintf(all + strlen(all), sizeof all - strlen(all), "%s\t%ld\t%ld\t%ld\t%ld\t%d\t%s\n", s->name, s->at.left, s->at.top,
+                 s->at.right - s->at.left, s->at.bottom - s->at.top, s->scale, title);
     }
     return put(out, size, all);
 }
@@ -607,6 +629,27 @@ int32_t yomibento_shell_say(const char *data, const char *text) {
     if (!CreateProcessW(0, line, 0, 0, FALSE, CREATE_NO_WINDOW, 0, 0, &s, &p)) return 0;
     CloseHandle(p.hThread), CloseHandle(p.hProcess);
     return 1;
+}
+int32_t yomibento_shell_startup(int32_t on) {
+    static const wchar_t *run = L"Software\\Microsoft\\Windows\\CurrentVersion\\Run";
+    /* Where Task Manager notes what it switched off: an odd first byte. */
+    static const wchar_t *approved = L"Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\StartupApproved\\Run";
+    if (on < 0) {
+        BYTE state[64];
+        DWORD size = sizeof state;
+        if (RegGetValueW(HKEY_CURRENT_USER, run, L"Yomibento", RRF_RT_REG_SZ, 0, 0, 0) != ERROR_SUCCESS) return 0;
+        return RegGetValueW(HKEY_CURRENT_USER, approved, L"Yomibento", RRF_RT_REG_BINARY, 0, state, &size) != ERROR_SUCCESS || !(state[0] & 1);
+    }
+    if (!on) {
+        LSTATUS done = RegDeleteKeyValueW(HKEY_CURRENT_USER, run, L"Yomibento");
+        return done == ERROR_SUCCESS || done == ERROR_FILE_NOT_FOUND;
+    }
+    wchar_t me[1024], line[1100];
+    DWORD n = GetModuleFileNameW(0, me, 1024);
+    if (!n || n == 1024) return 0;
+    _snwprintf(line, 1100, L"\"%ls\" background", me);
+    RegDeleteKeyValueW(HKEY_CURRENT_USER, approved, L"Yomibento");
+    return RegSetKeyValueW(HKEY_CURRENT_USER, run, L"Yomibento", REG_SZ, line, (DWORD)((wcslen(line) + 1) * sizeof(wchar_t))) == ERROR_SUCCESS;
 }
 void yomibento_shell_alert(const char *text) {
     wchar_t say[1024];

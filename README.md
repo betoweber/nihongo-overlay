@@ -99,15 +99,15 @@ less) and `--remove` (removes the programs and keeps your data). On an Intel Mac
 
 1. Open **Yomibento**. It stays in the background.
 2. In the game, in a borderless window or full screen, with the whole line on screen, press **Ctrl + Alt + J** to capture the text (press it
-   again to close the strip, or click the refresh button on the strip to capture again). On KDE and GNOME you change this key in the
-   system's keyboard settings; on Windows, macOS and X11, in the Overlay's own settings. On a Mac, **Alt** is the **Option** key.
-3. Open **Yomibento Study** when you want to practise. The words you saved in the game are already there.
+   again to close the strip, or click the refresh button on the strip to capture again). Another key is one click away in the Overlay's
+   settings. On a Mac, **Alt** is the **Option** key.
+3. Open **Yomibento Study** when you want to practise, from the menu or with the book on the strip. The words you saved in the game are already there.
 
 In the strip, click a word for its meaning, the loudspeaker to hear it and **保存 Save** to keep it. Drag the strip anywhere; **⋯ → Reset
 position** sends it back.
 
 The Overlay's settings are in the **⋯** menu of the strip. You can also open **Yomibento** again while it runs: it shows buttons for
-its settings and for closing it.
+its settings, for Study and for closing it. **Start with the computer** is in its settings.
 
 Close it before you play online. It injects nothing into the game and never reads its memory, but anti-cheat programs may dislike any
 window on top. Pausing the game is optional, off at first, and also only for offline games.

@@ -84,14 +84,13 @@ export function ruby(word, kana, cls = "") {
   return span;
 }
 
-// One of the mascot's drawings in art/. A theme without a mascot hides them, and a hidden lazy
-// picture is never fetched.
+// One of the mascot's drawings in art/.
 export const art = (name, cls = "") => el("img", { class: "art " + cls, src: `art/${name}.svg`, alt: "", loading: "lazy" });
 
 // The drawing for a lost connection has to be here before the connection is lost.
 let unplugged;
 export function keepOffline() {
-  if (unplugged || document.documentElement.dataset.look === "plain") return;
+  if (unplugged) return;
   unplugged = new Image();
   unplugged.src = "art/offline.svg";
 }

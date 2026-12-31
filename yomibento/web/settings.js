@@ -8,7 +8,7 @@ const THEMES = [
   ["tako", msg("Tako"), msg("Lunch-box red, like an octopus sausage. Light or dark, like your system.")],
   ["matcha", msg("Matcha"), msg("Green tea. Light or dark, like your system.")],
   ["milk", msg("Milk"), msg("Light all day, with ink letters.")],
-  ["plain", msg("Plain"), msg("Calm and dark, without the mascot.")],
+  ["plain", msg("Plain"), msg("Calm and dark.")],
 ];
 
 const SOURCES = [

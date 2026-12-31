@@ -159,7 +159,7 @@ export default {
   "Lunch-box red, like an octopus sausage. Light or dark, like your system.": "Vermelho de marmita, como salsicha em forma de polvo. Claro ou escuro, como o seu sistema.",
   "Green tea. Light or dark, like your system.": "Chá verde. Claro ou escuro, como o seu sistema.",
   "Light all day, with ink letters.": "Claro o dia todo, com letras cor de tinta.",
-  "Calm and dark, without the mascot.": "Escuro e discreto, sem o mascote.",
+  "Calm and dark.": "Escuro e discreto.",
   "JMdict and KANJIDIC2, by the Electronic Dictionary Research and Development Group, CC BY-SA 4.0.": "JMdict e KANJIDIC2, do Electronic Dictionary Research and Development Group, CC BY-SA 4.0.",
   "Example sentences": "Frases de exemplo",
   "Tatoeba, CC BY.": "Tatoeba, CC BY.",

@@ -1,5 +1,5 @@
 // Kana practice and the chart, drawn on manuscript paper squares.
-import { api, art, el, heading, ja, locale, maru, memory, msg, pair, pronounce, segmented, speakButton, t, toast } from "./common.js";
+import { api, art, el, heading, iconButton, ja, locale, maru, memory, msg, pair, pronounce, segmented, speakButton, t, toast } from "./common.js";
 import { hiragana, katakana } from "./kana-input.js";
 import { Order } from "./kana-order.js";
 
@@ -173,7 +173,7 @@ export default async function kana(box, app) {
     };
     chart.replaceChildren(
       el("div", { class: "kana-bar" },
-        el("button", { type: "button", class: "primary", onclick: () => setMode(false) }, "← ", t("Back to practice")),
+        iconButton("back", t("Back to practice"), { class: "primary", onclick: () => setMode(false) }),
         el("p", { class: "legend soft" }, el("span", {}, el("i", { class: "learned" }), t("{n} right in a row", { n: LEARNED })),
           el("span", {}, el("i", { class: "missed" }), t("missed last time")), el("span", {}, t("Tick the rows to practise.")))),
       el("div", { class: "chart" }, ...GROUPS.map(g => {

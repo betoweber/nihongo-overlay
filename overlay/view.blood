@@ -35,6 +35,9 @@ pub struct View {
     pub used: bool = false
     /// How far the button to copy has turned into a tick, 0 to 100.
     pub copied: u64 = 0
+    /// The loudspeaker that was pressed, and how many of its two waves are there for now.
+    pub sounding: Option<Act>
+    pub waves: u64 = 2
     /// A short warning under the line.
     pub note: str = ""
     pub line: Option<Line>
@@ -63,7 +66,7 @@ pub struct View {
 }
 
 pub fn View.new() -> View {
-    View { line: .None, picked: .None, listening: .None, saved: Set.new(), known: Set.new() }
+    View { line: .None, picked: .None, listening: .None, sounding: .None, saved: Set.new(), known: Set.new() }
 }
 
 pub fn View.show_message(mut v: View, phase: Phase, message: str) {
@@ -86,6 +89,7 @@ pub fn View.start(mut v: View) {
     v.taken = 0
     v.used = false
     v.copied = 0
+    v.sounding = .None
     v.off_button = false
     v.note = ""
 }
@@ -208,6 +212,9 @@ pub fn View.text(v: View) -> str {
     std.text.join(out, "\n")
 }
 
+/// How many waves this loudspeaker has now.
+pub fn View.waves_of(v: View, act: Act) -> u64 { if v.sounding is .Some(s) && s == act { v.waves } else { 2 } }
+
 /// What a copy of the text holds: the text as it stood on the screen, without readings.
 pub fn View.copyable(v: View) -> str { if v.line is .Some(line) { line.text.trim().clone() } else { v.text().trim().clone() } }
 
@@ -255,6 +262,14 @@ pub fn View.is_saved(v: View, w: Word) -> bool {
 }
 
 pub fn View.act(mut v: View, act: Act) -> Effect {
+    let effect = v.done(act)
+    // Only what is really said moves its loudspeaker's waves.
+    v.sounding = if effect is .Say(_) { .Some(act) } else { .None }
+    v.waves = 0
+    effect
+}
+
+priv fn View.done(mut v: View, act: Act) -> Effect {
     let menu = v.menu
     v.menu = false
     v.copied = 0

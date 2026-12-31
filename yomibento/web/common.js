@@ -244,19 +244,37 @@ export function pronounce(text, node) {
   a.play().catch(fallback);
 }
 
-function icon(drawn) {
-  const ns = "http://www.w3.org/2000/svg", svg = document.createElementNS(ns, "svg"), path = document.createElementNS(ns, "path");
+const DRAWN = {
+  speak: "M11 5L6 9H3v6h3l5 4V5zM15.5 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12",
+  copy: "M9 9h9a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2v-9a2 2 0 0 1 2-2zM4 16a2 2 0 0 1-1-2V5a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2",
+  done: "M5 12.5l4.5 4.5L19 7.5",
+  translate: "M3 6h10M8 3.5V6M11 6c-1 4-4 7-7.5 8.5M5 8.5c1.2 2.6 3.2 4.6 6 6M12 20.5l4.5-10 4.5 10M13.6 17h5.8",
+  remove: "M6.5 7l1 13h9l1-13M10 11v5.5M14 11v5.5|M4 7h16M9 7V4.5h6V7", // the lid moves by itself
+  edit: "M4 20l1-4.5L16.5 4 20 7.5 8.5 19zM14 6.5l3.5 3.5",
+  undo: "M8 5L4 9l4 4M4 9h10a5.5 5.5 0 0 1 0 11H9",
+  add: "M12 5v14M5 12h14",
+  close: "M6 6l12 12M18 6L6 18",
+  back: "M19 12H5M11 6l-6 6 6 6",
+};
+export function icon(name) {
+  const ns = "http://www.w3.org/2000/svg", svg = document.createElementNS(ns, "svg");
   svg.setAttribute("viewBox", "0 0 24 24");
   svg.setAttribute("class", "icon");
+  svg.dataset.icon = name;
   svg.setAttribute("aria-hidden", "true");
-  path.setAttribute("d", drawn);
-  svg.append(path);
+  for (const part of DRAWN[name].split("|")) {
+    const path = document.createElementNS(ns, "path");
+    path.setAttribute("d", part);
+    svg.append(path);
+  }
   return svg;
 }
 export function speakButton(text, label) {
   return el("button", { type: "button", class: "speak", "aria-label": label || t("Listen"), title: label || t("Listen"), onclick: e => { e.stopPropagation(); pronounce(text, e.currentTarget); } },
-    icon("M11 5L6 9H3v6h3l5 4V5zM15.5 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12"));
+    icon("speak"));
 }
+// A round button for what everybody knows by its picture; `label` is its name on hover and for a screen reader.
+export const iconButton = (name, label, { class: more = "", ...props }) => el("button", { type: "button", class: "round " + more, "aria-label": label, title: label, ...props }, icon(name));
 
 async function toClipboard(text) {
   try { return await navigator.clipboard.writeText(text); } catch { /* refused, or not a secure address */ }
@@ -272,8 +290,7 @@ async function toClipboard(text) {
 }
 export function copyButton(text) {
   let back;
-  return el("button", { type: "button", class: "speak copy", "aria-label": t("Copy"), title: t("Copy"), onclick: async e => {
-    const button = e.currentTarget;
+  const button = iconButton("copy", t("Copy"), { class: "copy", onclick: async () => {
     try {
       await toClipboard(text);
       toast(t("Copied"));
@@ -281,5 +298,7 @@ export function copyButton(text) {
       clearTimeout(back);
       back = setTimeout(() => button.classList.remove("done"), 1800);
     } catch (e) { toast(e.message); }
-  } }, icon("M9 9h9a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2v-9a2 2 0 0 1 2-2zM4 16a2 2 0 0 1-1-2V5a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2"), icon("M5 12.5l4.5 4.5L19 7.5"));
+  } });
+  button.append(icon("done"));
+  return button;
 }

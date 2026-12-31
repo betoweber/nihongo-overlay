@@ -390,7 +390,7 @@ priv fn Page.left(mut g: Page, v: View, mut fonts: Fonts, x: i64, y: i64) -> i64
     let sayable = v.line.is_none()
     if v.line is .Some(line) { for w in line.words { if !w.plain { sayable = true } } }
     if v.voice && sayable {
-        g.speaker(at, y, size, g.c.card, if v.line.is_some() { g.c.ink } else { g.c.soft }, .SayLine)
+        g.speaker(at, y, size, g.c.card, if v.line.is_some() { g.c.ink } else { g.c.soft }, .SayLine, v.waves_of(.SayLine))
         at += size + g.p(8)
     }
     if !v.copyable().is_empty() {
@@ -421,7 +421,10 @@ priv fn Page.left(mut g: Page, v: View, mut fonts: Fonts, x: i64, y: i64) -> i64
         at += size * 2 + number + g.p(8)
     }
     let comes = v.line.is_none() || v.translating || v.line is .Some(line) && !line.translation.is_empty()
-    if v.prefs.translation == "tap" && !v.revealed && comes { at += g.button(mut fonts, at, y, g.say("Translation  訳"), g.c.particle, g.c.on_mark, .Reveal) + g.p(8) }
+    if v.prefs.translation == "tap" && !v.revealed && comes {
+        g.translate(at, y, size)
+        at += size + g.p(8)
+    }
     std.num.max(at - x - g.p(8), 0)
 }
 
@@ -505,8 +508,8 @@ priv fn round_arrow(cx: i64, cy: i64, r: i64, head: i64, width: i64, color: u32,
     ]
 }
 
-/// A loudspeaker on a round button, `size` wide, with two waves in front of it.
-priv fn Page.speaker(mut g: Page, x: i64, y: i64, size: i64, back: u32, ink: u32, act: Act) {
+/// A loudspeaker on a round button, `size` wide, with two waves in front of it, or fewer while it speaks.
+priv fn Page.speaker(mut g: Page, x: i64, y: i64, size: i64, back: u32, ink: u32, act: Act, waves: u64) {
     g.fill(x, y, size, size, size / 2, back)
     let thick = std.num.max(g.p(2), 2)
     let cy = y + size / 2
@@ -520,7 +523,9 @@ priv fn Page.speaker(mut g: Page, x: i64, y: i64, size: i64, back: u32, ink: u32
         let open = half + (size * 4 / 32) * dx / std.num.max(mouth - neck, 1)
         g.scene.items.push(.Stroke { x0: neck + dx, y0: cy - open, x1: neck + dx, y1: cy + open, width: std.num.max(g.p(1), 1), color: ink })
     }
-    for wave in [size * 5 / 32, size * 9 / 32] {
+    let radii: [i64; 2] = [size * 5 / 32, size * 9 / 32]
+    for n in 0..std.num.min(waves, 2) {
+        let wave = radii[n]
         let before = on_circle(mouth, cy, wave.to_f64(), 0.0 - 50.0)
         for i in 1..6 {
             let next = on_circle(mouth, cy, wave.to_f64(), 0.0 - 50.0 + 20.0 * i.to_f64())
@@ -529,6 +534,17 @@ priv fn Page.speaker(mut g: Page, x: i64, y: i64, size: i64, back: u32, ink: u32
         }
     }
     g.scene.hits.push(Hit { x, y, w: size, h: size, act })
+}
+
+/// 文 and a letter A, the usual sign for a translation, on a round button.
+priv fn Page.translate(mut g: Page, x: i64, y: i64, size: i64) {
+    g.fill(x, y, size, size, size / 2, g.c.particle)
+    let thick = std.num.max(g.p(2), 2)
+    // From and to, in parts of 32 of the button.
+    let lines: [(i64, i64, i64, i64); 8] = [(7, 11, 17, 11), (12, 8, 12, 11), (15, 11, 13, 15), (13, 15, 8, 19), (9, 13, 11, 16), (11, 16, 15, 18), (16, 24, 20, 14), (20, 14, 24, 24)]
+    for l in lines { g.scene.items.push(.Stroke { x0: x + size * l.0 / 32, y0: y + size * l.1 / 32, x1: x + size * l.2 / 32, y1: y + size * l.3 / 32, width: thick, color: g.c.on_mark }) }
+    g.scene.items.push(.Stroke { x0: x + size * 18 / 32, y0: y + size * 21 / 32, x1: x + size * 22 / 32, y1: y + size * 21 / 32, width: thick, color: g.c.on_mark })
+    g.scene.hits.push(Hit { x, y, w: size, h: size, act: .Reveal })
 }
 
 /// Two sheets of paper, one over the other, on a round button. Once the text has been copied they shrink
@@ -883,7 +899,7 @@ priv fn Page.ladder(mut g: Page, v: View, mut fonts: Fonts, w: Word, x: i64, wid
         g.text(at, g.y + g.p(if under { 56 } else { 27 }), small, ink, r.meaning)
         // Each step is heard by itself: the whole row answers.
         if v.voice {
-            g.speaker(x + wide - g.p(40), g.y + g.p(4), g.p(32), if last { g.c.primary } else { g.c.card }, ink, .SayRung(i))
+            g.speaker(x + wide - g.p(40), g.y + g.p(4), g.p(32), if last { g.c.primary } else { g.c.card }, ink, .SayRung(i), v.waves_of(.SayRung(i)))
             g.scene.hits.push(Hit { x, y: g.y, w: wide, h: height, act: .SayRung(i) })
         }
         g.y += height
@@ -939,7 +955,7 @@ priv fn Page.heading(mut g: Page, v: View, mut fonts: Fonts, w: Word, current: u
         after += fonts.width(reading, mid) + g.p(12)
     }
     // How it sounds, beside how it reads.
-    if v.voice { g.speaker(after, g.y, size, g.c.card, g.c.ink, .Say) }
+    if v.voice { g.speaker(after, g.y, size, g.c.card, g.c.ink, .Say, v.waves_of(.Say)) }
     g.y += g.p(36)
     if !reading.is_empty() && !beside { g.wrapped(mut fonts, x, g.inner, 24, 16, g.c.soft, reading) }
     g.y += g.p(4)

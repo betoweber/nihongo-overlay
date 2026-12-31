@@ -265,16 +265,15 @@ async function toClipboard(text) {
   try { if (!document.execCommand("copy")) throw new Error(t("The text could not be copied.")); } finally { document.removeEventListener("copy", give, true); }
 }
 export function copyButton(text) {
-  const sheets = "M9 9h9a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2v-9a2 2 0 0 1 2-2zM4 16a2 2 0 0 1-1-2V5a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2", tick = "M5 12.5l4.5 4.5L19 7.5";
   let back;
-  return el("button", { type: "button", class: "speak", "aria-label": t("Copy"), title: t("Copy"), onclick: async e => {
+  return el("button", { type: "button", class: "speak copy", "aria-label": t("Copy"), title: t("Copy"), onclick: async e => {
     const button = e.currentTarget;
     try {
       await toClipboard(text);
       toast(t("Copied"));
-      button.replaceChildren(icon(tick));
+      button.classList.add("done");
       clearTimeout(back);
-      back = setTimeout(() => button.replaceChildren(icon(sheets)), 2000);
+      back = setTimeout(() => button.classList.remove("done"), 1800);
     } catch (e) { toast(e.message); }
-  } }, icon(sheets));
+  } }, icon("M9 9h9a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2v-9a2 2 0 0 1 2-2zM4 16a2 2 0 0 1-1-2V5a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2"), icon("M5 12.5l4.5 4.5L19 7.5"));
 }

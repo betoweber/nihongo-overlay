@@ -33,8 +33,8 @@ pub struct View {
     pub taken: u64 = 0
     /// Whether anything was done with this text: a word looked up, a sound, its translation, a line more or less.
     pub used: bool = false
-    /// Whether the last thing done was to copy the text.
-    pub copied: bool = false
+    /// How far the button to copy has turned into a tick, 0 to 100.
+    pub copied: u64 = 0
     /// A short warning under the line.
     pub note: str = ""
     pub line: Option<Line>
@@ -85,7 +85,7 @@ pub fn View.start(mut v: View) {
     v.translating = false
     v.taken = 0
     v.used = false
-    v.copied = false
+    v.copied = 0
     v.off_button = false
     v.note = ""
 }
@@ -257,7 +257,7 @@ pub fn View.is_saved(v: View, w: Word) -> bool {
 pub fn View.act(mut v: View, act: Act) -> Effect {
     let menu = v.menu
     v.menu = false
-    v.copied = false
+    v.copied = 0
     if act is .Word(_) || act == .Reveal || act == .SayLine || act == .Copy { v.used = true }
     match act {
         .Word(i) => {

@@ -1,5 +1,5 @@
 // What was read in games, newest first. The words of a line open their meaning, as in the overlay.
-import { api, art, day, debounce, el, failed, heading, ja, locale, memory, onReach, pair, plural, reconcile, remove, ruby, segmented, speakButton, t, toast, upTo } from "./common.js";
+import { api, art, day, debounce, el, failed, heading, ja, locale, memory, onReach, pair, plural, pronounce, reconcile, remove, ruby, segmented, speakButton, t, toast, upTo } from "./common.js";
 import { kanjiBlock, senses } from "./entry.js";
 import { kanaField } from "./kana-input.js";
 
@@ -86,10 +86,15 @@ export default async function lines(box, app) {
     return [el("p", { class: "line tiles", lang: "ja" }, s.words.map(tile)), place];
   }
 
+  // All of the line at once; only where its words are there to give the readings.
+  const listen = s => s.words && el("button", { type: "button", class: "listen", onclick: e => pronounce(s.words.map(spoken).join(""), e.currentTarget) },
+    el("span", {}, ja("聞く"), " ", t("Listen")));
+
   const row = s => el("li", {}, ...text(s),
-    s.translation ? el("button", { class: "translation", onclick: e => e.currentTarget.classList.toggle("shown") },
-      el("span", { class: "ask" }, ja("訳"), " ", t("Show translation")), el("span", { class: "said" }, s.translation))
-      : el("p", { class: "soft translation" }, t("No translation.")),
+    el("div", { class: "line-actions" }, listen(s),
+      s.translation ? el("button", { class: "translation", onclick: e => e.currentTarget.classList.toggle("shown") },
+        el("span", { class: "ask" }, ja("訳"), " ", t("Show translation")), el("span", { class: "said" }, s.translation))
+        : el("p", { class: "soft translation" }, t("No translation."))),
     el("p", { class: "soft meta" }, el("span", {}, [day(s.at), s.seen > 1 && plural(s.seen, "read {n} time", "read {n} times")].filter(Boolean).join(" · ")),
       el("button", { class: "quiet danger", "aria-label": t("Remove this line"), onclick: () => remove("sentences/" + encodeURIComponent(s.id), t("Line removed"), refresh) }, t("Remove"))));
 

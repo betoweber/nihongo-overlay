@@ -830,6 +830,13 @@ test "the loudspeaker says the entry's reading, and particles as they sound" {
     assert match v.act(.Say) { .Say(text) => text == "わ", _ => false }
 }
 
+test "the whole text is said in kana, with particles as they sound" {
+    let v = View.new()
+    let words: Vec<Word> = [Word { surface: "村", kana: "むら", r#type: "名詞" }, Word { surface: "は", r#type: "助詞" }, Word { surface: "\"…！？" }]
+    v.line = .Some(Line { text: "村は…！？", words })
+    assert match v.act(.SayLine) { .Say(text) => text == "むらわ …！？", _ => false }
+}
+
 test "stepping through the meanings keeps the strip as tall and the arrows in sight" {
     provide { FreeType, Native, std.Unsafe } {
         let fonts = Fonts.fake()

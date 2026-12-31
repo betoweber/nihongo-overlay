@@ -101,6 +101,7 @@ SINGLES = {
     "わ": "wa", "ゐ": "i",  "ゑ": "e",  "を": "o",  "ん": "ɴ",
     "ゔ": "bɯ", "っ": "ʔ",  "ー": "ː",
     "、": ",",  "。": ".",  "・": " ",  " ": " ",   "　": " ",
+    "！": "!",  "？": "?",  "!": "!",  "?": "?",  "…": ",",
 }
 
 
@@ -390,7 +391,7 @@ def _play(path):
 
 def say(text):
     """Pronounce `text` aloud and return when it is over."""
-    text = text.strip()[:120]
+    text = text.strip()[:400]
     kind, audio = _from_study(text)
     if not audio:
         kind, audio = speak_audio(text)

@@ -99,6 +99,7 @@ priv fn exact(english: str) -> str {
         "Quit Yomibento  終了" => "Fechar o Yomibento  終了",
         "Hide other text" => "Ocultar outros textos",
         "Show translation  訳" => "Mostrar tradução  訳",
+        "Listen  聞く" => "Ouvir  聞く",
         "Translating…" => "Traduzindo…",
         "automatic" => "automática",
 

@@ -497,7 +497,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._json({"hosted": app.hosted, "sync": app.sync_state, "progress": store.progress(), "level": settings["level"], "theme": config.theme(settings), "language": config.language(settings), "version": update.VERSION, "update": app.updates.facts()["latest"] if app.updates else "",
                                "overlay": not app.hosted and bool(config.overlay_program()), "speech": speech.available()})
         if route == ("GET", "speak"):
-            text = query.get("text", "").strip()[:120]
+            text = query.get("text", "").strip()[:400]
             if not text:
                 raise Problem(400, "Bad request.")
             if not speech.available():

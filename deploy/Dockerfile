@@ -18,6 +18,7 @@ FROM docker.io/library/python:3.13-slim
 RUN pip install --no-cache-dir fsrs==6.3.5 && useradd --uid 10001 app && mkdir /data && chown app /data
 WORKDIR /app
 COPY yomibento yomibento
+COPY packaging/version.txt packaging/
 COPY --from=voice /voice /app/voice
 COPY --from=dictionary /build/dictionary.sqlite /app/dictionary.sqlite
 ENV YOMIBENTO_DATA=/data YOMIBENTO_DICTIONARY=/app/dictionary.sqlite YOMIBENTO_VOICE=/app/voice YOMIBENTO_PORT=8777 PYTHONUNBUFFERED=1

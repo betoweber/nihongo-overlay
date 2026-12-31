@@ -235,7 +235,7 @@ export default async function settings(box, app) {
       looks(),
       computer?.listens ? keys() : null,
       hosted ? null : starts(),
-      hosted ? null : online(),
+      hosted ? section(t("Online copy"), "同期", el("p", {}, el("b", {}, t("Version {version}", { version: app.state.version })))) : online(),
       hosted ? null : updates(),
       app.kana() ? null : section(t("Kana"), "かな", el("p", {}, el("a", { href: "#kana" }, t("Kana practice and chart")))),
       section(t("Your data"), "書き出し", el("p", { class: "soft" }, t("Take your words with you. Restoring adds what is missing and changes nothing else.")),

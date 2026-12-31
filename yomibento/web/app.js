@@ -50,7 +50,7 @@ function menu() {
       el("li", { class: "nav-" + id }, el("a", { href: "#" + id, "aria-current": id === current ? "page" : false },
         ja(jp), el("span", {}, t(name)), id === "practice" && progress.due > 0 ? el("span", { class: "due", "aria-label": t(", {n} due", { n: progress.due }) }, progress.due > 999 ? "999+" : progress.due) : null,
         id === "settings" && app.state.update ? el("span", { class: "fresh" }, el("span", { class: "sr" }, t(", there is a new version"))) : null)))),
-    el("p", { class: "sync" + (sync.error ? " error" : "") }, sync.error ? t("Not synced: {error}", { error: told(sync.error) }) : sync.on ? t("Synced") : hosted ? t("Online copy") : ""));
+    el("p", { class: "sync" + (sync.error ? " error" : "") }, sync.error ? t("Not synced: {error}", { error: told(sync.error) }) : sync.on ? t("Synced") : hosted ? app.state.version : ""));
 }
 
 const title = page => document.title = `${t(page[2])} · ${NAME}`;

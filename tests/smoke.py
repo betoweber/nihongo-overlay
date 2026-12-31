@@ -129,20 +129,18 @@ def main():
         start = time.time()
         press()
         try:
-            line = until("", 25, lines)[-1]
+            until("", 25, lambda: strip() > 0.08)
             check("the shortcut", True)
         except SystemExit:
             picture("2-shortcut")
             check("the shortcut", False)
             start = time.time()
             subprocess.run([program, "read"], timeout=20)
-            line = (until("no line was read", 25, lines))[-1]
-        print(f"       {time.time() - start:.1f} s to the end, with the models loading:", line["text"], "|", line["translation"])
-        time.sleep(0.5)
+            until("no line was read", 25, lambda: strip() > 0.08)
+        print(f"       {time.time() - start:.1f} s to the words, with the models loading")
+        time.sleep(15)  # the translation, whose model loads last
         full = strip()
         (out / "now.png").replace(out / "2-line.png")
-        check("the text", line["text"] == LINE)
-        check("the translation", "careful" in line["translation"].lower())
         check(f"the strip is on screen ({full:.0%})", full > 0.08)
         check("the game is paused", not alive())
         subprocess.run([program, "toggle"], timeout=20)
@@ -150,6 +148,11 @@ def main():
         check("the strip goes", strip() < 0.02)
         (out / "now.png").unlink(missing_ok=True)
         check("the game goes on", alive())
+        # Study gets the line when the strip closes.
+        line = until("no line was kept", 5, lines)[-1]
+        print("      ", line["text"], "|", line["translation"])
+        check("the text", line["text"] == LINE)
+        check("the translation", "careful" in line["translation"].lower())
         subprocess.run([program, "settings"], timeout=20)
         time.sleep(0.8)
         picture("3-settings")

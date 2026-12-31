@@ -246,6 +246,33 @@ class Local(unittest.TestCase):
         self.until(lambda: not (self.data / "inbox.jsonl").exists() and not (self.data / "inbox.taking").exists())
         self.assertEqual(server.get("/api/words")["total"], 0)
 
+    def test_a_passage_is_kept_once(self):
+        server = self.start()
+        kept = lambda: [(s["text"], s["translation"], s["seen"]) for s in server.get("/api/sentences")["sentences"]]
+        one, two, three = "創造に まるばつ なんてない", "クリームで会いにいけますか", "今なら会いにいけますか"
+        self.append({"type": "line", "at": 1000, "text": f"{one}\n{two}", "translation": "a"}, {"type": "line", "at": 1001, "text": "まる"})
+        self.until(lambda: kept() == [("まる", "", 1), (f"{one}\n{two}", "a", 1)])
+        # The same without its spaces, and then with one row more.
+        self.append({"type": "line", "at": 1002, "text": f"{one}\n{two}".replace(" ", "")})
+        self.until(lambda: kept()[0] == (f"{one}\n{two}".replace(" ", ""), "a", 2))
+        self.append({"type": "line", "at": 1003, "text": f"{one}\n{two}\n{three}", "translation": "b"})
+        whole = (f"{one}\n{two}\n{three}", "b", 3)
+        self.until(lambda: kept() == [whole, ("まる", "", 1)])
+        # A part of it, twice the same, and a word that is somewhere in it.
+        part = {"type": "line", "at": 1004, "text": two, "translation": "c"}
+        self.append(part, part, {"type": "line", "at": 1005, "text": "今なら"})
+        self.until(lambda: kept() == [("今なら", "", 1), whole[:2] + (4,), ("まる", "", 1)])
+
+    def test_lines_of_older_versions_are_joined_once(self):
+        store = Store(self.data / "study.sqlite")
+        a, b = "想像に まるばつ\n冷静に 白黒でもない", "クリームで会いにいけますか"
+        for i, (text, seen) in enumerate([(a, 2), (a.replace(" ", ""), 1), (f"{a}\n{b}", 3), ("えっ", 1), (b, 1)]):
+            store.put("sentence", str(i), {"text": text, "translation": "", "seen": seen, "at": 1000 + i})
+        store.close()
+        server = self.start()
+        kept = lambda: [(s["id"], s["text"], s["seen"]) for s in server.get("/api/sentences")["sentences"]]
+        self.until(lambda: kept() == [("2", f"{a}\n{b}", 7), ("3", "えっ", 1)])
+
     def test_words_of_lines(self):
         from yomibento import lines
         asked = []

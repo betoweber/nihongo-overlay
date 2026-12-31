@@ -53,7 +53,8 @@ pub struct App {
     pub heard: u64 = 0
     /// When a passing notice goes away, or 0.
     pub until: u64 = 0
-    pub logged: str = ""
+    /// The lines of this reading that Study has been given, and the last one before it.
+    pub logged: Vec<str> = []
     pub game: Game
     pub quit: bool = false
     pub debounce: Debounce
@@ -156,12 +157,17 @@ pub fn App.draw(mut a: App) needs { Host } {
     a.y = std.num.clamp(y, min_y, max_y)
     let new_sheet_y = a.y + scene.top.to_i32()
     let picked: Option<Sheet> = .None
-    if reading && card(a.view, mut a.fonts, a.scale, widest, up ?? true) is .Some(c) {
+    if reading && card(a.view, mut a.fonts, a.scale, widest, up ?? true, false) is .Some(c) {
         let sheet = Area { x: a.x, y: new_sheet_y, w: wide, h: height.to_i32() - scene.top.to_i32() }
         let at = beside(a.monitor, sheet, scene.top.to_i32(), up ?? true, c.width.to_i32(), c.height.to_i32(), (260.0 * a.scale).to_i32(), margin.to_i32(), gap)
-        let tall = at.h.to_i64()
+        // Straight over the text the card takes the mascot's place, which moves up onto it.
+        if covers_mascot(sheet, at, a.scale) && card(a.view, mut a.fonts, a.scale, widest, up ?? true, true) is .Some(higher) {
+            scene.without_mascot()
+            c = move higher
+        }
+        let tall = at.h.to_i64() + c.top
         a.card_scroll = std.num.clamp(a.card_scroll, 0, c.height - tall)
-        picked = .Some(Sheet { scene: move c, x: at.x.to_i64(), y: at.y.to_i64(), height: tall, scroll: a.card_scroll })
+        picked = .Some(Sheet { scene: move c, x: at.x.to_i64(), y: at.y.to_i64() - c.top, height: tall, scroll: a.card_scroll })
     }
     let whole = board(Sheet { scene: move scene, x: a.x.to_i64(), y: a.y.to_i64(), height, scroll: a.scroll }, move picked)
     let canvas = whole.paint(mut a.fonts, (24.0 * a.scale).to_i64(), a.stage.see_through())
@@ -378,7 +384,7 @@ pub fn App.fail(mut a: App, text: str) needs { Host } {
 
 /// Closes the strip; a reading still under way is left to finish unheard.
 pub fn App.close(mut a: App) needs { Host } {
-    a.log_line()
+    a.log_line(a.view.line.clone())
     a.stop_listening()
     a.waiting = false
     // No picture of the screen stays, also when the worker never took it.
@@ -393,12 +399,12 @@ pub fn App.close(mut a: App) needs { Host } {
     a.game.resume()
 }
 
-/// Keeps the line that was read, for Study, once.
-priv fn App.log_line(mut a: App) needs { Host } {
-    let .Some(line) = a.view.line else { return }
-    if line.text.is_empty() || line.text == a.logged { return }
+/// Gives the line to Study, once: the one the strip closes on, and before it those that were used.
+priv fn App.log_line(mut a: App, read: Option<Line>) needs { Host } {
+    let .Some(line) = read else { return }
+    if line.text.is_empty() || a.logged.contains(line.text) { return }
     if a.add_to_inbox(std.json.encode(LineRecord { at: now_seconds(), text: line.text.clone(), translation: line.translation.clone() })) {
-        a.logged = line.text.clone()
+        a.logged.push(line.text.clone())
     } else { a.view.note = "Could not save: the line was not added to the inbox. Is the disk full?" }
 }
 
@@ -417,6 +423,7 @@ pub fn App.read(mut a: App, again: bool) needs { Host } {
     a.load_settings()
     let shown = a.stage.is_shown()
     a.close()
+    if a.logged.len() > 1 { a.logged = [a.logged[a.logged.len() - 1].clone()] }
     // The compositor needs a few frames to take the strip off before the picture.
     if shown { std.sys.Clock.sleep(std.time.millis(150)) }
     let name = target_monitor()
@@ -498,8 +505,6 @@ pub fn App.hear(mut a: App) needs { Host } {
         changed = true
         if a.view.apply(reply) {
             a.waiting = false
-            // Texts one only steps past are not kept; the one the strip closes on is.
-            if a.view.block == 0 && a.view.taken == 0 { a.log_line() }
         }
     }
     if changed && a.stage.is_shown() { a.draw() }
@@ -550,6 +555,7 @@ priv fn App.click(mut a: App, x: i64, y: i64) needs { Host } {
         return
     }
     if act is .Word(_) || act is .Page(_) { a.card_scroll = 0 }
+    let before: Option<Line> = if a.view.used { a.view.line.clone() } else { .None }
     let effect = a.view.act(act)
     match effect {
         .Redraw => a.draw()
@@ -582,7 +588,10 @@ priv fn App.click(mut a: App, x: i64, y: i64) needs { Host } {
         }
         .Analyze(text) => {
             a.scroll = 0
-            a.stay(act == .More || act == .Less)
+            let same = act == .More || act == .Less
+            // One goes on to another text: this one is kept if anything was done with it, not if one only stepped past.
+            if !same { a.log_line(before) }
+            a.stay(same)
             a.id += 1
             a.request = std.json.encode(AnalyzeRequest { id: a.id, text: text.clone(), translate: a.settings.translation != "off" })
             a.draw()

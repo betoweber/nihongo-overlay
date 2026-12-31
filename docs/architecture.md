@@ -29,7 +29,8 @@ Writers replace a file (write to a temporary name, then rename) or append one wh
 
 - `dictionary.sqlite`: read only for both (made by `yomibento/dictionary.py`, see `build` there).
 - `inbox.jsonl`: the overlay appends, Study takes. One JSON object a line, UTF-8:
-  - `{"type":"line","at":<unix seconds>,"text":"…","translation":"…"}`
+  - `{"type":"line","at":<unix seconds>,"text":"…","translation":"…"}`: the text the strip closed on, and before it those that were used (a word
+    looked up, a sound, the translation, a line more or less). Study keeps a passage once, whether more or less of it was read each time.
   - `{"type":"word","at":…,"entry":<dictionary id>,"word":"…","sentence":"…","translation":"…"}`
   Study renames the file to `inbox.taking`, imports it, deletes it. A leftover `inbox.taking` is imported first. Importing twice changes nothing.
 - `saved.txt`: Study writes, the overlay reads. One dictionary id a line, with ` known` after it for words marked as known. The overlay adds its

@@ -38,8 +38,8 @@ pub fn with_room(monitor: Area, x: i32, wide: i32, side: i32, margin: i32) -> i3
     if x <= last || x - side >= monitor.x + margin || last < monitor.x + margin { x } else { last }
 }
 
-/// Where the card of a picked word goes, for the text's sheet at `text` with `peek` pixels of the mascot over it:
-/// beside it, on the right when there is room, and along the edge that stays put; else over or under it, away
+/// Where the card of a picked word goes, for the text's sheet at `text`, with room for `peek` pixels of the mascot at
+/// the monitor's top: beside it, on the right when there is room, and along the edge that stays put; else over or under it, away
 /// from the game's text when that leaves the card `enough` room. It may be lower than `tall`, never over the sheet.
 pub fn beside(monitor: Area, text: Area, peek: i32, up: bool, wide: i32, tall: i32, enough: i32, margin: i32, gap: i32) -> Area {
     let left = monitor.x + margin
@@ -59,13 +59,13 @@ pub fn beside(monitor: Area, text: Area, peek: i32, up: bool, wide: i32, tall: i
         h = std.num.min(h, std.num.max(bottom - start, enough))
         return Area { x, y: std.num.min(start, bottom - h), w: wide, h }
     }
-    let above = text.y - peek - gap - top
+    let above = text.y - gap - std.num.max(top, monitor.y + peek)
     let under = bottom - text.y - text.h - gap
     let wanted = std.num.min(tall, enough)
     let over = if up { above >= wanted || above >= under } else { under < wanted && under < above }
     let h = std.num.max(std.num.min(tall, if over { above } else { under }), 80)
     let along = std.num.max(std.num.min(text.x, right - wide), left)
-    Area { x: along, y: if over { text.y - peek - gap - h } else { text.y + text.h + gap }, w: wide, h }
+    Area { x: along, y: if over { text.y - gap - h } else { text.y + text.h + gap }, w: wide, h }
 }
 
 /// How many rows of the text a strip from `from` to `to` covers.

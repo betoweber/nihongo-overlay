@@ -220,9 +220,7 @@ class App:
             old = self.store.get("sentence", key)
             if (old and old["at"] >= at) or (removed and removed[1].get("at", 0) >= at):
                 return
-            self.store.put("sentence", key, {k: old[k] for k in ("words", "split") if old and k in old} | {
-                "text": text, "translation": _text(row, "translation"),
-                "seen": (old or {}).get("seen", 0) + 1, "at": at})
+            self.keep_line(key, {"text": text, "translation": _text(row, "translation"), "seen": 1, "at": at})
         elif row["type"] == "word":
             if not isinstance(row["entry"], int):
                 raise ValueError("entry")
@@ -232,6 +230,42 @@ class App:
             self.save_entry(row["entry"], row, added=datetime.fromtimestamp(at, timezone.utc).isoformat())
         else:
             raise ValueError("type")
+
+    def keep_line(self, key, line):
+        """Keep a line once: with what was kept of the same passage, whether more or less of it was read then."""
+        mine, same = lines.rows(line["text"]), []
+        for s in self.store.all("sentence"):
+            theirs = lines.rows(s["text"])
+            if s["id"] == key or lines.holds(mine, theirs):
+                same.append(s)
+            elif lines.holds(theirs, mine):  # a part of what is there already
+                if line["at"] != s["at"]:  # not the same reading, imported again
+                    self.store.update("sentence", s["id"], {"seen": s.get("seen", 1) + line["seen"], "at": max(s["at"], line["at"])})
+                return
+        for s in same:
+            line["seen"] += s.get("seen", 1)
+            line["at"] = max(line["at"], s["at"])
+            if lines.rows(s["text"]) == mine:
+                line["translation"] = line["translation"] or s.get("translation", "")
+            if s["id"] == key:
+                line = {k: s[k] for k in ("words", "split") if k in s} | line
+            else:
+                self.store.delete("sentence", s["id"])
+        self.store.put("sentence", key, line)
+
+    def join_lines(self):
+        """Once: put together the lines that older versions kept several times."""
+        if self.store.state("lines_joined"):
+            return
+        rows = {s["id"]: lines.rows(s["text"]) for s in sorted(self.store.all("sentence"), key=lambda s: -s["at"])}
+        for key, mine in rows.items():
+            line = self.store.get("sentence", key)  # None when it was joined with one before
+            if line and any(k != key and (lines.holds(mine, other) or lines.holds(other, mine)) for k, other in rows.items()):
+                self.store.delete("sentence", key)
+                line.pop("id")
+                self.keep_line(key, {"seen": 1} | line)
+        self.store.state("lines_joined", 1)
+        self.touched()
 
     def split_lines(self):
         """Give the lines that have none their words. Lines the reader could not do wait until more arrive."""
@@ -249,6 +283,7 @@ class App:
     def watch_inbox(self):
         taking, failed = config.INBOX.with_name("inbox.taking"), None
         chosen = config.choices()
+        self.join_lines()
         while not self.stop.is_set():
             if (now := config.choices()) != chosen:  # a theme or language chosen in the overlay
                 chosen = now

@@ -114,6 +114,23 @@ test "readings, romaji and entries of whole words" {
     }
 }
 
+priv fn at(left: i64, top: i64, wide: i64, high: i64) -> Rect { Rect { left, top, right: left + wide, bottom: top + high } }
+
+test "the name of who speaks stays apart from what is said" {
+    // Over the box in smaller letters, in the same letters, in brackets, and with the speech in quotes.
+    assert names_speaker(["村長", "勇者よ、この村を救ってくれないか。"], [at(270, 822, 110, 46), at(262, 905, 900, 72)])
+    assert names_speaker(["ハル", "この階段を上ると、古い神社があります。"], [at(200, 780, 100, 60), at(200, 860, 860, 60)])
+    assert names_speaker(["【さくら】", "うん、行こう。"], [at(200, 780, 260, 60), at(200, 860, 340, 60)])
+    assert names_speaker(["さくら", "「うん」"], [at(200, 780, 160, 60), at(200, 860, 200, 60)])
+    // A line that goes on, a short word, an exclamation and a verse.
+    assert !names_speaker(["きょうは　いい天気だから、", "散歩に行きましょう。"], [at(300, 100, 600, 40), at(302, 144, 400, 40)])
+    assert !names_speaker(["でも", "今日はもう遅いから帰ろう。"], [at(200, 780, 100, 52), at(200, 860, 640, 60)])
+    assert !names_speaker(["えっ！", "今まで誰のところにいたの？"], [at(200, 780, 100, 60), at(200, 860, 640, 60)])
+    assert !names_speaker(["雨の夜", "君を待つ"], [at(200, 780, 180, 60), at(200, 860, 240, 60)])
+    let found = blocks([Seen { text: "村長", at: at(270, 822, 110, 46) }, Seen { text: "勇者よ、この村を救ってくれないか。", at: at(262, 880, 900, 72) }])
+    assert found.len() == 2 && found[0].text == "勇者よ、この村を救ってくれないか。" && found[1].text == "村長"
+}
+
 test "an address beside one Japanese word is not the dialogue" {
     let found = blocks([seen("自分: https://example.org/someone/status/2130000000", 100, 100, 700), seen("今日は雨ですね", 100, 400, 400)])
     assert found[0].text == "今日は雨ですね"

@@ -669,8 +669,9 @@ int32_t yomibento_shell_copy(const char *text) {
     @autoreleasepool {
         NSString *given = @(text);
         NSPasteboard *board = NSPasteboard.generalPasteboard;
+        if (!given) return 0;
         [board clearContents];
-        return given && [board setString:given forType:NSPasteboardTypeString];
+        return [board setString:given forType:NSPasteboardTypeString];
     }
 }
 int32_t yomibento_shell_startup(int32_t on) {

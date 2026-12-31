@@ -552,10 +552,10 @@ priv fn Page.sheets(mut g: Page, x: i64, y: i64, size: i64, turned: u64) {
             g.fill(sx + thick, sy + thick, w - thick * 2, h - thick * 2, g.p(1), g.c.card)
         }
     }
-    if t > 25 {
+    if t > 15 {
         // The short side down, then the long one up.
         let points: [(i64, i64); 3] = [(x + size * 9 / 32, y + size * 16 / 32), (x + size * 14 / 32, y + size * 21 / 32), (x + size * 23 / 32, y + size * 11 / 32)]
-        let part: [i64; 2] = [std.num.min((t - 25) * 4, 100), std.num.clamp((t - 50) * 2, 0, 100)]
+        let part: [i64; 2] = [std.num.min((t - 15) * 3, 100), std.num.clamp((t - 50) * 2, 0, 100)]
         for i in 0..2 {
             if part[i] == 0 { continue }
             let from = points[i]

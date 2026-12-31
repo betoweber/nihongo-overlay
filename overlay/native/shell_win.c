@@ -609,19 +609,20 @@ int32_t yomibento_shell_say(const char *data, const char *text) {
     return 1;
 }
 int32_t yomibento_shell_copy(const char *text) {
-    int n = MultiByteToWideChar(CP_UTF8, 0, text, -1, 0, 0), open = 0;
+    int n = MultiByteToWideChar(CP_UTF8, 0, text, -1, 0, 0), open = 0, lines = 0;
     HGLOBAL held;
     wchar_t *given, *at;
     if (n <= 0) return 0;
     wchar_t *plain = malloc((size_t)n * sizeof(wchar_t));
     if (!plain) return 0;
     MultiByteToWideChar(CP_UTF8, 0, text, -1, plain, n);
-    /* Twice the room: older programs know a new line only as two characters. */
-    held = GlobalAlloc(GMEM_MOVEABLE, (size_t)n * 2 * sizeof(wchar_t));
+    /* Older programs know a new line only as two characters. */
+    for (int i = 0; i < n; i++) lines += plain[i] == L'\n' && (!i || plain[i - 1] != L'\r');
+    held = GlobalAlloc(GMEM_MOVEABLE, ((size_t)n + (size_t)lines) * sizeof(wchar_t));
     at = given = held ? GlobalLock(held) : 0;
     if (given) {
         for (int i = 0; i < n; i++) {
-            if (plain[i] == L'\n') *at++ = L'\r';
+            if (plain[i] == L'\n' && (!i || plain[i - 1] != L'\r')) *at++ = L'\r';
             *at++ = plain[i];
         }
         GlobalUnlock(held);

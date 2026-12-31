@@ -579,7 +579,7 @@ priv fn App.click(mut a: App, x: i64, y: i64) needs { Host } {
             let given = a.stage.give(text)
             a.copied_at = if given { std.sys.Clock.now() } else { 0 }
             a.view.copied = if given { 1 } else { 0 }
-            a.view.note = if given { "" } else { "The text could not be copied." }
+            if !given { a.view.note = NOT_COPIED } else if a.view.note == NOT_COPIED { a.view.note = "" }
             a.draw()
         }
         .Settings => a.open_settings()
@@ -766,7 +766,7 @@ pub fn App.patience(a: App) -> i32 needs { Host } {
     if a.anim_start != 0 { return 16 }
     if a.copied_at != 0 {
         let past = std.sys.Clock.now() - a.copied_at
-        return if past < TICK_NS || past >= TICK_STAYS { 16 } else { ((TICK_STAYS - past) / 1000000 + 1).to_i64().to_i32() }
+        return if past < TICK_NS || past >= TICK_STAYS { 16 } else { std.num.min((TICK_STAYS - past) / 1_000_000 + 1, 1000).to_i64().to_i32() }
     }
     if a.until == 0 && a.listen_until == 0 && !a.waiting && !a.game.frozen() { return -1 }
     1000
@@ -798,6 +798,8 @@ priv fn App.step_anim(mut a: App, now: u64) needs { Host } {
         a.slide(cy)
     }
 }
+
+priv const NOT_COPIED: str = "The text could not be copied."
 
 /// How long the button to copy takes to turn into a tick, and when it turns back.
 pub const TICK_NS: u64 = 280_000_000

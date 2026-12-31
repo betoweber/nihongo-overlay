@@ -14,7 +14,7 @@ let kept = "";
 // The text of a piece of this page without readings, buttons and hidden translations, each paragraph on a line of its own.
 function selected(piece, covered) {
   if (covered) for (const hidden of piece.querySelectorAll(".translation:not(.shown)")) hidden.remove();
-  for (const extra of piece.querySelectorAll("rt, .over, .speak, .ask, .meta, .pages, .card-save, .close")) extra.remove();
+  for (const extra of piece.querySelectorAll("rt, .over, .speak, .ask, .untranslated, .meta, .pages, .card-save, .close")) extra.remove();
   for (const space of piece.querySelectorAll("[data-text]")) space.textContent = space.dataset.text;
   for (const block of piece.querySelectorAll("p, li, .said, .card-head")) block.append("\n");
   return piece.textContent.replace(/\n{2,}/g, "\n").trim();
@@ -127,19 +127,24 @@ export default async function lines(box, app) {
     el("div", { class: "line-actions" }, listen(s), copyButton(s.text),
       s.translation ? el("button", { class: "translation", onclick: e => e.currentTarget.classList.toggle("shown") },
         el("span", { class: "ask" }, ja("訳"), " ", t("Show translation")), el("span", { class: "said" }, s.translation))
-        : el("p", { class: "soft translation" }, t("No translation."))),
+        : el("p", { class: "soft translation untranslated" }, t("No translation."))),
     el("p", { class: "soft meta" }, el("span", {}, [day(s.at), s.seen > 1 && plural(s.seen, "read {n} time", "read {n} times")].filter(Boolean).join(" · ")),
       el("button", { class: "quiet danger", "aria-label": t("Remove this line"), onclick: () => remove("sentences/" + encodeURIComponent(s.id), t("Line removed"), refresh) }, t("Remove"))));
 
   // What was selected with the mouse, as it was on the screen: the page has a box for each word and its reading above.
-  list.addEventListener("copy", e => {
+  const copying = e => {
     const chosen = getSelection();
-    if (!chosen.rangeCount || chosen.isCollapsed || e.target.closest?.("input")) return;
-    const text = selected(chosen.getRangeAt(0).cloneContents(), list.classList.contains("covered"));
+    if (!chosen.rangeCount || chosen.isCollapsed || !chosen.getRangeAt(0).intersectsNode(list) || e.target.closest?.("input") || e.target.closest?.("textarea")) return;
+    // Of a selection that goes past the lines, such as all of the page, only the lines.
+    const part = chosen.getRangeAt(0).cloneRange();
+    if (!list.contains(part.startContainer)) part.setStart(list, 0);
+    if (!list.contains(part.endContainer)) part.setEnd(list, list.childNodes.length);
+    const text = selected(part.cloneContents(), list.classList.contains("covered"));
     if (!text) return;
     e.preventDefault();
     e.clipboardData.setData("text/plain", text);
-  });
+  };
+  document.addEventListener("copy", copying);
 
   function put(rows, all) {
     loaded = rows;
@@ -179,5 +184,5 @@ export default async function lines(box, app) {
   box.replaceChildren(heading("台詞", t("Lines"), views), page);
   const stop = onReach(end, () => !end.hidden && load());
   await load(true);
-  return { leave: stop, refresh };
+  return { leave: () => { stop(); document.removeEventListener("copy", copying); }, refresh };
 }

@@ -260,9 +260,15 @@ export function speakButton(text, label) {
 
 async function toClipboard(text) {
   try { return await navigator.clipboard.writeText(text); } catch { /* refused, or not a secure address */ }
-  const give = e => { e.preventDefault(); e.stopImmediatePropagation(); e.clipboardData.setData("text/plain", text); };
-  document.addEventListener("copy", give, true);
-  try { if (!document.execCommand("copy")) throw new Error(t("The text could not be copied.")); } finally { document.removeEventListener("copy", give, true); }
+  // The old way copies only what is selected in the page.
+  const before = document.activeElement, held = el("textarea", { class: "sr", readonly: true });
+  held.value = text;
+  document.body.append(held);
+  held.select();
+  const done = document.execCommand("copy");
+  held.remove();
+  before?.focus({ preventScroll: true });
+  if (!done) throw new Error(t("The text could not be copied."));
 }
 export function copyButton(text) {
   let back;

@@ -14,7 +14,8 @@ SENTENCE = {id, text, translation, seen: int, at: unix seconds,
 ENTRY    = {id: int, kanji: [str], kana: [str], common: bool,
             senses: [{pos: [str], pos_text: [str], misc: [str], misc_text: [str], gloss: [str], info: [str], example: [ja, en]|null}]}
 
-GET    /api/state                  {hosted: bool, sync: {on: bool, error?: str}, level: ""|beginner|intermediate|advanced|fluent,
+GET    /api/state                  {hosted: bool, sync: {on: bool, error?: str, version?: str (of the online copy, "" when it does not say),
+                                    update?: ""|updating (it is getting this version)|rebuild (it cannot, by itself)}, level: ""|beginner|intermediate|advanced|fluent,
                                     theme: grape|tako|matcha|milk|plain, language: en|pt, version: str, update: ""|str (a newer version there is),
                                     overlay: bool (the overlay is installed; false when hosted),
                                     report: bool (a problem was told in the overlay and its page has not been left yet),
@@ -76,7 +77,8 @@ GET    /api/export/anki, /api/export/json        downloads
 POST   /api/import                 {data: what /api/export/json gave} -> {count}. Adds the rows that are missing, replaces nothing.
 POST   /api/window                 {} -> {shown: bool}. Used by a second "yomibento study" (local only).
 POST   /api/login                  {password} sets the cookie (hosted only)
-POST   /api/sync                   {rows, since, choices} -> {rows, choices: {theme|language|level: [value, when chosen in ms]}, id: of this database, last: its newest seq} (hosted only)
+POST   /api/sync                   {rows, since, choices, version: of the app} -> {rows, choices: {theme|language|level: [value, when chosen in ms]}, id: of this database, last: its newest seq,
+                                    version, update: ""|updating|rebuild (online.py)} (hosted only)
 """
 import base64
 import hashlib
@@ -94,7 +96,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from socketserver import TCPServer
 from urllib.parse import parse_qs, unquote, urlparse
 
-from . import config, convert, dictionary, lines, report, speech, startup, update
+from . import config, convert, dictionary, lines, online, report, speech, startup, update
 from .kana import from_romaji, has_kanji, hiragana, romaji
 from .store import Store
 
@@ -119,6 +121,7 @@ class App:
         self.changed, self.stop, self.failures = threading.Event(), threading.Event(), {}
         self.new_lines = True  # there may be lines without their words
         self.updates = None if hosted else update.Updates(lambda: self.tell("update", self.updates.facts()))
+        self.follower = online.Follower() if hosted else None
         self.report = None  # the text and the picture of a problem told in the overlay
         self.show = None  # opens or raises the window, when this process has one
         self.seen = time.monotonic()  # when a page last asked for something
@@ -152,6 +155,7 @@ class App:
                 print("could not write saved.txt:", repr(error), flush=True)
 
     def sync_forever(self):
+        begun = 0  # when the online copy began to update itself
         while not self.stop.is_set():
             self.changed.clear()
             state = {"on": False}
@@ -166,13 +170,19 @@ class App:
                     if self.store.arrived:
                         self.store.arrived = False
                         self.tell("study")
+                if state.get("update") == "updating":
+                    begun = begun or time.monotonic()
+                elif state.get("error") and begun and time.monotonic() - begun < 180:
+                    state = self.sync_state  # it is starting again as the new version
+                else:
+                    begun = 0
                 if state != self.sync_state:
                     self.sync_state = state
                     self.tell("sync", state)
             except Exception as error:
                 if not self.stop.is_set():
                     print("sync:", repr(error), flush=True)
-            self.changed.wait(60)
+            self.changed.wait(10 if begun else 60)
             self.stop.wait(2)
 
     # Words
@@ -717,7 +727,8 @@ class Handler(BaseHTTPRequestHandler):
                 app.tell("study")
             if config.take(body.get("choices")):
                 app.tell("settings")
-            return self._json({"rows": store.changes(since), "choices": config.choices(), "id": store.state("id"), "last": store.last()})
+            return self._json({"rows": store.changes(since), "choices": config.choices(), "id": store.state("id"), "last": store.last(),
+                               "version": update.VERSION, "update": app.follower.follow(body.get("version"))})
         if route == ("POST", "window") and not app.hosted:
             if app.show:
                 app.show()
@@ -768,8 +779,10 @@ def serve(hosted=False, window=None):
     server = Server(("0.0.0.0" if hosted else "127.0.0.1", config.PORT), handler)
     app = handler.app = App(hosted, password)
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
-    jobs = [] if hosted else [app.watch_inbox, app.sync_forever, app.updates.watch]
-    if not hosted:
+    jobs = [app.follower.came_up] if hosted else [app.watch_inbox, app.sync_forever, app.updates.watch]
+    if hosted:
+        app.follower.quit = server.shutdown
+    else:
         app.write_saved()
         app.updates.quit = server.shutdown
     if window:

@@ -21,7 +21,7 @@ COPY yomibento yomibento
 COPY packaging/version.txt packaging/
 COPY --from=voice /voice /app/voice
 COPY --from=dictionary /build/dictionary.sqlite /app/dictionary.sqlite
-ENV YOMIBENTO_DATA=/data YOMIBENTO_DICTIONARY=/app/dictionary.sqlite YOMIBENTO_VOICE=/app/voice YOMIBENTO_PORT=8777 PYTHONUNBUFFERED=1
+ENV YOMIBENTO_DATA=/data YOMIBENTO_DICTIONARY=/app/dictionary.sqlite YOMIBENTO_VOICE=/app/voice YOMIBENTO_PROGRAM=/data/program YOMIBENTO_PORT=8777 PYTHONUNBUFFERED=1
 USER app
 VOLUME /data
 EXPOSE 8777

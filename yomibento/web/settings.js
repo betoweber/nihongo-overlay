@@ -56,7 +56,7 @@ export default async function settings(box, app) {
   function online() {
     const url = el("input", { id: "sync-url", type: "url", value: s.sync_url, placeholder: "https://" });
     const password = el("input", { id: "sync-password", type: "password", autocomplete: "off", placeholder: s.sync_password ? t("Saved. Leave empty to keep it") : "" });
-    const { on, error } = app.state.sync;
+    const { on, error, version, update } = app.state.sync;
     return section(t("Online copy"), "同期",
       el("p", { class: "soft" }, t("Keeps your words and progress on your own server too, so you can practise on a phone.")),
       el("form", { class: "stacked", onsubmit: e => {
@@ -67,7 +67,9 @@ export default async function settings(box, app) {
         el("label", { for: "sync-password" }, t("Password")), password,
         el("div", { class: "actions" }, el("button", { class: "primary" }, t("Save")),
           s.sync_url && el("button", { type: "button", onclick: () => set({ sync_url: "", sync_password: "" }, msg("Online copy turned off")) }, t("Turn off")))),
-      el("p", { class: error ? "error" : "soft", role: "status" }, error ? t("Not synced: {error}", { error: told(error) }) : on ? t("Synced.") : s.sync_url ? t("Waiting for the first sync.") : t("Off.")));
+      el("p", { class: error ? "error" : "soft", role: "status" }, error ? t("Not synced: {error}", { error: told(error) }) : update === "updating" ? t("The online copy is getting this version too. It takes a moment.")
+        : update === "rebuild" ? t("Synced, but the online copy is an older version. Build it again on your server, as the README says.")
+        : on ? [t("Synced."), version && " " + t("Version {version}", { version })] : s.sync_url ? t("Waiting for the first sync.") : t("Off.")));
   }
 
   const file = el("input", { type: "file", accept: ".json,application/json", hidden: true, onchange: async () => {

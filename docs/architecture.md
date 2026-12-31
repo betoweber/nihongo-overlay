@@ -129,6 +129,10 @@ A word is what `yomibento/japanese.py` `analyze` returns today:
 `python -m yomibento study` opens its own window (Python server on `127.0.0.1:8777`, pages from `yomibento/web/`), `python -m yomibento host` is the online copy.
 It reads no screen and translates nothing; its only model is the voice, loaded when a word is first listened to. The data lives in `study.sqlite`; the online copy syncs rows (`store.py`, `sync.py`).
 
+The online copy follows the app's version (`online.py`): at each exchange the app says which one it is, and an older copy downloads that release's
+`Yomibento-online.tar.gz` into its data folder and goes on as it. Python, the dictionary and the voice stay those of the image, so what a new version needs
+of them has to be asked for in `online.check`, which that version runs before it takes over.
+
 ## What people download
 
 `packaging/bundle.py` makes one package for each system: `Yomibento-Setup-x86_64.exe` (NSIS), `Yomibento-x86_64.AppImage` and the archive

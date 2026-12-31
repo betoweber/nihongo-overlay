@@ -216,6 +216,8 @@ export default {
   "Online copy turned off": "Cópia online desativada",
   "Turn off": "Desativar",
   "Synced.": "Sincronizado.",
+  "The online copy is getting this version too. It takes a moment.": "A cópia online também está recebendo esta versão. Leva um instante.",
+  "Synced, but the online copy is an older version. Build it again on your server, as the README says.": "Sincronizado, mas a cópia online está em uma versão mais antiga. Monte-a de novo no seu servidor, como diz o README.",
   "Waiting for the first sync.": "Aguardando a primeira sincronização.",
   "Off.": "Desativada.",
   "Added {n} missing item": "{n} item que faltava foi adicionado",

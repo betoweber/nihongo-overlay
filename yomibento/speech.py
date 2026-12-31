@@ -189,9 +189,13 @@ def kana_clip(text):
     return path.read_bytes() if path.is_file() else None
 
 
-def available():
+def has_model():
     model, voice = _model_paths()
-    return (_ort_lib_path().is_file() and model.is_file() and voice.is_file()) or (config.WEB / "audio/a.mp3").is_file()
+    return _ort_lib_path().is_file() and model.is_file() and voice.is_file()
+
+
+def available():
+    return has_model() or (config.WEB / "audio/a.mp3").is_file()
 
 
 class _ApiBase(ctypes.Structure):

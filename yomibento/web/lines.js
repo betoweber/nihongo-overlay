@@ -84,7 +84,7 @@ export default async function lines(box, app) {
       el("div", { class: "card-head" },
         el("div", { class: "card-word" }, ruby(w.surface, w.kana, "headword"), app.romaji() && w.romaji ? el("span", { class: "romaji" }, w.romaji) : ""),
         speakButton(spoken(w), t("Listen")), pages, save,
-        el("button", { class: "quiet close", "aria-label": t("Close"), onclick: close }, "✕")),
+        iconButton("close", t("Close"), { class: "quiet close", onclick: close })),
       notes.length ? el("ul", { class: "notes" }, notes.map(([text, note]) => el("li", {}, ja(text), " ", inMine(note)))) : "",
       steps ? ladder(steps, spoken(w)) : "",
       body);

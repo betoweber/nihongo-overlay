@@ -111,8 +111,9 @@ kbd{display:inline-block;min-width:1.7em;padding:0 6px;border:1px solid;border-r
 .segmented button[aria-pressed=true]{background:var(--accent);color:var(--on-accent)}
 .actions{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
 .tag{font:600 12px/1.7 var(--round);background:var(--t-mint);border-radius:999px;padding:0 10px 2px}
-.speak,.round{min-width:38px;min-height:38px;width:38px;height:38px;padding:0;border-radius:50%;color:var(--accent);background:var(--surface);border-color:var(--line)}
+.speak,.round{min-width:44px;min-height:44px;width:44px;height:44px;padding:0;border-radius:50%;color:var(--accent);background:var(--surface);border-color:var(--line)}
 .round.round{padding:0}
+.round.primary,.round.primary:hover:not(:disabled){background:var(--primary);border-color:var(--primary-deep);color:var(--on-primary)}
 .actions .round,.button.round{width:var(--tap);height:var(--tap)}
 .speak:hover,.round:hover:not(:disabled){border-color:var(--accent);background:var(--wash)}
 /* The sheets shrink away while the tick is drawn, and the other way round. */
@@ -130,7 +131,7 @@ kbd{display:inline-block;min-width:1.7em;padding:0 6px;border:1px solid;border-r
 .round:is(:hover,:focus-visible):not(:disabled) [data-icon=undo]{rotate:-35deg}
 .round:is(:hover,:focus-visible) [data-icon=add]{rotate:90deg}
 .round:is(:hover,:focus-visible):not(:disabled) [data-icon=back]{translate:-3px 0}
-.round:is(:hover,:focus-visible):not(:disabled) [data-icon=translate],.ask[aria-expanded=true] [data-icon=translate]{scale:1.14}
+.round:is(:hover,:focus-visible):not(:disabled) [data-icon=translate]{scale:1.14}
 .round:not(.copy):active:not(:disabled) .icon.icon{scale:.8}
 .button.just-saved{animation:saved-in .35s var(--ease)}
 @keyframes saved-in{from{scale:.85;opacity:.3}}
@@ -228,7 +229,7 @@ h1 .tr{margin:0;padding:0 14px 1px;border-radius:999px;background:var(--t);color
 @keyframes toast-in{from{opacity:0;translate:0 14px}to{opacity:1;translate:0 0}}
 @keyframes float{0%,100%{translate:0 0}50%{translate:0 -5px}}
 .nothing .art,.alone>.art{animation:float 3.8s ease-in-out infinite}
-@media (prefers-reduced-motion:reduce){*{animation-duration:0s!important;animation-delay:0s!important;animation-iteration-count:1!important;transition:none!important;scroll-behavior:auto!important}.maru.flash,.confetti{display:none!important}button:active,.button:active,button:hover,.button:hover,#nav li a:hover{translate:none!important}}
+@media (prefers-reduced-motion:reduce){*{animation-duration:0s!important;animation-delay:0s!important;animation-iteration-count:1!important;transition:none!important;scroll-behavior:auto!important}.maru.flash,.confetti{display:none!important}button:active,.button:active,button:hover,.button:hover,#nav li a:hover{translate:none!important}.round:not(.copy) .icon,[data-icon=remove] path{rotate:none!important;translate:none!important;scale:none!important}}
 
 /* Japanese input */
 .kana-field{display:grid;gap:10px;min-width:0}
@@ -500,11 +501,10 @@ progress::-moz-progress-bar{background:var(--mint);border-radius:7px}
 .ask[aria-expanded=true]{border-color:var(--accent);background:var(--t-lilac)}
 .line-actions{display:flex;flex-wrap:wrap;align-items:flex-start;gap:8px;margin-top:12px}
 .line-actions .untranslated{min-height:44px;display:flex;align-items:center}
-.line-actions button{width:44px;height:44px}
 .meta{display:flex;justify-content:space-between;gap:12px;align-items:center;font-size:13px;margin-top:4px}
 .meta span{min-width:0}
 .meta button{flex:none;margin-right:-10px}
-@media (max-width:899px){.lines-page .toolbar>.kana-field{flex-basis:100%}.lines li:not(.notes li,.senses li,.kanji li,.ladder li){padding:16px 14px 6px}.line{font-size:22px}.tile{min-width:44px}.card-head .speak{width:44px;height:44px}.card-body summary,.less summary{min-height:44px}.line-word{padding:12px}.pages:empty+.card-save{margin-left:0}}
+@media (max-width:899px){.lines-page .toolbar>.kana-field{flex-basis:100%}.lines li:not(.notes li,.senses li,.kanji li,.ladder li){padding:16px 14px 6px}.line{font-size:22px}.tile{min-width:44px}.card-body summary,.less summary{min-height:44px}.line-word{padding:12px}.pages:empty+.card-save{margin-left:0}}
 
 /* Kana */
 .kana-page{display:grid;grid-template-columns:minmax(0,1fr);gap:24px;align-items:start}
@@ -525,7 +525,7 @@ progress::-moz-progress-bar{background:var(--mint);border-radius:7px}
 .quiz .big>:lang(ja){translate:0 -.06em}
 .card-tools{position:absolute;inset:12px 12px auto;z-index:2;display:flex;justify-content:space-between}
 .card-tools button{width:var(--tap);height:var(--tap);min-width:0;min-height:0}
-.hint-btn{min-width:38px;min-height:38px;width:38px;height:38px;padding:0;border-radius:50%;font-size:17px;color:var(--soft);background:var(--surface);border-color:var(--line)}
+.hint-btn{min-width:44px;min-height:44px;width:44px;height:44px;padding:0;border-radius:50%;font-size:17px;color:var(--soft);background:var(--surface);border-color:var(--line)}
 .hint-btn:hover,.hint-btn[aria-expanded=true]{border-color:var(--accent);color:var(--accent);background:var(--wash)}
 /* The hint hangs below without taking room, so that nothing above it moves when it opens. */
 .hint-slot{position:relative;width:100%;height:0}
@@ -626,6 +626,7 @@ progress::-moz-progress-bar{background:var(--mint);border-radius:7px}
   .practice{grid-template-columns:minmax(0,1fr);gap:28px}
   /* The two groups share the whole width: a third column that fits would stay empty. */
   .today{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .figures{grid-template-rows:1fr 1fr;align-content:stretch}
   .today h2,.sitting{grid-column:1/-1}
   .setting{grid-template-columns:minmax(0,1fr)}
 }
@@ -707,7 +708,6 @@ progress::-moz-progress-bar{background:var(--mint);border-radius:7px}
   .context,.met blockquote,.line{font-size:18px}
   .check{font-size:15px}
   .words-page .detail>*+*{margin-top:0}
-  .back{margin-left:-10px}
   .romaji{font-size:14px}
   .meaning{font-size:20px}
   .finish .lead,.word-head .meaning{font-size:17px}
@@ -717,6 +717,7 @@ progress::-moz-progress-bar{background:var(--mint);border-radius:7px}
   .grades button>:nth-child(2){font-size:13px}
   .grades .when{font-size:12px}
   .today{grid-template-columns:repeat(auto-fit,minmax(min(220px,100%),1fr))}
+  .figures{grid-template-rows:none}
   .figures div{min-height:124px}
   .figures dd{font-size:27px}
   .word-row .headword{font-size:18px}

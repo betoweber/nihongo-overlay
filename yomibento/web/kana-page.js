@@ -173,7 +173,7 @@ export default async function kana(box, app) {
     };
     chart.replaceChildren(
       el("div", { class: "kana-bar" },
-        iconButton("back", t("Back to practice"), { onclick: () => setMode(false) }),
+        iconButton("back", t("Back to practice"), { class: "primary", onclick: () => setMode(false) }),
         el("p", { class: "legend soft" }, el("span", {}, el("i", { class: "learned" }), t("{n} right in a row", { n: LEARNED })),
           el("span", {}, el("i", { class: "missed" }), t("missed last time")), el("span", {}, t("Tick the rows to practise.")))),
       el("div", { class: "chart" }, ...GROUPS.map(g => {

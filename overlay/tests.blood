@@ -1109,4 +1109,7 @@ test "only the loudspeaker that was pressed moves its waves" {
     assert v.waves_of(.SayLine) == 0 && v.waves_of(.Say) == 2
     let _ = v.act(.Word(0))
     assert v.waves_of(.SayLine) == 2
+    // Nothing is said, so nothing moves.
+    let _ = v.act(.SayRung(3))
+    assert v.waves_of(.SayRung(3)) == 2
 }

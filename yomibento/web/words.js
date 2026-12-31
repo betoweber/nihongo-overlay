@@ -103,7 +103,7 @@ export default async function words(box, app, wanted) {
     const note = el("textarea", { id: "note", rows: 2, maxlength: 2000, placeholder: t("A memory hook, where you saw it…"), onchange: async e => { if (await change(w, { note: e.target.value })) toast(t("Note saved")); } });
     note.value = w.note || "";
     return [
-      iconButton("back", t("All words"), { class: "quiet back", onclick: close }),
+      iconButton("back", t("All words"), { class: "back", onclick: close }),
       el("div", { class: "word-head" },
         el("div", { class: "word-head-row" }, el("h2", { tabindex: -1 }, ruby(w.word, w.kana, "headword" + (w.word.length > 8 ? " long" : ""))), speakButton(w.kana || w.word, t("Listen"))),
         app.romaji() && w.romaji ? el("p", { class: "romaji" }, w.romaji) : "",

@@ -262,11 +262,17 @@ pub fn View.is_saved(v: View, w: Word) -> bool {
 }
 
 pub fn View.act(mut v: View, act: Act) -> Effect {
+    let effect = v.done(act)
+    // Only what is really said moves its loudspeaker's waves.
+    v.sounding = if effect is .Say(_) { .Some(act) } else { .None }
+    v.waves = 0
+    effect
+}
+
+priv fn View.done(mut v: View, act: Act) -> Effect {
     let menu = v.menu
     v.menu = false
     v.copied = 0
-    v.sounding = if act is .Say || act is .SayLine || act is .SayRung(_) { .Some(act) } else { .None }
-    v.waves = 0
     if act is .Word(_) || act == .Reveal || act == .SayLine || act == .Copy { v.used = true }
     match act {
         .Word(i) => {

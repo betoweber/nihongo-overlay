@@ -86,7 +86,7 @@ export default async function practice(box, app) {
       el("div", { class: "review-top" },
         el("progress", { max: all, value: past.length, "aria-label": t("Progress") }),
         el("span", { class: "soft" }, t("{n} left", { n: number(queue.length + waiting) })),
-        iconButton("undo", t("Undo the last answer (U or Ctrl+Z)"), { class: "quiet", onclick: undo, disabled: !last })),
+        iconButton("undo", t("Undo the last answer (U or Ctrl+Z)"), { onclick: undo, disabled: !last })),
       el("div", { class: "card-box" }, art(after === 1 ? "peek-oops" : after >= 3 ? "peek-joy" : "peek-think", "peek"), el("div", { class: "face" },
         el("div", { class: "prompt" + (w.word.length > 8 ? " long" : "") }, ja(w.word, "headword")),
         sentence,

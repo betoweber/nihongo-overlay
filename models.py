@@ -31,15 +31,15 @@ from yomibento import config  # noqa: E402  (standard library only)
 WHEELS = "https://files.pythonhosted.org/packages/"
 ORT = "https://github.com/microsoft/onnxruntime/releases/download/v1.32.0/onnxruntime-"
 OCR = "https://www.modelscope.cn/models/RapidAI/RapidOCR/resolve/v3.10.0/onnx/PP-OCRv6/"
+IPADIC = ("https://repo1.maven.org/maven2/com/atilika/kuromoji/kuromoji-ipadic/0.9.0/kuromoji-ipadic-0.9.0.jar",
+          "24909fd751c0b439f7af5131b080eb65bc85062f0c4977ca4a71c76abe74e0b6")
+SUGOI = "https://huggingface.co/entai2965/sugoi-v4-ja-en-ctranslate2/resolve/71d67eb8e73ec2f5aaefc0689e03a4eb843d3a2b/"
+KOKORO = "https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX/resolve/main/"
 VOICES = (("jf_alpha", "56b479360aad9f367aeb8cef908f9201cf48b4555e488c5f4590c9dfcd978bb6"),
           ("jf_gongitsune", "0f1181f3772d27b7c12aaf4bcd71e31b186c4146e330d074a3dc64ee392af396"),
           ("jf_nezumi", "13cb71eebb0b48739d444558322aa35a8c9a489b80e1e631f14d2e6aea93026b"),
           ("jf_tebukuro", "29c6c0561b4288d59639677bebe7533c919743d5ea68d0d2ae992644beea6696"),
           ("jm_kumo", "09e959d239724c734d65661f06f14cdabcddfd476bfaaad905a937099ae9e64f"))
-IPADIC = ("https://repo1.maven.org/maven2/com/atilika/kuromoji/kuromoji-ipadic/0.9.0/kuromoji-ipadic-0.9.0.jar",
-          "24909fd751c0b439f7af5131b080eb65bc85062f0c4977ca4a71c76abe74e0b6")
-SUGOI = "https://huggingface.co/entai2965/sugoi-v4-ja-en-ctranslate2/resolve/71d67eb8e73ec2f5aaefc0689e03a4eb843d3a2b/"
-KOKORO = "https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX/resolve/main/"
 
 # For each system: an archive, its SHA-256, and which of its files get which name in lib/.
 RUNTIME = {

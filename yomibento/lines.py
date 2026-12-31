@@ -9,7 +9,7 @@ import sys
 from . import config
 
 # Kept with the words: a line taken apart by an older version is done again.
-VERSION = 1
+VERSION = 2
 
 
 def _run(command, text):
@@ -22,7 +22,8 @@ def _word(w, portuguese):
         return {"surface": w["surface"]}
     both = lambda note: [note, portuguese.get(note, note)] if note else None
     return {"surface": w["surface"], "kana": w["kana"], "romaji": w["romaji"], "base": w["base"], "type": w["type"], "note": both(w["note"]),
-            "parts": [[p["text"], both(p["note"])] for p in w["parts"]], "entries": [e["id"] for e in w["entries"]]}
+            "parts": [[p["text"], both(p["note"])] for p in w["parts"]],
+            "ladder": [[r["form"], r["ending"], both(r["rule"]), r["meaning"]] for r in w.get("ladder", [])], "entries": [e["id"] for e in w["entries"]]}
 
 
 def split(texts):
@@ -37,7 +38,7 @@ def split(texts):
         if event.get("event") == "line":
             found[event["id"]] = event["line"]["words"]
     notes = sorted({note for words in found.values() for w in words if not w.get("plain")
-                    for note in (w["note"], *(p["note"] for p in w["parts"])) if note and "\n" not in note})
+                    for note in (w["note"], *(p["note"] for p in w["parts"]), *(r["rule"] for r in w.get("ladder", []))) if note and "\n" not in note})
     said = _run([program, "portuguese"], "\n".join(notes)).splitlines() if notes else []
     portuguese = dict(zip(notes, said)) if len(said) == len(notes) else {}
     return [[_word(w, portuguese) for w in found[i]] if i in found else None for i in range(len(texts))]

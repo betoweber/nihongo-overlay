@@ -358,7 +358,7 @@ priv fn Conn.resources(c: Conn) -> str needs { Xlib, std.Unsafe } {
     std.text.from_utf8(out) ?? ""
 }
 
-/// Xft.dpi over 96, or what the monitor's shorter side suggests when the desktop leaves it at 96.
+/// By the monitor's shorter side, or Xft.dpi where that asks for more.
 pub fn Conn.scale(c: Conn, monitor: Area) -> f64 needs { Xlib, std.Unsafe } {
     scale_for(dpi_of(c.resources()), std.num.min(monitor.w, monitor.h))
 }

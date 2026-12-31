@@ -171,10 +171,10 @@ pub fn dpi_of(resources: str) -> u64 {
     0
 }
 
-/// A desktop that scales says so through Xft.dpi; otherwise a taller monitor gets bigger text.
+/// Things take the same share of every monitor, by its shorter side, as games do; larger where the desktop is set to
+/// scale more than that, through Xft.dpi on Linux. No smaller than 0.8: the smallest text would be under 12 pixels.
 pub fn scale_for(dpi: u64, height: i32) -> f64 {
-    if dpi > 96 { return std.num.clamp(dpi.to_f64() / 96.0, 1.0, 4.0) }
-    std.num.clamp(height.to_f64() / 1080.0, 1.0, 3.0)
+    std.num.clamp(std.num.max(if dpi > 96 { dpi.to_f64() / 96.0 } else { 0.0 }, height.to_f64() / 1080.0), 0.8, 4.0)
 }
 
 /// The names of the pictures of the screen, ours and `yomibento.desktop`'s.

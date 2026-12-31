@@ -145,9 +145,13 @@ test "shortcuts are parsed, and one press never acts twice" {
 
 test "text grows with Xft.dpi, else with the monitor's height" {
     assert dpi_of("Xft.antialias:\t1\nXft.dpi:\t144\n") == 144
-    assert scale_for(144, 2160) == 1.5
+    assert scale_for(96, 1080) == 1.0
+    assert scale_for(144, 1080) == 1.5
     assert scale_for(96, 2160) == 2.0
-    assert scale_for(0, 800) == 1.0
+    // The desktop's own scale never makes things smaller than the monitor asks for.
+    assert scale_for(144, 2160) == 2.0
+    assert scale_for(0, 900) > 0.83 && scale_for(0, 900) < 0.84
+    assert scale_for(0, 720) == 0.8
 }
 
 fn screen() -> Area { Area { x: 0, y: 0, w: 1920, h: 1080 } }

@@ -53,8 +53,7 @@ pub fn Stage.aim(mut s: Stage, m: Monitor) needs { Host } {
 /// How much larger than usual things are drawn on this monitor.
 pub fn Stage.scale(s: Stage, m: Monitor) -> f64 needs { Host } {
     if std.os.target() is .Linux { return if s.conn is .Some(c) { c.scale(m.area) } else { 1.0 } }
-    if m.scale > 1.0 { return std.num.clamp(m.scale, 1.0, 4.0) }
-    scale_for(0, std.num.min(m.area.w, m.area.h))
+    scale_for((m.scale * 96.0 + 0.5).to_u64(), std.num.min(m.area.w, m.area.h))
 }
 
 /// Whether what is transparent in the strip shows what is behind it.

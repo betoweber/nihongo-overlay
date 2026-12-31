@@ -36,7 +36,7 @@ jobs:
           path: |
             ~/.cache/blood
             ~/.cache/yomibento-build
-          key: blood-${{ runner.os }}-${{ hashFiles('overlay/get_tools.sh') }}-${{ github.sha }}
+          key: blood-${{ runner.os }}-${{ hashFiles('overlay/get_tools.sh') }}-${{ hashFiles('**/*.blood', '**/*.c', '**/*.m', '**/*.cpp', 'package.lock') }}
           restore-keys: blood-${{ runner.os }}-${{ hashFiles('overlay/get_tools.sh') }}-
       - name: Tests
         if: matrix.system != 'windows'

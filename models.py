@@ -19,6 +19,7 @@ import subprocess
 import sys
 import tarfile
 import tempfile
+import time
 import urllib.request
 import zipfile
 from pathlib import Path
@@ -97,7 +98,7 @@ def fetch(url, target, sha=None):
     target.parent.mkdir(parents=True, exist_ok=True)
     context = config.trust()
     part = target.with_name(target.name + ".part")
-    for left in (2, 1, 0):
+    for wait in (3, 15, 0):  # a site that is busy gets a moment
         try:
             with urllib.request.urlopen(url, timeout=60, context=context) as answer, open(part, "wb") as out:
                 copy(answer, out, target.name)
@@ -106,8 +107,9 @@ def fetch(url, target, sha=None):
             break
         except OSError:
             part.unlink(missing_ok=True)
-            if not left:
+            if not wait:
                 raise
+            time.sleep(wait)
     part.replace(target)
 
 

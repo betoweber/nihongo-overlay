@@ -66,7 +66,7 @@ pub fn save_settings(data: str, before: Settings, s: Settings, now_ms: i64) -> b
 }
 
 /// Replaces the file in one step, so that a full disk never leaves half of it.
-priv fn replace(path: str, text: str) -> bool needs { Sys, Native, std.sys.Fs } {
+pub fn replace(path: str, text: str) -> bool needs { Sys, Native, std.sys.Fs } {
     let part = "$path.part"
     try {
         remove_file(part)
@@ -141,6 +141,18 @@ pub fn saved_from(text: str) -> Saved {
         if words.len() > 1 && words[1] == "known" { let _ = s.known.insert(id) }
     }
     move s
+}
+
+/// A problem that is told: what was read, and where in the picture `image` the game's window is.
+@derive(std.Json)
+pub struct ReportRecord {
+    pub at: i64
+    pub text: str
+    pub translation: str
+    pub image: str = ""
+    pub width: u64 = 0
+    pub height: u64 = 0
+    pub part: Vec<i64> = []
 }
 
 @derive(std.Json)

@@ -17,6 +17,7 @@ from unittest import mock
 import urllib.error
 import urllib.parse
 import urllib.request
+import zlib
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -65,7 +66,7 @@ class Server:
             port = s.getsockname()[1]
         self.url = f"http://127.0.0.1:{port}"
         self.env = os.environ | {"YOMIBENTO_DATA": str(folder), "YOMIBENTO_DICTIONARY": str(Path(folder) / "dictionary.sqlite"),
-                                 "YOMIBENTO_PORT": str(port), "YOMIBENTO_FOLLOW": "1", "YOMIBENTO_UPDATES": "off"} | env
+                                 "YOMIBENTO_PORT": str(port), "YOMIBENTO_FOLLOW": "1", "YOMIBENTO_UPDATES": "off", "YOMIBENTO_REPORTS": "off"} | env
         self.process = subprocess.Popen([sys.executable, "-m", "yomibento", command], cwd=env.get("FROM", ROOT), env=self.env,
                                         stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
         for _ in range(100):
@@ -246,6 +247,62 @@ class Local(unittest.TestCase):
         self.until(lambda: not (self.data / "inbox.jsonl").exists() and not (self.data / "inbox.taking").exists())
         self.assertEqual(server.get("/api/words")["total"], 0)
 
+    def test_report(self):
+        """A problem told in the overlay: its text and the game's window reach the page, and leave nothing on the disk."""
+        server, image = self.start(), self.data / "yomibento-report-17.rgba"
+        self.assertFalse(server.get("/api/state")["report"])
+
+        def tell(**more):
+            image.write_bytes(bytes(n % 256 for n in range(4 * 3 * 4)))
+            told = {"at": int(time.time()), "text": "猫だ。", "translation": "A cat.", "image": str(image), "width": 4, "height": 3, "part": [1, 1, 2, 2]}
+            (self.data / "report.json").write_text(json.dumps(told | more), "utf-8")
+            self.until(lambda: not (self.data / "report.json").exists() and not image.exists())
+        tell()
+        self.until(lambda: server.get("/api/state")["report"])
+        told = server.get("/api/report")
+        self.assertEqual((told["text"], told["translation"], told["picture"]), ("猫だ。", "A cat.", True))
+        with urllib.request.urlopen(server.url + "/api/report/picture", timeout=5) as answer:
+            png = answer.read()
+        self.assertEqual(png[:8] + png[16:24], b"\x89PNG\r\n\x1a\n" + bytes([0, 0, 0, 2, 0, 0, 0, 2]))
+        size = int.from_bytes(png[33:37], "big")
+        # Without the transparency: the pixels 5, 6, 9 and 10 of twelve.
+        self.assertEqual(zlib.decompress(png[41:41 + size]), bytes([0, 20, 21, 22, 24, 25, 26, 0, 36, 37, 38, 40, 41, 42]))
+        server.get("/api/report/1", method="DELETE")  # another one
+        self.assertTrue(server.get("/api/state")["report"])
+        server.get("/api/report/" + told["id"], method="DELETE")
+        self.assertFalse(server.get("/api/state")["report"])
+        tell(at=1)  # from long ago
+        time.sleep(0.2)
+        self.assertFalse(server.get("/api/state")["report"])
+        tell(part=[3, 0, 2, 2])  # beyond the picture: only the text
+        self.until(lambda: server.get("/api/state")["report"])
+        self.assertFalse(server.get("/api/report")["picture"])
+
+    def test_report_is_sent(self):
+        """Only at the button, and only what the page shows."""
+        came, status = [], [201]
+
+        class Receiver(http.server.BaseHTTPRequestHandler):
+            def do_POST(self):
+                came.append((self.headers["X-Yomibento"], json.loads(self.rfile.read(int(self.headers["Content-Length"])))))
+                self.send_response(status[0])
+                self.end_headers()
+
+            def log_message(self, *args):
+                pass
+        receiver = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Receiver)
+        threading.Thread(target=receiver.serve_forever, daemon=True).start()
+        self.addCleanup(receiver.server_close)
+        self.addCleanup(receiver.shutdown)
+        server = self.server = Server(self.data, YOMIBENTO_REPORTS=f"http://127.0.0.1:{receiver.server_port}/report")
+        told = {"kind": "Wrong word", "japanese": "猫だ。", "translation": "A cat.", "more": "", "picture": "/9j/AA=="}
+        self.assertEqual(server.get("/api/report", told | {"other": "x"}), {})
+        self.assertEqual(came[0][0], "1")
+        self.assertEqual({name: came[0][1][name] for name in told}, told)
+        self.assertEqual(sorted(came[0][1]), sorted([*told, "version", "system"]))
+        for status[0], expected in ((429, 429), (500, 502)):
+            self.assertEqual(server.status("/api/report", told), expected)
+
     def test_a_passage_is_kept_once(self):
         server = self.start()
         kept = lambda: [(s["text"], s["translation"], s["seen"]) for s in server.get("/api/sentences")["sentences"]]
@@ -381,7 +438,7 @@ class Local(unittest.TestCase):
         self.assertIn(json.loads(self.read("config.json"))["level"], ("fluent", "beginner"))
         self.assertIs(server.get("/api/settings", {"level": "fluent", "sync_url": ""}, "PATCH")["sync_password"], True)
         state = server.get("/api/state")
-        self.assertEqual(sorted(state), ["hosted", "language", "level", "overlay", "progress", "speech", "sync", "theme", "update", "version"])
+        self.assertEqual(sorted(state), ["hosted", "language", "level", "overlay", "progress", "report", "speech", "sync", "theme", "update", "version"])
         self.assertEqual(state["level"], "fluent")
 
     def test_theme(self):

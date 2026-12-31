@@ -7,6 +7,7 @@ import add from "./add.js";
 import kana from "./kana-page.js";
 import lines from "./lines.js";
 import settings from "./settings.js";
+import report from "./report.js";
 import { scrollbar } from "./scrollbar.js";
 
 // To check light or dark without changing the system: localStorage.theme = "dark" or "light".
@@ -14,6 +15,8 @@ if (memory.get("theme")) document.documentElement.dataset.theme = memory.get("th
 
 const PAGES = [["practice", "練習", msg("Practice"), practice], ["words", "言葉", msg("Words"), words], ["add", "追加", msg("Add"), add],
   ["kana", "かな", msg("Kana"), kana], ["lines", "台詞", msg("Lines"), lines], ["settings", "設定", msg("Settings"), settings]];
+// Opened by the overlay, or from a line; not in the menu.
+const REPORT = ["report", "報告", msg("Report a problem"), report];
 const NAME = "Yomibento Study", KANA = "よみべんとう", TAGLINE = msg("Read your games. Pack the words.");
 // The product's logo, where it presents itself. Inside the pages it is the mascot's drawings.
 const logo = () => el("img", { class: "logo", src: "icon.svg", alt: "" });
@@ -59,7 +62,7 @@ const title = page => document.title = `${t(page[2])} · ${NAME}`;
 async function relabel() {
   if (!app.state.level) return welcome();
   menu();
-  title(PAGES.find(p => p[0] === current) || PAGES[0]);
+  title([...PAGES, REPORT].find(p => p[0] === current) || PAGES[0]);
   if (view?.redraw) return view.redraw();
   const at = scrollY;
   await show();
@@ -68,7 +71,7 @@ async function relabel() {
 
 async function show() {
   const [id, argument] = location.hash.slice(1).split("/");
-  const page = PAGES.find(p => p[0] === id) || PAGES[0];
+  const page = [...PAGES, REPORT].find(p => p[0] === id) || PAGES[0];
   const mine = ++turn;
   view?.leave?.();
   view = null;
@@ -95,6 +98,13 @@ async function show() {
   }
 }
 
+// A problem was told in the overlay.
+function toReport() {
+  if (!app.state.level) return;
+  if (current === "report") show();
+  else location.hash = "report";
+}
+
 function listen() {
   live = new EventSource("/api/events");
   live.addEventListener("sync", () => app.refresh().catch(() => {}));
@@ -104,6 +114,7 @@ function listen() {
     await app.refresh().catch(() => {});
     if (current === "settings" && chosen() !== before) await view?.redraw?.()?.catch(() => {});
   });
+  live.addEventListener("report", toReport);
   live.addEventListener("update", e => {
     const facts = JSON.parse(e.data);
     if (app.state.update !== facts.latest) {
@@ -116,6 +127,7 @@ function listen() {
   live.addEventListener("open", async () => {
     const now = await api("state").catch(() => null);
     if (now && now.version !== app.state.version) location.reload();
+    else if (now?.report && current !== "report") toReport();
   });
   // Something changed, here or in the overlay. Pages update in place.
   live.addEventListener("study", async () => {
@@ -166,6 +178,7 @@ async function start() {
   keepOffline();
   if (!live) listen();
   if (!app.state.level) return welcome();
+  if (app.state.report && !location.hash.startsWith("#report")) return toReport();
   show();
 }
 

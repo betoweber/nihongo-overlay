@@ -212,10 +212,12 @@ int64_t yomibento_shell_front(char *out, size_t size) {
     HANDLE p = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid);
     if (p) { QueryFullProcessImageNameW(p, 0, path, &length); CloseHandle(p); }
     const wchar_t *slash = wcsrchr(path, '\\');
-    char name[256], screen[32], line[400];
+    char name[256], screen[32], line[480];
     narrow(slash ? slash + 1 : path, name, sizeof name);
     narrow(info.szDevice[0] == '\\' ? info.szDevice + 4 : info.szDevice, screen, sizeof screen);
-    snprintf(line, sizeof line, "%lu\t%s\t%d\t%s", pid, screen, covers, name);
+    long wide = max(m.right - m.left, 1), tall = max(m.bottom - m.top, 1);
+    snprintf(line, sizeof line, "%lu\t%s\t%d\t%s\t%ld %ld %ld %ld", pid, screen, covers, name, MulDiv(r.left - m.left, 10000, wide),
+             MulDiv(r.top - m.top, 10000, tall), MulDiv(r.right - r.left, 10000, wide), MulDiv(r.bottom - r.top, 10000, tall));
     return put(out, size, line);
 }
 

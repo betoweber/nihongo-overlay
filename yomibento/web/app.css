@@ -501,9 +501,10 @@ progress::-moz-progress-bar{background:var(--mint);border-radius:7px}
 .ask[aria-expanded=true]{border-color:var(--accent);background:var(--t-lilac)}
 .line-actions{display:flex;flex-wrap:wrap;align-items:flex-start;gap:8px;margin-top:12px}
 .line-actions .untranslated{min-height:44px;display:flex;align-items:center}
-.meta{display:flex;justify-content:space-between;gap:12px;align-items:center;font-size:13px;margin-top:4px}
+.meta{display:flex;gap:4px;align-items:center;font-size:13px;margin-top:4px}
 .meta span{min-width:0}
-.meta button{flex:none;margin-right:-10px}
+.meta>button{flex:none}.meta>button:last-child{margin-right:-10px}
+.meta>span{margin-right:auto}
 @media (max-width:899px){.lines-page .toolbar>.kana-field{flex-basis:100%}.lines li:not(.notes li,.senses li,.kanji li,.ladder li){padding:16px 14px 6px}.line{font-size:22px}.tile{min-width:44px}.card-body summary,.less summary{min-height:44px}.line-word{padding:12px}.pages:empty+.card-save{margin-left:0}}
 
 /* Kana */
@@ -609,6 +610,14 @@ progress::-moz-progress-bar{background:var(--mint);border-radius:7px}
 .swatch::after{content:"";width:16px;height:16px;border-radius:50%;background:var(--primary)}
 .sources dt{font:600 15px var(--round)}
 .sources dd{color:var(--soft);font-size:14px;margin-bottom:16px;max-width:40em}
+
+/* Telling a problem */
+.report{display:grid;gap:20px;max-width:900px}
+.report .kinds{grid-template-columns:repeat(auto-fit,minmax(min(200px,100%),1fr))}
+.kinds button:nth-child(5){--l:var(--orange);background:var(--t-orange)}
+.kinds button[aria-pressed=true]{background:var(--t-primary)}
+.report-picture{display:grid;gap:12px;margin-top:12px}
+.report-picture canvas{max-width:100%;max-height:60vh;border:2px solid var(--line);border-radius:16px;cursor:crosshair;touch-action:none}
 
 /* Narrower */
 @media (max-width:999px){

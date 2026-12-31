@@ -2,6 +2,7 @@
 import { api, art, copyButton, day, debounce, el, failed, heading, iconButton, ja, locale, memory, onReach, pair, plural, reconcile, remove, ruby, segmented, speakButton, t, toast, upTo } from "./common.js";
 import { kanjiBlock, senses } from "./entry.js";
 import { kanaField } from "./kana-input.js";
+import { reportLine } from "./report.js";
 
 const PAGE = 50;
 // The reader's names for kinds of word, as the colours of the overlay group them.
@@ -134,6 +135,7 @@ export default async function lines(box, app) {
           : el("p", { class: "soft untranslated" }, t("No translation."))),
       said || "",
       el("p", { class: "soft meta" }, el("span", {}, [day(s.at), s.seen > 1 && plural(s.seen, "read {n} time", "read {n} times")].filter(Boolean).join(" · ")),
+        iconButton("report", t("Report a problem"), { class: "quiet", onclick: () => reportLine(s) }),
         iconButton("remove", t("Remove this line"), { class: "quiet danger", onclick: () => remove("sentences/" + encodeURIComponent(s.id), t("Line removed"), refresh) })));
   };
 

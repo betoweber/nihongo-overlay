@@ -377,10 +377,10 @@ test "stepping goes down the screen, whatever the reader thought likeliest" {
 }
 
 test "only a program that covers its monitor is stopped" {
-    let .Some(game) = front_from("4120\tDISPLAY1\t1\tVA-11 Hall A.exe") else { assert false; return }
+    let .Some(game) = front_from("4120\tDISPLAY1\t1\tVA-11 Hall A.exe\t0 0 10000 10000") else { assert false; return }
     assert game.pid == 4120 && game.is_game()
     for text in ["4120\tDISPLAY1\t0\tVA-11 Hall A.exe", "4120\tDISPLAY1\t1\tchrome.exe", "501\tDISPLAY1\t1\tGoogle Chrome", "501\tDISPLAY1\t1\tFinder", "4120\tDISPLAY1\t1\tExplorer.EXE", "4120\tDISPLAY1\t1\tsteam.exe", "4120\tDISPLAY1\t1\t", "4\tDISPLAY1\t1\tx.exe"] {
-        let .Some(other) = front_from(text) else { assert false; return }
+        let .Some(other) = front_from("$text\t0 0 10000 10000") else { assert false; return }
         assert !other.is_game()
     }
     assert front_from("").is_none()
@@ -1111,4 +1111,31 @@ test "only the loudspeaker that was pressed moves its waves" {
     // Nothing is said, so nothing moves.
     let _ = v.act(.SayRung(3))
     assert v.waves_of(.SayRung(3)) == 2
+}
+
+test "a window's part of the picture is what is inside its monitor" {
+    let .Some(f) = front_from("4120\tDISPLAY1\t0\tx.exe\t2500 -100 5000 5100") else { assert false; return }
+    let p = pixels_of(f.part.view_of(), 1920, 1080)
+    assert p[0] == 480 && p[1] == 0 && p[2] == 960 && p[3] == 540
+    // Nowhere, or not told: all of it.
+    for part in [[20000i64, 0, 100, 100], [0i64, 0, 0, 0]] {
+        let all = pixels_of(part, 1920, 1080)
+        assert all[0] == 0 && all[1] == 0 && all[2] == 1920 && all[3] == 1080
+    }
+}
+
+test "a problem can be told beside a translation, in the menu, and where nothing was found" {
+    provide { FreeType, Native, std.Unsafe } {
+        let fonts = Fonts.fake()
+        let v = shown()
+        assert !offers(layout(v, mut fonts, 1.0, 1400, .Some(true)).hits, .Report)
+        if parse_reply(r#"{"id":1,"event":"translation","text":"A village."}"#) is .Some(r) { let _ = v.apply(r) }
+        assert offers(layout(v, mut fonts, 1.0, 1400, .Some(true)).hits, .Report)
+        assert v.act(.Report) is .Report && v.used
+        let none = View.new()
+        none.show_message(.Failed, NOTHING)
+        assert offers(layout(none, mut fonts, 1.0, 1400, .None).hits, .Report)
+        none.show_message(.Failed, "The reader could not be started.")
+        assert !offers(layout(none, mut fonts, 1.0, 1400, .None).hits, .Report)
+    }
 }

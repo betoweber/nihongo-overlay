@@ -3,15 +3,15 @@
 namespace yomibento.reader
 
 pub shareable extern service Ocr {
-    fn open(library: [u8], det: [u8], rec: [u8], large: [u8], threads: i32, mut why: [u8]) -> u64 = "yomibento_reader_ocr_open"
+    fn open(library: [u8], det: [u8], rec: [u8], large: [u8], comic: [u8], threads: i32, mut why: [u8]) -> u64 = "yomibento_reader_ocr_open"
     fn close(engine: u64) = "yomibento_reader_ocr_close"
     fn detect(engine: u64, rgba: [u8], width: i64, height: i64, large: i32, tw: i64, th: i64, mut map: [f32], mut why: [u8]) -> i32 = "yomibento_reader_ocr_detect"
-    fn read(engine: u64, rgba: [u8], width: i64, left: i64, top: i64, right: i64, bottom: i64, turned: i32, drawn: i64, padded: i64, mut labels: [i64], mut sure: [f32], mut why: [u8]) -> i64 = "yomibento_reader_ocr_read"
+    fn read(engine: u64, rgba: [u8], width: i64, left: i64, top: i64, right: i64, bottom: i64, turned: i32, comic: i32, drawn: i64, padded: i64, mut labels: [i64], mut sure: [f32], mut why: [u8]) -> i64 = "yomibento_reader_ocr_read"
 }
 
 /// The two loaded models and the characters that the recognizer's classes stand for. Call `close`
 /// after the last reading.
-pub struct Engine { priv raw: u64, priv characters: Vec<str>, priv large: bool }
+pub struct Engine { priv raw: u64, priv characters: Vec<str>, priv large: bool, priv comic: Vec<str> }
 
 @derive(Copy)
 pub struct Page { pub width: u64, pub height: u64 }
@@ -31,6 +31,9 @@ priv const MAX_BOXES: u64 = 200
 /// Big letters drawn by hand and far apart, as in comics, come out of the first search in pieces. A
 /// second one, with a detector trained on comics, sees the page at half that size.
 priv const LARGE_SCALE: f32 = 0.5
+/// The recognizer trained on comics reads what the first one is unsure of. It sees letters in icons
+/// more often, so it is believed only where two Japanese characters stand together.
+priv const SURE_DRAWN: f32 = 0.85
 /// Boxes with a shorter side than this are left to the first search.
 priv const LARGE_LEAST: i64 = 40
 priv const PAD: i64 = 20
@@ -52,13 +55,17 @@ pub fn Engine.open(places: Places) -> Engine needs { std.sys.Fs, Ocr } fails { F
     let characters = try { std.sys.Fs.read_text("$dir/dict.txt")? } catch { _ => fail missing }
     // Without it, only the first search runs.
     let large = try { std.sys.Fs.read("$dir/large.onnx")? } catch { _ => Vec<u8>.new() }
+    // Without it, or its characters, the first recognizer reads alone.
+    let comic = try { std.sys.Fs.read("$dir/comic.onnx")? } catch { _ => Vec<u8>.new() }
+    let comics = try { std.sys.Fs.read_text("$dir/comic.txt")? } catch { _ => "" }
+    if comics.is_empty() { comic = Vec<u8>.new() }
     let name = std.bytes.Bytes.with_capacity(places.runtime.len + 1)
     name.push_str(places.runtime)
     name.push_byte(0)
     let why: [u8; 512] = [0u8; 512]
-    let raw = Ocr.open(name.view_of(), det.view_of(), rec.view_of(), large.view_of(), 2, mut why)
+    let raw = Ocr.open(name.view_of(), det.view_of(), rec.view_of(), large.view_of(), comic.view_of(), 2, mut why)
     if raw == 0 { fail reason(why) }
-    Engine { raw, characters: [c.clone() for c in characters.split("\n")], large: !large.is_empty() }
+    Engine { raw, characters: [c.clone() for c in characters.split("\n")], large: !large.is_empty(), comic: if comic.is_empty() { Vec<str>.new() } else { [c.clone() for c in comics.split("\n")] } }
 }
 
 pub fn Engine.close(e: Engine) needs { Ocr } { Ocr.close(e.raw) }
@@ -161,8 +168,21 @@ pub fn surely(text: str, mean: f32, least: f32) -> bool {
     lone.is_empty() || least >= if has_kanji(lone) { SURE_LONE_KANJI } else { SURE_LONE_KANA }
 }
 
-/// Reads the line in `box`, or `.None` when it is not surely text.
-priv fn Engine.read(e: Engine, rgba: [u8], page: Page, box: Rect) -> Option<Seen> needs { Ocr } fails { Fault } {
+/// Whether the recognizer for comics is to be believed.
+pub fn surely_drawn(text: str, mean: f32, least: f32) -> bool {
+    if mean < SURE_DRAWN || !surely(text, mean, least) { return false }
+    let before = false
+    for c: u32 in text.chars() {
+        let japanese = is_japanese(std.text.from_scalar(c))
+        if japanese && before { return true }
+        before = japanese
+    }
+    false
+}
+
+/// Reads the line in `box`, or `.None` when it is not surely text. Large letters are drawn ones, for
+/// the recognizer of comics; the rest goes to it only when the first one is unsure.
+priv fn Engine.read(e: Engine, rgba: [u8], page: Page, box: Rect, large: bool) -> Option<Seen> needs { Ocr } fails { Fault } {
     // A thin first or last character, such as 一, can fall outside the detector's box.
     let room = std.num.min(box.right - box.left, box.bottom - box.top) * PAD / 100
     let box = if (box.bottom - box.top) * 2 >= (box.right - box.left) * 3 { box } else {
@@ -173,27 +193,38 @@ priv fn Engine.read(e: Engine, rgba: [u8], page: Page, box: Rect) -> Option<Seen
     let turned = ch * 2 >= cw * 3
     let (along, across) = if turned { (ch, cw) } else { (cw, ch) }
     let drawn = std.num.min((along * HIGH + across - 1) / across, WIDEST)
+    if !large {
+        let (text, mean, least) = e.reading(rgba, page, box, turned, drawn, false)?
+        if surely(text, mean, least) { return .Some(Seen { text: text.clone(), at: box }) }
+    }
+    if e.comic.is_empty() { return .None }
+    let (text, mean, least) = e.reading(rgba, page, box, turned, drawn, true)?
+    if !surely_drawn(text, mean, least) { return .None }
+    .Some(Seen { text: text.clone(), at: box })
+}
+
+/// What one of the two recognizers makes of the box, as `decode` answers.
+priv fn Engine.reading(e: Engine, rgba: [u8], page: Page, box: Rect, turned: bool, drawn: i64, comic: bool) -> (str, f32, f32) needs { Ocr } fails { Fault } {
     let padded = std.num.max(drawn, NARROWEST)
     let labels: Vec<i64> = Vec.filled(padded.to_u64(), 0)
     let sure: Vec<f32> = Vec.filled(padded.to_u64(), 0.0)
     let why: [u8; 512] = [0u8; 512]
     let steps = Ocr.read(e.raw, rgba, page.width.to_i64(), box.left, box.top, box.right, box.bottom,
-        if turned { 1 } else { 0 }, drawn, padded, mut labels, mut sure, mut why)
+        if turned { 1 } else { 0 }, if comic { 1 } else { 0 }, drawn, padded, mut labels, mut sure, mut why)
     if steps < 0 { fail reason(why) }
-    let (text, mean, least) = decode(e.characters.view_of(), labels.view_of()[0..steps.to_u64()], sure.view_of()[0..steps.to_u64()])
-    if !surely(text, mean, least) { return .None }
-    .Some(Seen { text, at: box })
+    let characters = if comic { e.comic.view_of() } else { e.characters.view_of() }
+    decode(characters, labels.view_of()[0..steps.to_u64()], sure.view_of()[0..steps.to_u64()])
 }
 
 /// Every line on the page. One at a time with the recognizer on several threads: as fast as
 /// several lines at once, and a third less memory.
 pub fn recognize(e: Engine, rgba: [u8], page: Page) -> Vec<Seen> needs { Ocr } fails { Fault } {
     let out: Vec<Seen> = []
-    for box in e.detect(rgba, page, false)? { if e.read(rgba, page, box)? is .Some(line) { out.push(line.clone()) } }
+    for box in e.detect(rgba, page, false)? { if e.read(rgba, page, box, false)? is .Some(line) { out.push(line.clone()) } }
     if !e.large { return out }
     for box in e.detect(rgba, page, true)? {
         if std.num.min(box.right - box.left, box.bottom - box.top) < LARGE_LEAST || read_already(out.view_of(), box) { continue }
-        if e.read(rgba, page, box)? is .Some(line) { out = merge(move out, line.clone()) }
+        if e.read(rgba, page, box, true)? is .Some(line) { out = merge(move out, line.clone()) }
     }
     out
 }

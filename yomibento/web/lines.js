@@ -24,6 +24,14 @@ export default async function lines(box, app) {
     if (e.target.checked) for (const shown of list.querySelectorAll(".translation.shown")) shown.classList.remove("shown");
   } }), t("Hide translations until clicked"));
 
+  // From the form that was read down to the dictionary's, with the rule that leads from each to the next.
+  const ladder = (steps, asRead) => el("ol", { class: "ladder" }, steps.map(([form, ending, rule, meaning], i) => {
+    const marked = ending && form.endsWith(ending);
+    return el("li", {},
+      el("div", { class: "rung" }, el("span", { class: "form", lang: "ja" }, marked ? form.slice(0, -ending.length) : form, marked ? el("b", {}, ending) : ""), el("span", { class: "means", lang: "en" }, meaning), speakButton(i ? form : asRead, `${t("Listen")} ${form}`)),
+      rule ? el("p", { class: "rule" }, "↓ " + inMine(rule)) : "");
+  }));
+
   // The word under a line: its meanings one dictionary entry at a time, its sound, and saving it.
   function card(s, w, close) {
     const ids = w.entries || [], pages = el("div", { class: "pages" }), body = el("div", { class: "card-body" });
@@ -57,13 +65,16 @@ export default async function lines(box, app) {
         save.replaceChildren(entry.saved ? saved(entry.id) : button);
       } catch (e) { body.replaceChildren(el("p", { class: "error" }, e.message)); }
     }
-    const notes = [w.note && [w.surface, w.note], ...(w.parts || [])].filter(Boolean);
+    // The steps of a conjugated word say more than the notes on its endings, and take their place.
+    const steps = w.ladder?.length ? w.ladder : null;
+    const notes = [w.note && [w.surface, w.note], ...(steps ? [] : w.parts || [])].filter(Boolean);
     box.append(
       el("div", { class: "card-head" },
         el("div", { class: "card-word" }, ruby(w.surface, w.kana, "headword"), app.romaji() && w.romaji ? el("span", { class: "romaji" }, w.romaji) : ""),
         speakButton(spoken(w), t("Listen")), pages, save,
         el("button", { class: "quiet close", "aria-label": t("Close"), onclick: close }, "✕")),
       notes.length ? el("ul", { class: "notes" }, notes.map(([text, note]) => el("li", {}, ja(text), " ", inMine(note)))) : "",
+      steps ? ladder(steps, spoken(w)) : "",
       body);
     if (!ids.length && !notes.length) body.append(el("p", { class: "soft" }, t("No dictionary entry.")));
     show(0);
@@ -83,7 +94,21 @@ export default async function lines(box, app) {
       pressed.setAttribute("aria-expanded", "true");
       place.replaceChildren(card(s, w, close));
     } }, ruby(w.surface, w.kana));
-    return [el("p", { class: "line tiles", lang: "ja" }, s.words.map(tile)), place];
+    // The line's own spaces and breaks stand between the words, as they did on the screen.
+    let at = 0;
+    const spread = [];
+    for (const w of s.words) {
+      if (!w.surface.trim()) continue;
+      const from = s.text.indexOf(w.surface.trim(), at);
+      if (from >= 0) {
+        const between = s.text.slice(at, from);
+        if (spread.length && between.includes("\n")) spread.push(el("span", { class: "break" }));
+        else if (spread.length && /\s/.test(between)) spread.push(el("span", { class: "gap" }));
+        at = from + w.surface.trim().length;
+      }
+      spread.push(tile(w));
+    }
+    return [el("p", { class: "line tiles", lang: "ja" }, spread), place];
   }
 
   // All of the line at once; only where its words are there to give the readings.

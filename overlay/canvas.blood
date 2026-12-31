@@ -104,6 +104,17 @@ pub fn Canvas.copy_rows(mut c: Canvas, other: Canvas, at: i64) {
     for i in 0..other.pixels.len() { if start + i < c.pixels.len() { c.pixels[start + i] = other.pixels[i] } }
 }
 
+/// Puts another picture on this one, in place of what was there.
+pub fn Canvas.lay(mut c: Canvas, other: Canvas, x: i64, y: i64) {
+    let left = x.to_u64()
+    let top = y.to_u64()
+    for row in 0..other.height {
+        let from = row * other.width
+        let to = (top + row) * c.width + left
+        for i in 0..other.width { c.pixels[to + i] = other.pixels[from + i] }
+    }
+}
+
 /// A copy of this canvas with its opacity multiplied by `alpha` of 255.
 @overflow(wrap)
 pub fn Canvas.faded(c: Canvas, alpha: u32) -> Canvas {
@@ -133,8 +144,9 @@ priv fn between(a: u32, b: u32, k: u32) -> u32 {
 priv fn share(depth: f64, from: i64) -> u32 { (std.num.clamp(depth - from.to_f64() + 0.5, 0.0, 1.0) * 255.0).to_u64().to_u32() }
 
 /// The frame round the text being read, to lie on the screen itself: a rounded line in the theme's
-/// colour between two thin dark edges, so that it shows on light and on dark, and a tint so faint
-/// that the text under it reads as before. Transparent everywhere else.
+/// mark colour between two thin dark edges, so that it shows on light and on dark, and a light tint
+/// that says which side of the line is meant where lines of text stand close. Transparent everywhere
+/// else.
 pub fn marker(width: i64, height: i64, scale: f64, colors: Colors) -> Canvas {
     let w = std.num.max(width, 0)
     let h = std.num.max(height, 0)
@@ -142,10 +154,10 @@ pub fn marker(width: i64, height: i64, scale: f64, colors: Colors) -> Canvas {
     let edge = std.num.max((scale + 0.5).to_i64(), 1)
     let line = std.num.max((3.0 * scale + 0.5).to_i64(), 3)
     let rim = edge * 2 + line
-    let r = std.num.min((12.0 * scale).to_i64(), std.num.min(w, h) / 2)
+    let r = std.num.min((8.0 * scale).to_i64(), std.num.min(w, h) / 2)
     let dark = over(0, 0x0E0C18, 190)
-    let color = 0xFF000000 | colors.primary
-    let tint = over(0, colors.primary, 16)
+    let color = 0xFF000000 | colors.mark
+    let tint = over(0, colors.mark, 48)
     for y in 0..h {
         let base = y.to_u64() * c.width
         let row = std.num.min(y, h - 1 - y)

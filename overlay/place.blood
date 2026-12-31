@@ -31,6 +31,43 @@ pub fn spot(monitor: Area, text: Option<Area>, height: i32, spare: i32, margin: 
     else { Spot { up: false, edge: top, room: bottom - top } }
 }
 
+/// The left edge of a sheet `wide` wide that would start at `x`: there when a card that takes `side` fits on either
+/// side of it, else further left, if that makes room on its right.
+pub fn with_room(monitor: Area, x: i32, wide: i32, side: i32, margin: i32) -> i32 {
+    let last = monitor.x + monitor.w - margin - side - wide
+    if x <= last || x - side >= monitor.x + margin || last < monitor.x + margin { x } else { last }
+}
+
+/// Where the card of a picked word goes, for the text's sheet at `text` with `peek` pixels of the mascot over it:
+/// beside it, on the right when there is room, and along the edge that stays put; else over or under it, away
+/// from the game's text when that leaves the card `enough` room. It may be lower than `tall`, never over the sheet.
+pub fn beside(monitor: Area, text: Area, peek: i32, up: bool, wide: i32, tall: i32, enough: i32, margin: i32, gap: i32) -> Area {
+    let left = monitor.x + margin
+    let right = monitor.x + monitor.w - margin
+    let top = monitor.y + margin
+    let bottom = monitor.y + monitor.h - margin
+    let x = if text.x + text.w + gap + wide <= right { text.x + text.w + gap } else { text.x - gap - wide }
+    if x >= left {
+        let h = std.num.min(tall, bottom - top)
+        let edge = std.num.min(text.y + text.h, bottom)
+        let start = std.num.max(text.y, top)
+        // As tall as it can be on its side of the edge; more only where that is too little to read.
+        if up {
+            h = std.num.min(h, std.num.max(edge - top, enough))
+            return Area { x, y: std.num.max(edge - h, top), w: wide, h }
+        }
+        h = std.num.min(h, std.num.max(bottom - start, enough))
+        return Area { x, y: std.num.min(start, bottom - h), w: wide, h }
+    }
+    let above = text.y - peek - gap - top
+    let under = bottom - text.y - text.h - gap
+    let wanted = std.num.min(tall, enough)
+    let over = if up { above >= wanted || above >= under } else { under < wanted && under < above }
+    let h = std.num.max(std.num.min(tall, if over { above } else { under }), 80)
+    let along = std.num.max(std.num.min(text.x, right - wide), left)
+    Area { x: along, y: if over { text.y - peek - gap - h } else { text.y + text.h + gap }, w: wide, h }
+}
+
 /// How many rows of the text a strip from `from` to `to` covers.
 priv fn hidden(t: Area, from: i32, to: i32) -> i32 {
     std.num.max(std.num.min(t.y + t.h, to) - std.num.max(t.y, from), 0)

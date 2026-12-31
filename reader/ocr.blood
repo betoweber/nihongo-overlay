@@ -22,6 +22,8 @@ priv const THRESH: f32 = 0.3
 priv const BOX_THRESH: f32 = 0.5
 priv const UNCLIP: f32 = 1.6
 /// Lines read with less confidence are icons and ornaments more often than text.
+/// How far apart the darkest and the lightest of a column may be for nothing to be drawn in it.
+priv const FLAT: i64 = 40
 priv const SURE: f32 = 0.8
 /// One Japanese character with no other to back it is where icons get in: a bell is read as 么 and a
 /// window as 口, and the reader is quite sure of it. It is surer still of a real one.
@@ -195,7 +197,15 @@ priv fn Engine.read(e: Engine, rgba: [u8], page: Page, box: Rect, large: bool) -
     let drawn = std.num.min((along * HIGH + across - 1) / across, WIDEST)
     if !large {
         let (text, mean, least) = e.reading(rgba, page, box, turned, drawn, false)?
-        if surely(text, mean, least) { return .Some(Seen { text: text.clone(), at: box }) }
+        if surely(text, mean, least) {
+            // The recognizer drops many of the wide spaces, and takes one for the long stroke: クリーム　ハンド
+            // as クリームーハンド. Read part by part they stay; that reading is taken where its letters are the
+            // same, or where a long stroke was in doubt.
+            if !turned && e.apart(rgba, page, box)? is .Some(split) && (text.contains("ー") || letters(split) == letters(text)) {
+                return .Some(Seen { text: split.clone(), at: box })
+            }
+            return .Some(Seen { text: text.clone(), at: box })
+        }
     }
     if e.comic.is_empty() { return .None }
     let (text, mean, least) = e.reading(rgba, page, box, turned, drawn, true)?
@@ -227,6 +237,58 @@ pub fn recognize(e: Engine, rgba: [u8], page: Page) -> Vec<Seen> needs { Ocr } f
         if e.read(rgba, page, box, true)? is .Some(line) { out = merge(move out, line.clone()) }
     }
     out
+}
+
+/// The parts of a line's box on either side of the wide gaps in it, one when it has none. A gap is
+/// a run of columns of one shade, wider than half the line is high, with something drawn on both
+/// sides of it.
+pub fn parts(rgba: [u8], width: u64, box: Rect) -> Vec<Rect> {
+    let wide = (box.bottom - box.top) * 6 / 10
+    let out: Vec<Rect> = []
+    let from = box.left
+    let run: i64 = 0
+    let drawn = false
+    for x in box.left..box.right {
+        let low: i64 = 255
+        let high: i64 = 0
+        for y in box.top..box.bottom {
+            let at = (y.to_u64() * width + x.to_u64()) * 4
+            let shade = (rgba[at].to_i64() * 3 + rgba[at + 1].to_i64() * 6 + rgba[at + 2].to_i64()) / 10
+            low = std.num.min(low, shade)
+            high = std.num.max(high, shade)
+        }
+        if high - low < FLAT {
+            run += 1
+            continue
+        }
+        if drawn && run > wide {
+            let middle = x - run / 2
+            out.push(Rect { left: from, right: middle, ..box })
+            from = middle
+        }
+        drawn = true
+        run = 0
+    }
+    out.push(Rect { left: from, ..box })
+    out
+}
+
+/// The text without its spaces.
+pub fn letters(text: str) -> str { text.replace(" ", "").replace("　", "") }
+
+/// A line read again part by part, with a space where each wide gap is; `None` without one.
+priv fn Engine.apart(e: Engine, rgba: [u8], page: Page, box: Rect) -> Option<str> needs { Ocr } fails { Fault } {
+    let pieces = parts(rgba, page.width, box)
+    if pieces.len() < 2 { return .None }
+    let out = ""
+    for piece in pieces {
+        let drawn = std.num.min(((piece.right - piece.left) * HIGH + box.bottom - box.top - 1) / (box.bottom - box.top), WIDEST)
+        let (text, _, _) = e.reading(rgba, page, piece, false, drawn, false)?
+        if text.trim().is_empty() { return .None }
+        if !out.is_empty() { out.push("　") }
+        out.push(text.trim())
+    }
+    .Some(move out)
 }
 
 priv fn area(r: Rect) -> i64 { std.num.max(0i64, r.right - r.left) * std.num.max(0i64, r.bottom - r.top) }

@@ -428,12 +428,14 @@ progress::-moz-progress-bar{background:var(--mint);border-radius:7px}
 /* Beside each other only where two fit. */
 @media (max-width:1079px){.lines-view{display:none!important}}
 @media (min-width:1080px){.lines-page.grid .lines:not(:has(.empty)){grid-template-columns:repeat(2,minmax(0,1fr))}}
-.lines li:not(.notes li,.senses li,.kanji li){padding:18px 20px 8px;border-radius:26px;background:var(--surface);border:2px solid var(--line);overflow-wrap:anywhere}
+.lines li:not(.notes li,.senses li,.kanji li,.ladder li){padding:18px 20px 8px;border-radius:26px;background:var(--surface);border:2px solid var(--line);overflow-wrap:anywhere}
 .lines .empty.empty.empty{gap:12px;background:none;border:0}
 .empty button{margin-top:12px}
 .line{font-size:24px;line-height:1.8;white-space:pre-line}
 .tiles{display:flex;flex-wrap:wrap;gap:8px 5px;align-items:flex-end;white-space:pre-wrap;line-height:1.5}
 .tiles .plain{padding:4px 1px 7px}
+.tiles .break{flex-basis:100%}
+.tiles .gap{width:14px}
 [data-kind=noun]{--kind:var(--sky)}[data-kind=verb]{--kind:var(--pink)}[data-kind=adjective]{--kind:var(--mint)}[data-kind=particle]{--kind:var(--lilac)}[data-kind=other]{--kind:var(--orange)}
 .tile{display:inline-block;max-width:100%;min-width:0;min-height:44px;padding:4px 9px;font:inherit;line-height:1.5;border-radius:14px;border-color:transparent;background:var(--wash);box-shadow:inset 0 -4px 0 var(--kind)}
 .tile:hover{border-color:var(--kind)}
@@ -451,6 +453,16 @@ progress::-moz-progress-bar{background:var(--mint);border-radius:7px}
 .pages button{font-size:22px}
 .card-save:empty{display:none}
 .pages:empty+.card-save{margin-left:auto}
+.ladder{display:grid;grid-template-columns:max-content minmax(0,auto) max-content;justify-content:start;column-gap:20px;row-gap:4px;list-style:none;padding:0;margin:0}
+.ladder li,.rung{display:grid;grid-column:1/-1;grid-template-columns:subgrid;row-gap:4px}
+.rung{align-items:center;padding:6px 8px 6px 14px;border-radius:14px;background:var(--surface);border:2px solid var(--line)}
+.ladder li:last-child .rung{background:var(--t-lilac);border-color:transparent}
+.rung .form{font-size:24px;font-weight:600}
+.rung .form b{color:var(--accent)}
+.rung .means{font-size:18px}
+.ladder .rule{grid-column:1/-1;font-size:15px;margin:0 0 0 14px}
+/* A phone has no room for the two side by side: the meaning goes under the form. */
+@media (max-width:599px){.ladder{grid-template-columns:minmax(0,1fr) max-content;justify-content:stretch}.rung .form{grid-column:1;grid-row:1}.rung .means{grid-column:1;grid-row:2;font-size:16px}.rung .speak{grid-column:2;grid-row:1/span 2}}
 .notes{display:grid;gap:4px}
 .notes li>:lang(ja){font-weight:600;background:var(--t-lilac);border-radius:8px;padding:1px 7px}
 .from{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 10px;font-size:18px}
@@ -475,7 +487,7 @@ p.translation.translation.translation{background:none;font-family:inherit;font-w
 .meta{display:flex;justify-content:space-between;gap:12px;align-items:center;font-size:13px;margin-top:4px}
 .meta span{min-width:0}
 .meta button{flex:none;margin-right:-10px}
-@media (max-width:899px){.lines-page .toolbar>.kana-field{flex-basis:100%}.lines li:not(.notes li,.senses li,.kanji li){padding:16px 14px 6px}.line{font-size:22px}.tile{min-width:44px}.card-head .speak{width:44px;height:44px}.card-body summary,.less summary{min-height:44px}.line-word{padding:12px}.pages:empty+.card-save{margin-left:0}}
+@media (max-width:899px){.lines-page .toolbar>.kana-field{flex-basis:100%}.lines li:not(.notes li,.senses li,.kanji li,.ladder li){padding:16px 14px 6px}.line{font-size:22px}.tile{min-width:44px}.card-head .speak{width:44px;height:44px}.card-body summary,.less summary{min-height:44px}.line-word{padding:12px}.pages:empty+.card-save{margin-left:0}}
 
 /* Kana */
 .kana-page{display:grid;grid-template-columns:minmax(0,1fr);gap:24px;align-items:start}

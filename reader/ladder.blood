@@ -1,0 +1,203 @@
+/// A conjugated word taken apart one rule at a time, down to the dictionary form, with what it means
+/// at each step: 食べさせられた "was made to eat", 食べさせられる "be made to eat", 食べる "eat".
+/// The phrases are ported from Jisho Lens (MIT, elianiva): domain/DeinflectionPhrase.kt.
+namespace yomibento.reader
+
+/// One form on the way. `ending` is the part of `form` that `rule` added to the form before it; the
+/// dictionary form has neither. `meaning` is built from the first meaning in the dictionary.
+pub struct Rung { pub form: str, pub ending: str, pub rule: str, pub meaning: str }
+
+priv fn label(reason: str) -> str {
+    match reason {
+        "passive/potential" => "passive or potential",
+        "teiru" | "teru (teiru)" | "teoru" | "toru (teoru)" => "progressive",
+        "polite volitional" | "shortened volitional" => "volitional",
+        "provisional conditional" | "formal conditional" => "conditional",
+        "too much" => "excess",
+        "seemingness" => "seeming",
+        "garu" => "shows signs of",
+        "teiku" | "teku (teiku)" => "going on",
+        "tekuru" => "coming to be",
+        "temiru" => "trying",
+        "tearu" => "has been done",
+        "tari" => "among other things",
+        "toku (for now)" => "for now",
+        "mai" => "probably not",
+        "past polite" => "past, polite",
+        "negative polite" => "negative, polite",
+        "formal negative" => "negative, formal",
+        "formal negative past" => "past, negative, formal",
+        "past negative polite" => "past, negative, polite",
+        "polite command" => "polite imperative",
+        "negative polite (classical ぬ)" => "negative, classical",
+        _ => reason.clone(),
+    }
+}
+
+priv fn starting(text: str, with: str) -> Option<str> { if text.starts_with(with) { .Some(text[with.len..].clone()) } else { .None } }
+
+priv fn before(text: str, mark: str) -> str {
+    let parts = text.split(mark)
+    if parts.is_empty() { text.clone() } else { parts[0].clone() }
+}
+
+/// The first meaning, without `to`, alternatives or a note in brackets.
+pub fn first_sense(gloss: str) -> str {
+    let sense = before(before(before(gloss, ";"), ","), " (").trim().clone()
+    starting(sense, "to ") ?? sense
+}
+
+priv fn past_of(verb: str) -> str {
+    match verb {
+        "be" => "was", "become" => "became", "begin" => "began", "bring" => "brought", "buy" => "bought",
+        "come" => "came", "do" => "did", "drink" => "drank", "eat" => "ate", "get" => "got", "give" => "gave",
+        "go" => "went", "have" => "had", "hear" => "heard", "know" => "knew", "make" => "made", "read" => "read",
+        "run" => "ran", "say" => "said", "see" => "saw", "sit" => "sat", "speak" => "spoke", "take" => "took",
+        "teach" => "taught", "think" => "thought", "understand" => "understood", "write" => "wrote",
+        "leave" => "left", "find" => "found", "tell" => "told", "put" => "put", "let" => "let", "feel" => "felt",
+        "keep" => "kept", "meet" => "met", "pay" => "paid", "send" => "sent", "build" => "built", "lose" => "lost",
+        "win" => "won", "stand" => "stood", "hold" => "held", "fall" => "fell", "break" => "broke",
+        "choose" => "chose", "wear" => "wore", "swim" => "swam", "sing" => "sang", "sleep" => "slept",
+        "fly" => "flew", "draw" => "drew", "throw" => "threw", "catch" => "caught", "fight" => "fought",
+        "seek" => "sought", "sell" => "sold", "hide" => "hid", "forget" => "forgot", "stop" => "stopped",
+        _ => {
+            if verb.ends_with("e") { "${verb}d" }
+            else if verb.len > 1 && verb.ends_with("y") && !verb.ends_with("ay") && !verb.ends_with("ey") && !verb.ends_with("oy") { "${verb[..verb.len - 1]}ied" }
+            else { "${verb}ed" }
+        },
+    }
+}
+
+priv fn participle_of(verb: str) -> str {
+    match verb {
+        "be" => "been", "become" => "become", "begin" => "begun", "come" => "come", "do" => "done",
+        "drink" => "drunk", "eat" => "eaten", "get" => "gotten", "give" => "given", "go" => "gone",
+        "know" => "known", "run" => "run", "see" => "seen", "speak" => "spoken", "take" => "taken",
+        "write" => "written", "break" => "broken", "choose" => "chosen", "wear" => "worn", "swim" => "swum",
+        "sing" => "sung", "fly" => "flown", "draw" => "drawn", "throw" => "thrown", "fall" => "fallen",
+        "hide" => "hidden", "forget" => "forgotten",
+        _ => past_of(verb),
+    }
+}
+
+priv fn continuing(verb: str) -> str {
+    match verb {
+        "get" => "getting", "run" => "running", "sit" => "sitting", "stop" => "stopping", "swim" => "swimming",
+        "put" => "putting", "let" => "letting",
+        _ => {
+            if verb.ends_with("ie") { "${verb[..verb.len - 2]}ying" }
+            else if verb.len > 2 && verb.ends_with("e") && !verb.ends_with("ee") { "${verb[..verb.len - 1]}ing" }
+            else { "${verb}ing" }
+        },
+    }
+}
+
+/// Changes the verb a phrase opens with and keeps the words after it. `how`: 0 past, 1 participle,
+/// 2 with -ing.
+priv fn on_verb(phrase: str, how: i64) -> str {
+    let verb = before(phrase, " ")
+    let changed = if how == 0 { past_of(verb) } else if how == 1 { participle_of(verb) } else { continuing(verb) }
+    "$changed${phrase[verb.len..]}"
+}
+
+priv fn causative(p: str) -> str { "make (someone) ${starting(p, "be ") ?? p.clone()}" }
+
+priv fn passive(p: str) -> str {
+    if starting(p, "make (someone) ") is .Some(rest) { "be made to $rest" }
+    else if p.starts_with("be ") { p.clone() }
+    else if starting(p, "not ") is .Some(rest) { "not be ${on_verb(rest, 1)}" }
+    else { "be ${on_verb(p, 1)}" }
+}
+
+priv fn past(p: str) -> str {
+    if starting(p, "not be ") is .Some(r) { "was not $r" }
+    else if starting(p, "not ") is .Some(r) { "did not $r" }
+    else if starting(p, "be ") is .Some(r) { "was $r" }
+    else if starting(p, "is ") is .Some(r) { "was $r" }
+    else if starting(p, "are ") is .Some(r) { "were $r" }
+    else if starting(p, "can ") is .Some(r) { "could $r" }
+    else if starting(p, "cannot ") is .Some(r) { "could not $r" }
+    else if starting(p, "make (someone) ") is .Some(r) { "made (someone) $r" }
+    else if starting(p, "want to ") is .Some(r) { "wanted to $r" }
+    else if p.starts_with("let's ") { p.clone() }
+    else { on_verb(p, 0) }
+}
+
+priv fn negative(p: str) -> str {
+    if starting(p, "is ") is .Some(r) { "is not $r" }
+    else if starting(p, "are ") is .Some(r) { "are not $r" }
+    else if starting(p, "can ") is .Some(r) { "cannot $r" }
+    else { "not $p" }
+}
+
+priv fn progressive(p: str) -> str {
+    if starting(p, "be ") is .Some(r) { "being $r" }
+    else if starting(p, "not ") is .Some(r) { "is not ${on_verb(r, 2)}" }
+    else { "is ${on_verb(p, 2)}" }
+}
+
+/// What the phrase becomes with one more rule; unchanged where the rule adds no English of its own.
+pub fn with_rule(p: str, reason: str) -> str {
+    match reason {
+        "causative" | "short causative" => causative(p),
+        "passive" | "passive/potential" => passive(p),
+        "past" | "past polite" | "formal negative past" | "past negative polite" => past(p),
+        "negative" | "negative polite" | "formal negative" | "negative polite (classical ぬ)" => negative(p),
+        "teiru" | "teru (teiru)" | "teoru" | "toru (teoru)" => progressive(p),
+        "potential" => "can $p",
+        "volitional" | "polite volitional" | "shortened volitional" => "let's $p",
+        "imperative" | "polite command" => "$p!",
+        "conditional" | "provisional conditional" | "formal conditional" => "if $p",
+        "negative conditional" => "if ${negative(p)}",
+        "want" => "want to $p",
+        "too much" | "excess" => "over-$p",
+        _ => p.clone(),
+    }
+}
+
+/// How many bytes two texts open with, cut between letters.
+priv fn shared_start(a: str, b: str) -> u64 {
+    let at: u64 = 0
+    for (i, c) in a.char_indices() {
+        let letter = std.text.from_scalar(c)
+        if i + letter.len > b.len || b[i..i + letter.len] != letter { break }
+        at = i + letter.len
+    }
+    at
+}
+
+/// The rungs from the word as read down to the dictionary form. `reasons` are the rules in the order
+/// they were undone and `forms` the text each applied to; `base` is the dictionary form. Rules that
+/// only describe a stem, in brackets, get no rung. Empty when no rule is worth one.
+pub fn rungs(reasons: [str], forms: [str], base: str, gloss: str) -> Vec<Rung> {
+    let out: Vec<Rung> = []
+    if reasons.len() != forms.len() { return out }
+    let meaning = first_sense(gloss)
+    let form = base.clone()
+    let up: Vec<Rung> = [Rung { form: base.clone(), ending: "", rule: "", meaning: meaning.clone() }]
+    for n in 0..reasons.len() {
+        let i = reasons.len() - 1 - n
+        let reason = reasons[i].clone()
+        if reason.is_empty() || reason.starts_with("(") { continue }
+        if !meaning.is_empty() { meaning = with_rule(meaning, reason) }
+        let ending = forms[i][shared_start(forms[i], form)..].clone()
+        form = forms[i].clone()
+        up.push(Rung { form: form.clone(), ending, rule: label(reason), meaning: meaning.clone() })
+    }
+    if up.len() < 2 { return out }
+    for n in 0..up.len() { out.push(up[up.len() - 1 - n].clone()) }
+    out
+}
+
+/// An adjective's meaning needs its verb for the steps to read: 高くなかった "was not high".
+pub fn adjective_rungs(reasons: [str], forms: [str], base: str, gloss: str) -> Vec<Rung> {
+    let meaning = first_sense(gloss)
+    let out = rungs(reasons, forms, base, "be $meaning")
+    if out.is_empty() { return out }
+    out[out.len() - 1].meaning = meaning
+    // "not high" reads better than "not be high".
+    for i in 0..out.len() {
+        if starting(out[i].meaning, "not be ") is .Some(rest) { out[i].meaning = "not $rest" }
+    }
+    out
+}

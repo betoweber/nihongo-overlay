@@ -89,6 +89,12 @@ It also downloads PP-OCRv6 manga, the same models trained on comics (the Manga10
 Kellenok, <https://huggingface.co/Kellenok/PP-OCRv6_manga>, licensed under the Apache License,
 Version 2.0.
 
+## Deconjugation rules
+
+The steps of a conjugated word come from `third_party/jisho/core/text`: the rules of Jiten
+(<https://github.com/Sirush/Jiten>), which credits JL (<https://github.com/rampaa/JL>) and Nazeka,
+and the port of their deconjugator in Jisho Lens, both Apache License, Version 2.0.
+
 ## ONNX Runtime
 
 The installer downloads ONNX Runtime, which runs the text recognition,

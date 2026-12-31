@@ -4,6 +4,10 @@ namespace yomibento.overlay
 @derive(std.Json)
 pub struct Part { pub text: str = "", pub note: str = "" }
 
+/// One step of a conjugated word; `ending` is what `rule` added. The dictionary form has no rule.
+@derive(std.Json)
+pub struct Rung { pub form: str = "", pub ending: str = "", pub rule: str = "", pub meaning: str = "" }
+
 @derive(std.Json)
 pub struct Sense {
     pub pos_text: Vec<str> = []
@@ -44,6 +48,7 @@ pub struct Word {
     pub r#type: str = ""
     pub note: str = ""
     pub parts: Vec<Part> = []
+    pub ladder: Vec<Rung> = []
     pub entries: Vec<Entry> = []
     pub kanji: Vec<Kanji> = []
 }
@@ -62,6 +67,8 @@ pub struct Reply {
     pub blocks: Vec<str> = []
     /// `[x, y, width, height]` of the first block, in pixels of the picture.
     pub boxes: Vec<Vec<i64>> = []
+    /// The same of each line of each block.
+    pub lines: Vec<Vec<Vec<i64>>> = []
     pub line: Option<Line>
     pub text: str = ""
     pub message: str = ""

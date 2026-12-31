@@ -97,8 +97,11 @@ test "everything laid out stays inside the strip" {
         for scale in scales {
             let s = layout(v, mut fonts, scale, 700, .Some(true))
             assert s.width <= 700
-            for h in s.hits { assert h.x >= 0 && h.x + h.w <= s.width && h.y + h.h <= s.height }
-            for h in s.fixed_hits { assert h.x >= 0 && h.x + h.w <= s.width && h.y + h.h <= s.height }
+            assert !s.bar_hits.is_empty()
+            for h in all_hits(s) { assert h.x >= 0 && h.x + h.w <= s.width && h.y >= s.top && h.y + h.h <= s.height }
+            let .Some(c) = card(v, mut fonts, scale, 700, true) else { assert false; return }
+            assert c.width <= 700
+            for h in all_hits(c) { assert h.x >= 0 && h.x + h.w <= c.width && h.y >= 0 && h.y + h.h <= c.height }
         }
     }
 }
@@ -193,25 +196,48 @@ test "the start notice names a key only where one will work" {
     assert welcome(false, true, true, "Ctrl+Alt+J").contains("bind the command “yomibento toggle”")
 }
 
-test "a picked word grows the strip away from the fixed edge and leaves the sentence in place" {
+test "a picked word opens a card of its own, and the text stays as it is" {
     provide { FreeType, Native, std.Unsafe } {
         let fonts = Fonts.fake()
         let v = shown()
-        let before = layout(v, mut fonts, 1.0, 1400, .Some(true))
-        let _ = v.act(.Word(0))
-        let after = layout(v, mut fonts, 1.0, 1400, .Some(true))
-        assert after.height > before.height && after.part.to > after.part.from
-        // The words keep their distance from the bottom.
-        assert before.height - first_word(before) == after.height - first_word(after)
-        // Cut short, only the detail scrolls and the words are still under the pointer.
-        let height = after.height - 60
-        let y = first_word(after) - 60 + 1
-        let x = word_left(after) + 1
-        assert after.hit(x, y, 0, height) is .Some(a) && a == .Word(0)
-        assert after.hit(x, y, 60, height) is .Some(b) && b == .Word(0)
-        let below = layout(v, mut fonts, 1.0, 1400, .Some(false))
-        assert first_word(below) == first_word(before)
+        for up in [true, false] {
+            v.picked = .None
+            let before = layout(v, mut fonts, 1.0, 1400, .Some(up))
+            assert card(v, mut fonts, 1.0, 1400, true).is_none()
+            let _ = v.act(.Word(0))
+            let after = layout(v, mut fonts, 1.0, 1400, .Some(up))
+            assert after.height == before.height && after.width == before.width
+            assert first_word(after) == first_word(before) && word_left(after) == word_left(before)
+            assert card(v, mut fonts, 1.0, 1400, true) is .Some(c) && c.part.to > c.part.from && offers(c.hits, .Save) && offers(c.hits, .Say)  == v.voice
+        }
     }
+}
+
+test "where the strip is cut short its buttons stay in sight at the edge that is held" {
+    provide { FreeType, Native, std.Unsafe } {
+        let fonts = Fonts.fake()
+        let v = shown()
+        for up in [true, false] {
+            let s = layout(v, mut fonts, 1.0, 1400, .Some(up))
+            let height = s.height - 40
+            for h in s.bar_hits {
+                let y = if up { h.y - 40 } else { h.y }
+                for scroll in [0i64, 40] { assert s.hit(h.x + 1, y + 1, scroll, height) is .Some(a) && a == h.act }
+            }
+            // The words scroll between them.
+            let y = first_word(s) + 45
+            assert s.hit(word_left(s) + 1, y, 0, height) is .Some(a) && a == .Word(0)
+            assert s.hit(word_left(s) + 1, y - 40, 40, height) is .Some(b) && b == .Word(0)
+        }
+    }
+}
+
+fn all_hits(s: Scene) -> Vec<Hit> {
+    let out: Vec<Hit> = []
+    for h in s.hits { out.push(h.clone()) }
+    for h in s.fixed_hits { out.push(h.clone()) }
+    for h in s.bar_hits { out.push(h.clone()) }
+    move out
 }
 
 fn first_word(s: Scene) -> i64 {
@@ -603,15 +629,15 @@ test "the counter stands beside the menu while a line is shown or being read" {
         let fonts = Fonts.fake()
         let v = shown()
         let alone = layout(v, mut fonts, 1.0, 1400, .Some(true))
-        assert !offers(alone.fixed_hits, .Up) && !offers(alone.fixed_hits, .Down)
+        assert !offers(alone.bar_hits, .Up) && !offers(alone.bar_hits, .Down)
         v.blocks = ["一", "二", "三", "四"]
         v.order = [1, 0, 2, 3]
         for reading in 0..2 {
             if reading == 1 { let _ = v.act(.Down) }
             let s = layout(v, mut fonts, 1.0, 1400, .Some(true))
-            assert offers(s.fixed_hits, .Up) && offers(s.fixed_hits, .Down) && offers(s.fixed_hits, .Menu)
+            assert offers(s.bar_hits, .Up) && offers(s.bar_hits, .Down) && offers(s.bar_hits, .Menu) && offers(s.bar_hits, .Others)
             let says = false
-            for item in s.fixed { if item is .Text { text, .. } && text == if reading == 0 { "2/4" } else { "3/4" } { says = true } }
+            for item in s.bar { if item is .Text { text, .. } && text == if reading == 0 { "2/4" } else { "3/4" } { says = true } }
             assert says
         }
     }
@@ -623,7 +649,7 @@ test "the strip says it can be dragged, and the menu sends it back to its own pl
         let v = shown()
         v.menu = true
         let s = layout(v, mut fonts, 1.0, 1400, .Some(true))
-        assert !offers(s.fixed_hits, .Unplace)
+        assert !offers(s.bar_hits, .Unplace)
         // The grip: a bar in the middle of the top edge, which is not a button.
         let grip = false
         for item in s.fixed { if item is .Box { x, y, w, h, .. } && x + w / 2 == s.width / 2 && y < s.top + 12 && h < 8 { grip = true } }
@@ -631,7 +657,12 @@ test "the strip says it can be dragged, and the menu sends it back to its own pl
         assert s.hit(s.width / 2, s.top + 5, 0, s.height).is_none()
         v.prefs.place = "120 340"
         let placed = layout(v, mut fonts, 1.0, 1400, .Some(true))
-        assert offers(placed.fixed_hits, .Unplace)
+        assert offers(placed.bar_hits, .Unplace)
+        // It opens over the sheet, whichever edge its button is at.
+        for up in [true, false] {
+            let open = layout(v, mut fonts, 1.0, 1400, .Some(up))
+            for h in open.bar_hits { assert h.y >= open.top && h.y + h.h <= open.height }
+        }
         assert settings_from(std.json.encode(v.prefs)).place == "120 340"
         v.menu = true
         let back = v.act(.Unplace)
@@ -652,24 +683,24 @@ test "the size is small, normal or large" {
     assert none is .Redraw && v.prefs.size == "large"
 }
 
-test "the marker is a frame in the theme's colour with a faint tint, and nothing outside it" {
+test "the marker is a frame in the theme's mark colour with a light tint, and nothing outside it" {
     for t in themes() {
         let m = marker(200, 80, 1.0, t.colors)
         assert m.width == 200 && m.height == 80 && m.pixels.len() == 16000
         assert m.pixels[0] == 0
         let inside = m.pixels[40 * 200 + 100] >> 24
-        assert inside > 0 && inside <= 20
+        assert inside > 0 && inside <= 60
         // From the side: a dark edge, then the colour.
         let edge = m.pixels[40 * 200]
         assert edge >> 24 > 150 && edge & 255 < 40
-        assert m.pixels[40 * 200 + 2] == 0xFF000000 | t.colors.primary
+        assert m.pixels[40 * 200 + 2] == 0xFF000000 | t.colors.mark
         for pixel in m.pixels {
             let alpha = pixel >> 24
             assert pixel & 255 <= alpha && pixel >> 8 & 255 <= alpha && pixel >> 16 & 255 <= alpha
         }
     }
     let big = marker(60, 40, 2.0, theme_of("grape").colors)
-    assert big.pixels[20 * 60 + 4] == 0xFF000000 | theme_of("grape").colors.primary
+    assert big.pixels[20 * 60 + 4] == 0xFF000000 | theme_of("grape").colors.mark
     assert marker(3, 2, 1.0, theme_of("milk").colors).pixels.len() == 6
     assert marker(0, -5, 1.0, theme_of("milk").colors).pixels.is_empty()
 }
@@ -694,14 +725,16 @@ test "on a narrow portrait screen nothing to click lies on anything else" {
                     v.others = listed
                     let s = layout(v, mut fonts, 1.0, widest, .Some(up))
                     assert s.width <= widest
-                    let all: Vec<Hit> = []
-                    for h in s.hits { all.push(h.clone()) }
-                    for h in s.fixed_hits { all.push(h.clone()) }
+                    let all = all_hits(s)
                     for i in 0..all.len() {
                         assert all[i].x >= 0 && all[i].x + all[i].w <= s.width && all[i].y + all[i].h <= s.height
                         for j in i + 1..all.len() { assert !crossed(all[i], all[j]) }
                     }
                     for item in s.items { if item is .Text { x, size, text, .. } { assert x >= 0 && x + fonts.width(text, size) <= s.width } }
+                    let .Some(c) = card(v, mut fonts, 1.0, widest, true) else { assert false; return }
+                    let own = all_hits(c)
+                    for i in 0..own.len() { for j in i + 1..own.len() { assert !crossed(own[i], own[j]) } }
+                    for item in c.items { if item is .Text { x, size, text, .. } { assert x >= 0 && x + fonts.width(text, size) <= c.width } }
                 }
             }
         }
@@ -820,7 +853,7 @@ test "fading a canvas scales premultiplied pixels cleanly" {
     assert c.faded(255).pixels[0] == 0xFF804020
 }
 
-test "the loudspeaker says the entry's reading, and particles as they sound" {
+test "the loudspeaker says the word as read, and particles as they sound" {
     let v = View.new()
     let words: Vec<Word> = [Word { surface: "村", kana: "むら", r#type: "名詞" }, Word { surface: "は", r#type: "助詞" }]
     v.line = .Some(Line { text: "村は", words })
@@ -837,7 +870,7 @@ test "the whole text is said in kana, with particles as they sound" {
     assert match v.act(.SayLine) { .Say(text) => text == "むらわ …！？", _ => false }
 }
 
-test "stepping through the meanings keeps the strip as tall and the arrows in sight" {
+test "stepping through the meanings keeps the arrows in place and in sight" {
     provide { FreeType, Native, std.Unsafe } {
         let fonts = Fonts.fake()
         let v = shown()
@@ -847,13 +880,22 @@ test "stepping through the meanings keeps the strip as tall and the arrows in si
         v.picked = .Some(0)
         for up in [true, false] {
             v.page = 0
-            let first = layout(v, mut fonts, 1.0, 1400, .Some(up))
+            let .Some(first) = card(v, mut fonts, 1.0, 1400, up) else { assert false; return }
             v.page = 1
-            let second = layout(v, mut fonts, 1.0, 1400, .Some(up))
-            assert first.height == second.height
-            let at = first.part.to
-            // Not among what scrolls.
-            for h in first.hits { if h.act is .Page(_) { assert h.y >= at } }
+            let .Some(second) = card(v, mut fonts, 1.0, 1400, up) else { assert false; return }
+            assert second.height > first.height
+            let places: Vec<i64> = []
+            for s in [first, second] {
+                for h in s.hits {
+                    // Not among what scrolls.
+                    if h.act is .Page(_) {
+                        assert h.y >= s.part.to || h.y + h.h <= s.part.from
+                        places.push(if up { s.height - h.y } else { h.y })
+                    }
+                }
+            }
+            assert places.len() > 2
+            for p in places { assert p == places[0] }
         }
     }
 }
@@ -890,6 +932,118 @@ test "a notice and an open strip offer Study" {
                 for h in s.hits { assert h.x + h.w <= s.width - 16 || widest == 420 }
             }
         }
-        assert offers(layout(shown(), mut fonts, 1.0, 1400, .Some(true)).fixed_hits, .Study)
+        let open = shown()
+        open.menu = true
+        assert offers(layout(open, mut fonts, 1.0, 1400, .Some(true)).bar_hits, .Study)
+    }
+}
+
+/// Two texts of one column, a third far below and one beside them.
+fn page_of_lines() -> View {
+    let v = View.new()
+    v.start()
+    if parse_reply(r#"{"id":1,"event":"blocks","blocks":["一\n二","三\n四","五","六"],"boxes":[[10,100,200,50],[10,160,220,50],[10,900,90,20],[600,130,90,20]],"lines":[[[10,100,200,20],[10,130,180,20]],[[10,160,220,20],[10,190,90,20]],[[10,900,90,20]],[[600,130,90,20]]]}"#) is .Some(r) { let _ = v.apply(r) }
+    move v
+}
+
+test "a line more or less of the text is read, down to what stands under it" {
+    let v = page_of_lines()
+    assert v.count() == 2 && v.reach().len() == 4 && v.text() == "一\n二"
+    assert v.act(.More) is .Analyze(more) && more == "一\n二\n三"
+    assert v.phase == .Reading && v.count() == 3 && v.block == 0
+    let around = v.found()
+    assert around[0] == 10 && around[1] == 100 && around[2] == 220 && around[3] == 80
+    assert v.act(.More) is .Analyze(all) && all == "一\n二\n三\n四"
+    assert v.act(.More) is .Redraw && v.count() == 4
+    // The next text is the one that was not read with it: what stands beside, then what is far below.
+    assert v.act(.Down) is .Analyze(next) && next == "六"
+    assert v.taken == 0 && v.reach().len() == 1
+    assert v.act(.Less) is .Redraw && v.act(.More) is .Redraw
+    let short = page_of_lines()
+    assert short.act(.Less) is .Analyze(one) && one == "一"
+    assert short.act(.Less) is .Redraw && short.count() == 1
+    // Taken away, the second text is stepped to as before.
+    assert short.act(.Down) is .Analyze(beside) && beside == "六"
+    assert short.act(.Down) is .Analyze(second) && second == "三\n四"
+}
+
+test "columns, and a reader that does not say where the lines are, have no lines to add" {
+    let v = View.new()
+    if parse_reply(r#"{"id":1,"event":"blocks","blocks":["一二\n三四","五"],"boxes":[[10,100,60,90],[10,200,60,20]],"lines":[[[50,100,20,90],[20,100,20,90]],[[10,200,60,20]]]}"#) is .Some(r) { let _ = v.apply(r) }
+    assert v.reach().len() == 2
+    if parse_reply(r#"{"id":1,"event":"blocks","blocks":["一\n二"],"boxes":[[10,100,60,90]]}"#) is .Some(r) { let _ = v.apply(r) }
+    assert v.reach().is_empty() && v.count() == 0 && v.found()[1] == 100
+    assert v.act(.More) is .Redraw && v.act(.Less) is .Redraw
+}
+
+test "the strip is as wide as its longest row, and has a button for each way it can grow" {
+    provide { FreeType, Native, std.Unsafe } {
+        let fonts = Fonts.fake()
+        let v = page_of_lines()
+        for up in [true, false] {
+            let s = layout(v, mut fonts, 1.0, 1400, .Some(up))
+            assert offers(s.bar_hits, .More) && offers(s.bar_hits, .Less)
+        }
+        let asks = shown()
+        asks.prefs.translation = "tap"
+        asks.voice = true
+        let before = layout(asks, mut fonts, 1.0, 1400, .Some(true))
+        assert offers(before.bar_hits, .Reveal)
+        let _ = asks.act(.Reveal)
+        let after = layout(asks, mut fonts, 1.0, 1400, .Some(true))
+        assert !offers(after.bar_hits, .Reveal) && after.width == before.width
+        let words = ["あいうえおかきくけこさしすせ", "た"]
+        let one = View.new()
+        one.start()
+        one.line = .Some(Line { text: "あいうえおかきくけこさしすせ\nた", words: [word(words[0], ""), word(words[1], "")] })
+        one.phase = .Shown
+        let two = one.clone()
+        two.line = .Some(Line { text: "あいうえおかきくけこさしすせ", words: [word(words[0], "")] })
+        let wide = layout(one, mut fonts, 1.0, 1400, .Some(true))
+        let same = layout(two, mut fonts, 1.0, 1400, .Some(true))
+        assert wide.width == same.width && wide.width < 880 && wide.height > same.height
+    }
+}
+
+test "the card stands beside the text where there is room, and never over it" {
+    let m = Area { x: 1000, y: 0, w: 1920, h: 1080 }
+    let text = Area { x: 1400, y: 600, w: 600, h: 200 }
+    let right = beside(m, text, 25, true, 460, 500, 260, 24, 12)
+    assert right.x == 2012 && right.y == 300 && right.h == 500
+    let down = beside(m, text, 25, false, 460, 400, 260, 24, 12)
+    assert down.x == 2012 && down.y == 600 && down.h == 400
+    // The sheet makes way for it to the left, where that helps.
+    assert with_room(m, 1660, 600, 472, 24) == 1660 && with_room(m, 1900, 600, 472, 24) == 1900
+    assert with_room(m, 1460, 1000, 472, 24) == 1424 && with_room(m, 1800, 600, 1000, 24) == 1296
+    assert with_room(Area { x: 0, y: 0, w: 1080, h: 1920 }, 200, 700, 472, 24) == 200
+    // As tall as the room on its side.
+    assert beside(m, text, 25, false, 460, 900, 260, 24, 12).h == 456
+    let far = Area { x: 2300, y: 600, w: 600, h: 200 }
+    assert beside(m, far, 25, true, 460, 500, 260, 24, 12).x == 1828
+    let tall = Area { x: 0, y: 0, w: 800, h: 1280 }
+    let wide = Area { x: 100, y: 700, w: 600, h: 200 }
+    let over = beside(tall, wide, 25, true, 460, 500, 260, 24, 12)
+    assert over.x == 100 && over.y + over.h == 663 && over.h == 500
+    let under = beside(tall, Area { x: 300, y: 100, w: 476, h: 200 }, 25, true, 460, 500, 260, 24, 12)
+    assert under.y == 312 && under.x == 300 && under.h == 500
+}
+
+test "both sheets are on one canvas, with nothing to click between them" {
+    provide { FreeType, Native, std.Unsafe } {
+        let fonts = Fonts.fake()
+        let v = shown()
+        let _ = v.act(.Word(0))
+        let text = layout(v, mut fonts, 1.0, 1400, .Some(true))
+        let .Some(c) = card(v, mut fonts, 1.0, 1400, true) else { assert false; return }
+        let gap = text.width + 6
+        let (tall, high) = (text.height, c.height)
+        let b = board(Sheet { scene: text.clone(), x: 300, y: 500, height: tall }, .Some(Sheet { scene: c.clone(), x: 300 + text.width + 12, y: 480, height: high }))
+        assert b.text.x == 0 && b.text.y == 20
+        let picture = b.paint(mut fonts, 24, true)
+        assert picture.width.to_i64() == text.width + 12 + c.width
+        for y in 0..picture.height { assert picture.pixels[y * picture.width + gap.to_u64()] == 0 }
+        assert b.hit(word_left(text) + 1, first_word(text) + 21) is .Some(a) && a == .Word(0)
+        assert b.hit(gap, 40).is_none() && b.on_card(gap + 20, 40) && !b.on_card(5, 40)
+        for h in c.hits { if h.act == .Save { assert b.hit(h.x + gap + 7, h.y + 1) is .Some(s) && s == .Save } }
     }
 }

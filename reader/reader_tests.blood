@@ -69,6 +69,14 @@ test "lines of one box of dialogue join, and dialogue comes before menus" {
     assert blocks_event(2, blocks([]).view_of()) == r#"{"id":2,"event":"blocks","blocks":[],"boxes":[],"lines":[]}"#
 }
 
+test "every screen is seen as large as one of 1920x1080" {
+    assert shrinking(Page { width: 1920, height: 1080 }, false) == 1.0 && shrinking(Page { width: 1080, height: 1920 }, false) == 1.0
+    assert shrinking(Page { width: 3840, height: 2160 }, false) == 0.5
+    // A wide one by its height, and a small one as it is.
+    assert shrinking(Page { width: 5120, height: 1440 }, false) == 0.75 && shrinking(Page { width: 1280, height: 720 }, false) == 1.0
+    assert shrinking(Page { width: 1920, height: 1080 }, true) == 0.375 && shrinking(Page { width: 1280, height: 720 }, true) == 0.5
+}
+
 test "protocol" {
     let q = Request.parse(r#"{"id":7,"op":"read","image":"/tmp/x","width":4,"height":2,"translate":true}"#)?
     assert q.id == 7 && q.op == "read" && q.width == 4 && q.height == 2 && q.translate

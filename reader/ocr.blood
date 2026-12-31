@@ -16,8 +16,10 @@ pub struct Engine { priv raw: u64, priv characters: Vec<str>, priv large: bool, 
 @derive(Copy)
 pub struct Page { pub width: u64, pub height: u64 }
 
-/// The longer side of the picture that the detector sees.
-priv const DETECT_SIDE: f32 = 1440.0
+/// What the detector sees of a screen: one of 1920x1080 as it is, in either direction. Smaller, a line in small letters
+/// runs into the drawings around it; larger, big letters come out in pieces.
+priv const DETECT_LONG: f32 = 1920.0
+priv const DETECT_SHORT: f32 = 1080.0
 priv const THRESH: f32 = 0.3
 priv const BOX_THRESH: f32 = 0.5
 priv const UNCLIP: f32 = 1.6
@@ -31,8 +33,10 @@ priv const SURE_LONE_KANJI: f32 = 0.998
 priv const SURE_LONE_KANA: f32 = 0.9
 priv const MAX_BOXES: u64 = 200
 /// Big letters drawn by hand and far apart, as in comics, come out of the first search in pieces. A
-/// second one, with a detector trained on comics, sees the page at half that size.
+/// second one, with a detector trained on comics, sees the page at half its size, and no larger than this
+/// share of what the first one sees.
 priv const LARGE_SCALE: f32 = 0.5
+priv const LARGE_SHARE: f32 = 0.375
 /// The recognizer trained on comics reads what the first one is unsure of. It sees letters in icons
 /// more often, so it is believed only where two Japanese characters stand together.
 priv const SURE_DRAWN: f32 = 0.85
@@ -75,10 +79,17 @@ pub fn Engine.close(e: Engine) needs { Ocr } { Ocr.close(e.raw) }
 priv fn round(v: f32) -> i64 { (v + 0.5).floor().to_i64() }
 priv fn within(v: i64, high: u64) -> i64 { std.num.max(0i64, std.num.min(v, high.to_i64())) }
 
+/// How much smaller a page is made for the detector. The side that needs it less decides: a wide monitor has letters
+/// as large as others of its height.
+pub fn shrinking(page: Page, large: bool) -> f32 {
+    let (w, h) = (page.width.to_f32(), page.height.to_f32())
+    let fit = std.num.max(DETECT_LONG / std.num.max(w, h), DETECT_SHORT / std.num.min(w, h))
+    if large { std.num.min(LARGE_SCALE, fit * LARGE_SHARE) } else { std.num.min(1.0f32, fit) }
+}
+
 priv fn Engine.detect(e: Engine, rgba: [u8], page: Page, large: bool) -> Vec<Rect> needs { Ocr } fails { Fault } {
     let (pw, ph) = (page.width.to_f32(), page.height.to_f32())
-    let full = std.num.min(1.0f32, DETECT_SIDE / std.num.max(pw, ph))
-    let ratio = if large { full * LARGE_SCALE } else { full }
+    let ratio = shrinking(page, large)
     let w = std.num.max(32i64, round(pw * ratio / 32.0) * 32).to_u64()
     let h = std.num.max(32i64, round(ph * ratio / 32.0) * 32).to_u64()
     let map: Vec<f32> = Vec.filled(w * h, 0.0)

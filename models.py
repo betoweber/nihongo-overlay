@@ -31,6 +31,7 @@ from yomibento import config  # noqa: E402  (standard library only)
 WHEELS = "https://files.pythonhosted.org/packages/"
 ORT = "https://github.com/microsoft/onnxruntime/releases/download/v1.32.0/onnxruntime-"
 OCR = "https://www.modelscope.cn/models/RapidAI/RapidOCR/resolve/v3.10.0/onnx/PP-OCRv6/"
+MANGA = "https://huggingface.co/Kellenok/PP-OCRv6_manga/resolve/d65838996a00ef6b1c73ca3a700d7a8c5fbbef8a/"
 IPADIC = ("https://repo1.maven.org/maven2/com/atilika/kuromoji/kuromoji-ipadic/0.9.0/kuromoji-ipadic-0.9.0.jar",
           "24909fd751c0b439f7af5131b080eb65bc85062f0c4977ca4a71c76abe74e0b6")
 SUGOI = "https://huggingface.co/entai2965/sugoi-v4-ja-en-ctranslate2/resolve/71d67eb8e73ec2f5aaefc0689e03a4eb843d3a2b/"
@@ -218,6 +219,11 @@ def reading(data):
     wanted = characters(ocr / "rec.onnx")
     if not names.is_file() or names.read_bytes() != wanted:
         place(lambda: io.BytesIO(wanted), names)
+    # PP-OCRv6 manga (Kellenok, Apache-2.0), PaddleOCR's models trained on comics, for drawn letters: it
+    # reads what the first one is unsure of, and finds the large ones that the first one breaks up.
+    fetch(MANGA + "rec/manga_rec.onnx", ocr / "comic.onnx", "5288bd221a9a047c6b7d1ff56bb98de8c875fb613df98ebe8754946448bda540")
+    fetch(MANGA + "ppocrv6_dict.txt", ocr / "comic.txt", "4f0f8971ecb95e3a4d278985d6eaac154413e81fda0b4c941db17389580e9e9b")
+    fetch(MANGA + "det/manga_det.onnx", ocr / "large.onnx", "97c434ae8deaad83513fb132b605d5085a3af8ffac2cb15e2aa096815c206172")
     (ocr / "line.onnx").unlink(missing_ok=True)  # an earlier version's
     libraries(RUNTIME[sys.platform], data / "lib")
     words = data / "models/ipadic.bin"

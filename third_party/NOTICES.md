@@ -85,6 +85,9 @@ NAIST disclaimer and ICOT Free Software conditions, as distributed with IPADIC:
 
 The installer downloads the PP-OCRv6 small text detection and recognition models of PaddleOCR,
 <https://github.com/PaddlePaddle/PaddleOCR>, licensed under the Apache License, Version 2.0.
+It also downloads PP-OCRv6 manga, the same models trained on comics (the Manga109-s data set) by
+Kellenok, <https://huggingface.co/Kellenok/PP-OCRv6_manga>, licensed under the Apache License,
+Version 2.0.
 
 ## ONNX Runtime
 

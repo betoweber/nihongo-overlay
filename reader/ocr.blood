@@ -3,15 +3,15 @@
 namespace yomibento.reader
 
 pub shareable extern service Ocr {
-    fn open(library: [u8], det: [u8], rec: [u8], threads: i32, mut why: [u8]) -> u64 = "yomibento_reader_ocr_open"
+    fn open(library: [u8], det: [u8], rec: [u8], large: [u8], comic: [u8], threads: i32, mut why: [u8]) -> u64 = "yomibento_reader_ocr_open"
     fn close(engine: u64) = "yomibento_reader_ocr_close"
-    fn detect(engine: u64, rgba: [u8], width: i64, height: i64, tw: i64, th: i64, mut map: [f32], mut why: [u8]) -> i32 = "yomibento_reader_ocr_detect"
-    fn read(engine: u64, rgba: [u8], width: i64, left: i64, top: i64, right: i64, bottom: i64, turned: i32, drawn: i64, padded: i64, mut labels: [i64], mut sure: [f32], mut why: [u8]) -> i64 = "yomibento_reader_ocr_read"
+    fn detect(engine: u64, rgba: [u8], width: i64, height: i64, large: i32, tw: i64, th: i64, mut map: [f32], mut why: [u8]) -> i32 = "yomibento_reader_ocr_detect"
+    fn read(engine: u64, rgba: [u8], width: i64, left: i64, top: i64, right: i64, bottom: i64, turned: i32, comic: i32, drawn: i64, padded: i64, mut labels: [i64], mut sure: [f32], mut why: [u8]) -> i64 = "yomibento_reader_ocr_read"
 }
 
 /// The two loaded models and the characters that the recognizer's classes stand for. Call `close`
 /// after the last reading.
-pub struct Engine { priv raw: u64, priv characters: Vec<str> }
+pub struct Engine { priv raw: u64, priv characters: Vec<str>, priv large: bool, priv comic: Vec<str> }
 
 @derive(Copy)
 pub struct Page { pub width: u64, pub height: u64 }
@@ -28,6 +28,14 @@ priv const SURE: f32 = 0.8
 priv const SURE_LONE_KANJI: f32 = 0.998
 priv const SURE_LONE_KANA: f32 = 0.9
 priv const MAX_BOXES: u64 = 200
+/// Big letters drawn by hand and far apart, as in comics, come out of the first search in pieces. A
+/// second one, with a detector trained on comics, sees the page at half that size.
+priv const LARGE_SCALE: f32 = 0.5
+/// The recognizer trained on comics reads what the first one is unsure of. It sees letters in icons
+/// more often, so it is believed only where two Japanese characters stand together.
+priv const SURE_DRAWN: f32 = 0.85
+/// Boxes with a shorter side than this are left to the first search.
+priv const LARGE_LEAST: i64 = 40
 priv const PAD: i64 = 20
 priv const HIGH: i64 = 48
 priv const NARROWEST: i64 = 320
@@ -45,13 +53,19 @@ pub fn Engine.open(places: Places) -> Engine needs { std.sys.Fs, Ocr } fails { F
     let det = try { std.sys.Fs.read("$dir/det.onnx")? } catch { _ => fail missing }
     let rec = try { std.sys.Fs.read("$dir/rec.onnx")? } catch { _ => fail missing }
     let characters = try { std.sys.Fs.read_text("$dir/dict.txt")? } catch { _ => fail missing }
+    // Without it, only the first search runs.
+    let large = try { std.sys.Fs.read("$dir/large.onnx")? } catch { _ => Vec<u8>.new() }
+    // Without it, or its characters, the first recognizer reads alone.
+    let comic = try { std.sys.Fs.read("$dir/comic.onnx")? } catch { _ => Vec<u8>.new() }
+    let comics = try { std.sys.Fs.read_text("$dir/comic.txt")? } catch { _ => "" }
+    if comics.is_empty() { comic = Vec<u8>.new() }
     let name = std.bytes.Bytes.with_capacity(places.runtime.len + 1)
     name.push_str(places.runtime)
     name.push_byte(0)
     let why: [u8; 512] = [0u8; 512]
-    let raw = Ocr.open(name.view_of(), det.view_of(), rec.view_of(), 2, mut why)
+    let raw = Ocr.open(name.view_of(), det.view_of(), rec.view_of(), large.view_of(), comic.view_of(), 2, mut why)
     if raw == 0 { fail reason(why) }
-    Engine { raw, characters: [c.clone() for c in characters.split("\n")] }
+    Engine { raw, characters: [c.clone() for c in characters.split("\n")], large: !large.is_empty(), comic: if comic.is_empty() { Vec<str>.new() } else { [c.clone() for c in comics.split("\n")] } }
 }
 
 pub fn Engine.close(e: Engine) needs { Ocr } { Ocr.close(e.raw) }
@@ -59,14 +73,15 @@ pub fn Engine.close(e: Engine) needs { Ocr } { Ocr.close(e.raw) }
 priv fn round(v: f32) -> i64 { (v + 0.5).floor().to_i64() }
 priv fn within(v: i64, high: u64) -> i64 { std.num.max(0i64, std.num.min(v, high.to_i64())) }
 
-priv fn Engine.detect(e: Engine, rgba: [u8], page: Page) -> Vec<Rect> needs { Ocr } fails { Fault } {
+priv fn Engine.detect(e: Engine, rgba: [u8], page: Page, large: bool) -> Vec<Rect> needs { Ocr } fails { Fault } {
     let (pw, ph) = (page.width.to_f32(), page.height.to_f32())
-    let ratio = std.num.min(1.0f32, DETECT_SIDE / std.num.max(pw, ph))
+    let full = std.num.min(1.0f32, DETECT_SIDE / std.num.max(pw, ph))
+    let ratio = if large { full * LARGE_SCALE } else { full }
     let w = std.num.max(32i64, round(pw * ratio / 32.0) * 32).to_u64()
     let h = std.num.max(32i64, round(ph * ratio / 32.0) * 32).to_u64()
     let map: Vec<f32> = Vec.filled(w * h, 0.0)
     let why: [u8; 512] = [0u8; 512]
-    if Ocr.detect(e.raw, rgba, page.width.to_i64(), page.height.to_i64(), w.to_i64(), h.to_i64(), mut map, mut why) == 0 { fail reason(why) }
+    if Ocr.detect(e.raw, rgba, page.width.to_i64(), page.height.to_i64(), if large { 1 } else { 0 }, w.to_i64(), h.to_i64(), mut map, mut why) == 0 { fail reason(why) }
     regions(map.view_of(), w, h, page)
 }
 
@@ -153,8 +168,21 @@ pub fn surely(text: str, mean: f32, least: f32) -> bool {
     lone.is_empty() || least >= if has_kanji(lone) { SURE_LONE_KANJI } else { SURE_LONE_KANA }
 }
 
-/// Reads the line in `box`, or `.None` when it is not surely text.
-priv fn Engine.read(e: Engine, rgba: [u8], page: Page, box: Rect) -> Option<Seen> needs { Ocr } fails { Fault } {
+/// Whether the recognizer for comics is to be believed.
+pub fn surely_drawn(text: str, mean: f32, least: f32) -> bool {
+    if mean < SURE_DRAWN || !surely(text, mean, least) { return false }
+    let before = false
+    for c: u32 in text.chars() {
+        let japanese = is_japanese(std.text.from_scalar(c))
+        if japanese && before { return true }
+        before = japanese
+    }
+    false
+}
+
+/// Reads the line in `box`, or `.None` when it is not surely text. Large letters are drawn ones, for
+/// the recognizer of comics; the rest goes to it only when the first one is unsure.
+priv fn Engine.read(e: Engine, rgba: [u8], page: Page, box: Rect, large: bool) -> Option<Seen> needs { Ocr } fails { Fault } {
     // A thin first or last character, such as 一, can fall outside the detector's box.
     let room = std.num.min(box.right - box.left, box.bottom - box.top) * PAD / 100
     let box = if (box.bottom - box.top) * 2 >= (box.right - box.left) * 3 { box } else {
@@ -165,22 +193,76 @@ priv fn Engine.read(e: Engine, rgba: [u8], page: Page, box: Rect) -> Option<Seen
     let turned = ch * 2 >= cw * 3
     let (along, across) = if turned { (ch, cw) } else { (cw, ch) }
     let drawn = std.num.min((along * HIGH + across - 1) / across, WIDEST)
+    if !large {
+        let (text, mean, least) = e.reading(rgba, page, box, turned, drawn, false)?
+        if surely(text, mean, least) { return .Some(Seen { text: text.clone(), at: box }) }
+    }
+    if e.comic.is_empty() { return .None }
+    let (text, mean, least) = e.reading(rgba, page, box, turned, drawn, true)?
+    if !surely_drawn(text, mean, least) { return .None }
+    .Some(Seen { text: text.clone(), at: box })
+}
+
+/// What one of the two recognizers makes of the box, as `decode` answers.
+priv fn Engine.reading(e: Engine, rgba: [u8], page: Page, box: Rect, turned: bool, drawn: i64, comic: bool) -> (str, f32, f32) needs { Ocr } fails { Fault } {
     let padded = std.num.max(drawn, NARROWEST)
     let labels: Vec<i64> = Vec.filled(padded.to_u64(), 0)
     let sure: Vec<f32> = Vec.filled(padded.to_u64(), 0.0)
     let why: [u8; 512] = [0u8; 512]
     let steps = Ocr.read(e.raw, rgba, page.width.to_i64(), box.left, box.top, box.right, box.bottom,
-        if turned { 1 } else { 0 }, drawn, padded, mut labels, mut sure, mut why)
+        if turned { 1 } else { 0 }, if comic { 1 } else { 0 }, drawn, padded, mut labels, mut sure, mut why)
     if steps < 0 { fail reason(why) }
-    let (text, mean, least) = decode(e.characters.view_of(), labels.view_of()[0..steps.to_u64()], sure.view_of()[0..steps.to_u64()])
-    if !surely(text, mean, least) { return .None }
-    .Some(Seen { text, at: box })
+    let characters = if comic { e.comic.view_of() } else { e.characters.view_of() }
+    decode(characters, labels.view_of()[0..steps.to_u64()], sure.view_of()[0..steps.to_u64()])
 }
 
 /// Every line on the page. One at a time with the recognizer on several threads: as fast as
 /// several lines at once, and a third less memory.
 pub fn recognize(e: Engine, rgba: [u8], page: Page) -> Vec<Seen> needs { Ocr } fails { Fault } {
     let out: Vec<Seen> = []
-    for box in e.detect(rgba, page)? { if e.read(rgba, page, box)? is .Some(line) { out.push(line.clone()) } }
+    for box in e.detect(rgba, page, false)? { if e.read(rgba, page, box, false)? is .Some(line) { out.push(line.clone()) } }
+    if !e.large { return out }
+    for box in e.detect(rgba, page, true)? {
+        if std.num.min(box.right - box.left, box.bottom - box.top) < LARGE_LEAST || read_already(out.view_of(), box) { continue }
+        if e.read(rgba, page, box, true)? is .Some(line) { out = merge(move out, line.clone()) }
+    }
     out
+}
+
+priv fn area(r: Rect) -> i64 { std.num.max(0i64, r.right - r.left) * std.num.max(0i64, r.bottom - r.top) }
+
+priv fn shared(a: Rect, b: Rect) -> i64 {
+    area(Rect {
+        left: std.num.max(a.left, b.left), top: std.num.max(a.top, b.top),
+        right: std.num.min(a.right, b.right), bottom: std.num.min(a.bottom, b.bottom),
+    })
+}
+
+/// Whether one line covers most of the box, which then has nothing new to read.
+pub fn read_already(lines: [Seen], box: Rect) -> bool {
+    for line in lines { if shared(line.at, box) * 10 >= area(box) * 7 { return true } }
+    false
+}
+
+priv fn japanese_count(text: str) -> u64 {
+    let n: u64 = 0
+    for c: u32 in text.chars() { if is_japanese(std.text.from_scalar(c)) { n += 1 } }
+    n
+}
+
+priv fn over(a: Rect, b: Rect) -> bool { shared(a, b) * 2 > std.num.min(area(a), area(b)) }
+
+/// Puts a line of the second search in the place of the pieces it covers, when it has more Japanese
+/// than they have together. Over nothing, it is simply added.
+pub fn merge(move lines: Vec<Seen>, move large: Seen) -> Vec<Seen> {
+    let covered = false
+    let had: u64 = 0
+    for i in 0..lines.len() {
+        if over(lines[i].at, large.at) { covered = true; had += japanese_count(lines[i].text) }
+    }
+    if covered && japanese_count(large.text) <= had { return lines }
+    let kept: Vec<Seen> = []
+    for line in move lines { if !over(line.at, large.at) { kept.push(move line) } }
+    kept.push(move large)
+    kept
 }

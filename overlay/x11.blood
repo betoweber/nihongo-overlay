@@ -45,6 +45,7 @@ pub shareable extern service Xlib {
     fn keysym_to_string(sym: u64) -> Option<std.ffi.CStr> = "XKeysymToString"
     fn get_property(d: Display, w: u64, prop: u64, offset: i64, length: i64, delete: i32, req: u64, mut kind: u64, mut format: i32, mut items: u64, mut after: u64, mut data: u64) -> i32 = "XGetWindowProperty"
     fn get_owner(d: Display, sel: u64) -> u64 = "XGetSelectionOwner"
+    fn own(d: Display, sel: u64, w: u64, time: u64) -> i32 = "XSetSelectionOwner"
     fn ungrab_key(d: Display, code: i32, mods: u32, w: u64) -> i32 = "XUngrabKey"
     fn string_to_keysym(name: std.ffi.CStr) -> u64 = "XStringToKeysym"
     fn keysym_to_code(d: Display, sym: u64) -> u8 = "XKeysymToKeycode"
@@ -78,6 +79,7 @@ pub const BUTTON_RELEASE: u8 = 5
 pub const MOTION: u8 = 6
 pub const LEAVE: u8 = 8
 pub const EXPOSE: u8 = 12
+pub const SELECTION_REQUEST: u8 = 30
 
 pub const SHIFT: u32 = 1
 pub const LOCK: u32 = 2
@@ -237,6 +239,43 @@ pub fn Conn.pointer_held(c: Conn) -> bool needs { Xlib } {
     }
     // AlreadyGrabbed.
     answer == 1
+}
+
+/// Makes this window the one that programs ask when they paste.
+pub fn Conn.own_clipboard(c: Conn, w: Win) -> bool needs { Xlib } {
+    let clipboard = atom(c.d, "CLIPBOARD")
+    let _ = Xlib.own(c.d, clipboard, w.id, 0)
+    Xlib.get_owner(c.d, clipboard) == w.id
+}
+
+/// Gives the text to the program that asked for it, or the kinds of text there are, or a no.
+pub fn Conn.paste(c: Conn, e: Event, text: str) needs { Xlib } {
+    let raw = e.raw.view_of()
+    let to = std.bytes.load_u64_le(raw, 40)
+    let kind = std.bytes.load_u64_le(raw, 56)
+    // An old program leaves the place to us.
+    let place = if std.bytes.load_u64_le(raw, 64) == 0 { kind } else { std.bytes.load_u64_le(raw, 64) }
+    let kinds: [u64; 2] = [atom(c.d, "UTF8_STRING"), atom(c.d, "text/plain;charset=utf-8")]
+    let given = place
+    if kind == atom(c.d, "TARGETS") {
+        let all = std.bytes.Bytes.new()
+        all.push_u64_le(kind)
+        for k in kinds { all.push_u64_le(k) }
+        let _ = Xlib.change_property(c.d, to, place, 4, 32, 0, all.view_of(), 3)
+    } else if kind == kinds[0] || kind == kinds[1] {
+        let b = std.bytes.of_str(text)
+        let _ = Xlib.change_property(c.d, to, place, kind, 8, 0, b.view_of(), b.len().to_i32())
+    } else { given = 0 }
+    // SelectionNotify: who asked, which selection, as what, where it is now, and when it was asked.
+    let answer = Vec.filled<u8>(192, 0)
+    std.bytes.store_u32_le(mut answer.items, 0, 31)
+    std.bytes.store_u64_le(mut answer.items, 32, to)
+    std.bytes.store_u64_le(mut answer.items, 40, std.bytes.load_u64_le(raw, 48))
+    std.bytes.store_u64_le(mut answer.items, 48, kind)
+    std.bytes.store_u64_le(mut answer.items, 56, given)
+    std.bytes.store_u64_le(mut answer.items, 64, std.bytes.load_u64_le(raw, 72))
+    let _ = Xlib.send_event(c.d, to, 0, 0, answer.view_of())
+    let _ = Xlib.flush(c.d)
 }
 
 /// Every key comes to this window until `ignore_keys`. False when another program holds the keyboard.

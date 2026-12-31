@@ -1082,3 +1082,16 @@ test "both sheets are on one canvas, with nothing to click between them" {
         for h in c.hits { if h.act == .Save { assert b.hit(h.x + gap + 7, h.y + 1) is .Some(s) && s == .Save } }
     }
 }
+
+test "a copy is the text as it was read, and says so until something else is done" {
+    let v = View.new()
+    assert v.act(.Copy) is .Redraw
+    v.blocks = ["村は\n静か"]
+    assert match v.act(.Copy) { .Copy(text) => text == "村は\n静か", _ => false }
+    v.line = .Some(Line { text: "村は 静か", words: [Word { surface: "村", kana: "むら", r#type: "名詞" }] })
+    assert match v.act(.Copy) { .Copy(text) => text == "村は 静か", _ => false }
+    assert v.used
+    v.copied = true
+    let _ = v.act(.Word(0))
+    assert !v.copied
+}

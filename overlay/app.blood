@@ -573,6 +573,11 @@ priv fn App.click(mut a: App, x: i64, y: i64) needs { Host } {
             a.draw()
         }
         .Say(text) => a.say(text)
+        .Copy(text) => {
+            a.view.copied = a.stage.give(text)
+            a.view.note = if a.view.copied { "" } else { "The text could not be copied." }
+            a.draw()
+        }
         .Settings => a.open_settings()
         .Keep => {
             a.keep_settings()

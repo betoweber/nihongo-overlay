@@ -381,7 +381,7 @@ priv fn faint(a: u32, b: u32, percent: u32) -> u32 {
     out
 }
 
-/// Hear the text, a line more or less of it, and its translation while that waits to be asked for; answers
+/// Hear the text, copy it, a line more or less of it, and its translation while that waits to be asked for; answers
 /// how wide they are.
 priv fn Page.left(mut g: Page, v: View, mut fonts: Fonts, x: i64, y: i64) -> i64 needs { Letters } {
     let size = g.p(32)
@@ -391,6 +391,10 @@ priv fn Page.left(mut g: Page, v: View, mut fonts: Fonts, x: i64, y: i64) -> i64
     if v.line is .Some(line) { for w in line.words { if !w.plain { sayable = true } } }
     if v.voice && sayable {
         g.speaker(at, y, size, g.c.card, if v.line.is_some() { g.c.ink } else { g.c.soft }, .SayLine)
+        at += size + g.p(8)
+    }
+    if !v.copyable().is_empty() {
+        g.sheets(at, y, size, v.copied)
         at += size + g.p(8)
     }
     let most = v.reach().len()
@@ -525,6 +529,25 @@ priv fn Page.speaker(mut g: Page, x: i64, y: i64, size: i64, back: u32, ink: u32
         }
     }
     g.scene.hits.push(Hit { x, y, w: size, h: size, act })
+}
+
+/// Two sheets of paper, one over the other, on a round button; a tick once the text has been copied.
+priv fn Page.sheets(mut g: Page, x: i64, y: i64, size: i64, done: bool) {
+    g.fill(x, y, size, size, size / 2, g.c.card)
+    let thick = std.num.max(g.p(2), 2)
+    if done {
+        let foot = (x + size * 14 / 32, y + size * 21 / 32)
+        g.scene.items.push(.Stroke { x0: x + size * 9 / 32, y0: y + size * 16 / 32, x1: foot.0, y1: foot.1, width: thick, color: g.c.ink })
+        g.scene.items.push(.Stroke { x0: foot.0, y0: foot.1, x1: x + size * 23 / 32, y1: y + size * 11 / 32, width: thick, color: g.c.ink })
+    } else {
+        let w = size * 11 / 32
+        let h = size * 13 / 32
+        for sheet in [(x + size * 8 / 32, y + size * 7 / 32), (x + size * 13 / 32, y + size * 12 / 32)] {
+            g.fill(sheet.0, sheet.1, w, h, g.p(3), g.c.ink)
+            g.fill(sheet.0 + thick, sheet.1 + thick, w - thick * 2, h - thick * 2, g.p(1), g.c.card)
+        }
+    }
+    g.scene.hits.push(Hit { x, y, w: size, h: size, act: .Copy })
 }
 
 /// An arrow up, which of the texts this is, and an arrow down, `number` wide between the arrows.

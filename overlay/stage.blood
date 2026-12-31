@@ -16,6 +16,9 @@ pub struct Stage {
     priv canvas: Option<Canvas>
     /// The shape the strip's window has been cut to.
     priv shape: Vec<u8>
+    /// The text given to be pasted, and the window nobody sees that answers for it.
+    priv copied: str
+    priv keeper: Option<Win>
     priv shown: bool
     priv aimed: Area
 }
@@ -30,7 +33,7 @@ pub fn Stage.open(server: i32) -> Stage needs { Host } fails { Absent } {
         conn = Conn.open()
         if conn is .None { fail Absent.NoDisplay }
     } else if Native.open() == 0 { fail Absent.Running }
-    Stage { conn, window: .None, marker: .None, server, grabbed: [], typing: false, typist: .None, canvas: .None, shape: [], shown: false, aimed: Area { x: 0, y: 0, w: 1280, h: 720 } }
+    Stage { conn, window: .None, marker: .None, server, grabbed: [], typing: false, typist: .None, canvas: .None, shape: [], copied: "", keeper: .None, shown: false, aimed: Area { x: 0, y: 0, w: 1280, h: 720 } }
 }
 
 /// Every monitor. Never empty.
@@ -179,6 +182,21 @@ pub fn Stage.ignore_keys(mut s: Stage) needs { Host } {
     if std.os.target() is .Linux { if s.conn is .Some(c) { if std.mem.take(mut s.typist) is .Some(w) { c.destroy(w) } else { c.ignore_keys() } } } else { Native.ignore_keys() }
 }
 
+/// Puts a text where every program pastes from. False when that did not work.
+pub fn Stage.give(mut s: Stage, text: str) -> bool needs { Host } {
+    if !(std.os.target() is .Linux) {
+        return provide { std.mem.Arena } { try { Native.copy(std.ffi.CStr.from_str(text)?) != 0 } catch { std.Malformed { .. } => false } }
+    }
+    // A Wayland desktop takes a copy from the program in front only, which is the game. KDE's own
+    // clipboard takes it from anybody.
+    if yomibento.desktop.kde_copy(text) { return true }
+    let .Some(c) = s.conn else { return false }
+    if s.keeper.is_none() { s.keeper = .Some(c.window("Yomibento", 0, 0, 1, 1, true)) }
+    let .Some(w) = s.keeper else { return false }
+    s.copied = text.clone()
+    c.own_clipboard(w)
+}
+
 pub fn Stage.pointer_held(s: Stage) -> bool needs { Host } {
     if std.os.target() is .Linux { if s.conn is .Some(c) { c.pointer_held() } else { false } } else { Native.pointer_held() != 0 }
 }
@@ -218,6 +236,10 @@ priv fn Stage.told(s: Stage, ev: Event) -> Option<Happening> needs { Host } {
         BUTTON_PRESS => .Some(.Pressed { button: ev.detail(), x: ev.x().to_i64(), y: ev.y().to_i64(), across: ev.across().to_i64(), down: ev.down().to_i64() })
         BUTTON_RELEASE if ev.detail() == 1 => .Some(.Released)
         MOTION => .Some(.Moved { x: ev.x().to_i64(), y: ev.y().to_i64(), across: ev.across().to_i64(), down: ev.down().to_i64() })
+        SELECTION_REQUEST => {
+            c.paste(ev, s.copied)
+            .None
+        }
         EXPOSE => {
             if s.window is .Some(w) && s.canvas is .Some(k) { c.present(w, k.pixels.view_of(), k.width, k.height) }
             .None

@@ -244,12 +244,37 @@ export function pronounce(text, node) {
   a.play().catch(fallback);
 }
 
-export function speakButton(text, label) {
+function icon(drawn) {
   const ns = "http://www.w3.org/2000/svg", svg = document.createElementNS(ns, "svg"), path = document.createElementNS(ns, "path");
   svg.setAttribute("viewBox", "0 0 24 24");
   svg.setAttribute("class", "icon");
   svg.setAttribute("aria-hidden", "true");
-  path.setAttribute("d", "M11 5L6 9H3v6h3l5 4V5zM15.5 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12");
+  path.setAttribute("d", drawn);
   svg.append(path);
-  return el("button", { type: "button", class: "speak", "aria-label": label || t("Listen"), title: label || t("Listen"), onclick: e => { e.stopPropagation(); pronounce(text, e.currentTarget); } }, svg);
+  return svg;
+}
+export function speakButton(text, label) {
+  return el("button", { type: "button", class: "speak", "aria-label": label || t("Listen"), title: label || t("Listen"), onclick: e => { e.stopPropagation(); pronounce(text, e.currentTarget); } },
+    icon("M11 5L6 9H3v6h3l5 4V5zM15.5 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12"));
+}
+
+async function toClipboard(text) {
+  try { return await navigator.clipboard.writeText(text); } catch { /* refused, or not a secure address */ }
+  const give = e => { e.preventDefault(); e.stopImmediatePropagation(); e.clipboardData.setData("text/plain", text); };
+  document.addEventListener("copy", give, true);
+  try { if (!document.execCommand("copy")) throw new Error(t("The text could not be copied.")); } finally { document.removeEventListener("copy", give, true); }
+}
+export function copyButton(text) {
+  const sheets = "M9 9h9a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2v-9a2 2 0 0 1 2-2zM4 16a2 2 0 0 1-1-2V5a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2", tick = "M5 12.5l4.5 4.5L19 7.5";
+  let back;
+  return el("button", { type: "button", class: "speak", "aria-label": t("Copy"), title: t("Copy"), onclick: async e => {
+    const button = e.currentTarget;
+    try {
+      await toClipboard(text);
+      toast(t("Copied"));
+      button.replaceChildren(icon(tick));
+      clearTimeout(back);
+      back = setTimeout(() => button.replaceChildren(icon(sheets)), 2000);
+    } catch (e) { toast(e.message); }
+  } }, icon(sheets));
 }

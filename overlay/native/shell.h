@@ -59,6 +59,8 @@ int32_t yomibento_shell_append(const char *path, const uint8_t *data, size_t siz
 int32_t yomibento_shell_open_study(void);
 /* Has Study, installed in the folder `data`, pronounce a Japanese word. */
 int32_t yomibento_shell_say(const char *data, const char *text);
+/* Puts a text where every program pastes from. 0 when that did not work. */
+int32_t yomibento_shell_copy(const char *text);
 /* Starting with the computer: 1 and 0 switch it on and off and answer whether that worked, -1 answers
  * whether it is on. */
 int32_t yomibento_shell_startup(int32_t on);

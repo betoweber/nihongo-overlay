@@ -16,6 +16,8 @@ Window {
         anchors.fill: parent
         backgroundColor: "#14161c"
         url: panel.base + "/"
+        // For the copy buttons; the page is ours alone.
+        settings.javascriptCanAccessClipboard: true
         profile.onDownloadRequested: download => download.accept()
         onNewWindowRequested: request => Qt.openUrlExternally(request.requestedUrl)
     }

@@ -109,7 +109,7 @@ less) and `--remove` (removes the programs and keeps your data). On an Intel Mac
    settings. On a Mac, **Alt** is the **Option** key.
 3. Open **Yomibento Study** when you want to practise, from the menu of your system or from **…** on the strip. The words you saved in the game are already there.
 
-In the strip, click a word for its meaning, a loudspeaker to hear the line or the word and **保存 Save** to keep it. Drag the strip anywhere, also
+In the strip, click a word for its meaning, a loudspeaker to hear the line or the word, the two sheets to copy the line and **保存 Save** to keep it. Drag the strip anywhere, also
 to another monitor; **⋯ → Reset position** sends it back.
 
 Study keeps the text that was open when you closed the strip, and every other one in which you clicked a word, listened or opened the translation.

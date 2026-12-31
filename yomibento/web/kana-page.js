@@ -167,7 +167,8 @@ export default async function kana(box, app) {
       hintOpen = !hintOpen;
       hintBtn.setAttribute("aria-expanded", String(hintOpen));
       hintBox.replaceChildren(hintOpen ? buildHint(c) : "");
-      if (hintOpen) hintBox.scrollIntoView({ block: "nearest" });
+      // Scrolls only in a window too short for it.
+      hintBox.firstElementChild?.scrollIntoView({ block: "nearest" });
     } }, "?");
     const square = el("div", { class: "genko big" + (c.length > 1 ? " two" : "") },
       ja(shape(c)),

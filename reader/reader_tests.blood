@@ -127,6 +127,16 @@ test "an address beside one Japanese word is not the dialogue" {
     assert found[0].text == "今日は雨ですね"
 }
 
+fn edges(left: i64, top: i64, right: i64, bottom: i64) -> Rect { Rect { left, top, right, bottom } }
+
+test "two pieces of one row belong together, and the buttons of a menu do not" {
+    assert goes_on(edges(749, 589, 1146, 661), edges(421, 587, 778, 663)) && goes_on(edges(789, 734, 1170, 813), edges(420, 732, 791, 815))
+    assert goes_on(edges(890, 256, 1120, 310), edges(612, 255, 875, 309))
+    // Buttons, the next line, and a small label beside large text.
+    assert !goes_on(edges(693, 920, 913, 1009), edges(385, 922, 607, 1009)) && !goes_on(edges(700, 660, 1100, 735), edges(421, 587, 778, 663))
+    assert !goes_on(edges(780, 610, 900, 640), edges(421, 587, 778, 663))
+}
+
 test "the detector's map gives one box for each bright patch" {
     let map: Vec<f32> = Vec.filled(64u64 * 32, 0.0f32)
     for y in 8..16 { for x in 10..40 { map[y * 64 + x] = 0.9 } }

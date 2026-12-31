@@ -96,6 +96,8 @@ priv fn exact(english: str) -> str {
         "Quit Yomibento  終了" => "Fechar o Yomibento  終了",
         "Translating…" => "Traduzindo…",
         "automatic" => "automática",
+        "The report could not be saved. Is the disk full?" => "Não foi possível salvar o relato. O disco está cheio?",
+        "Report a problem  報告" => "Relatar um problema  報告",
 
         // The word card.
         "Save  保存" => "Salvar  保存",

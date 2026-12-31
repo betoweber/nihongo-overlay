@@ -287,6 +287,7 @@ int64_t yomibento_shell_front(char *out, size_t size) {
         if (!app || app.processIdentifier == getpid()) return 0;
         NSScreen *on = NSScreen.mainScreen ?: NSScreen.screens.firstObject;
         BOOL covers = NO;
+        CGRect at = CGRectMake(0, 0, 1, 1);
         CFArrayRef list = CGWindowListCopyWindowInfo(kCGWindowListOptionOnScreenOnly | kCGWindowListExcludeDesktopElements, kCGNullWindowID);
         for (NSDictionary *w in (__bridge NSArray *)list) {
             if ([w[(id)kCGWindowOwnerPID] intValue] != app.processIdentifier) continue;
@@ -300,12 +301,14 @@ int64_t yomibento_shell_front(char *out, size_t size) {
                 most = area;
                 on = s;
                 covers = CGRectContainsRect(CGRectInset(r, -1, -1), m);
+                at = CGRectMake((r.origin.x - m.origin.x) / m.size.width, (r.origin.y - m.origin.y) / m.size.height, r.size.width / m.size.width, r.size.height / m.size.height);
             }
             break;
         }
         if (list) CFRelease(list);
         NSString *name = app.executableURL.lastPathComponent ?: @"";
-        return put(out, size, [NSString stringWithFormat:@"%d\t%@\t%d\t%@", app.processIdentifier, name_of(on), covers, name].UTF8String);
+        return put(out, size, [NSString stringWithFormat:@"%d\t%@\t%d\t%@\t%d %d %d %d", app.processIdentifier, name_of(on), covers, name,
+                         (int)(at.origin.x * 10000), (int)(at.origin.y * 10000), (int)(at.size.width * 10000), (int)(at.size.height * 10000)].UTF8String);
     }
 }
 

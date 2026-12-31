@@ -17,9 +17,11 @@ ENTRY    = {id: int, kanji: [str], kana: [str], common: bool,
 GET    /api/state                  {hosted: bool, sync: {on: bool, error?: str}, level: ""|beginner|intermediate|advanced|fluent,
                                     theme: grape|tako|matcha|milk|plain, language: en|pt, version: str, update: ""|str (a newer version there is),
                                     overlay: bool (the overlay is installed; false when hosted),
+                                    report: bool (a problem was told in the overlay and its page has not been left yet),
                                     progress: {words, known, strong, due, kana, sentences, reviews, streak}}
 GET    /api/events                 event stream. Events: "study" (words, lines, reviews or kana changed; data null),
                                    "sync" (data as state.sync), "settings" (data null),
+                                   "report" (as state.report became true; data null),
                                    "update" (data as GET /api/update). Keep it open while the page is open:
                                    without any page connected, a server with no window of its own ends after a few minutes.
 GET    /api/settings               local: {level, theme, language, updates: auto|ask|off, sync_url, sync_password: bool (one is saved)}
@@ -35,6 +37,11 @@ GET    /api/computer/pressed       {pressed: bool} says whether it was pressed
 GET    /api/update                 {version, latest: ""|str, page: URL, by_itself: bool (it can be installed from here), checked: unix seconds or 0,
                                     state: idle|checking|downloading|ready|installing|restarting|failed, done: percent, error: str} (local only)
 POST   /api/update                 {do: "check"|"install"} -> the same. Installing goes on after the answer and ends with a new server.
+
+GET    /api/report                 {id: str, text, translation, picture: bool, whole: bool (all of the screen)}: what the overlay handed over with a problem (local only)
+GET    /api/report/picture         the game's window, a PNG
+DELETE /api/report/<id>            {} forgets both
+POST   /api/report                 {kind, japanese, translation, more, picture: a JPEG in base64 or ""} -> {}. Sends it to the makers of Yomibento.
 
 GET    /api/search?q=&limit=20     [ENTRY + {saved: bool}]   Japanese, romaji or English. limit up to 50.
 GET    /api/suggest?q=&limit=8     [{id: int, word, kana, gloss}]   words beginning with the kana (or romaji) q, best first.
@@ -85,7 +92,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from socketserver import TCPServer
 from urllib.parse import parse_qs, unquote, urlparse
 
-from . import config, dictionary, lines, speech, startup, update
+from . import config, dictionary, lines, report, speech, startup, update
 from .kana import from_romaji, has_kanji, hiragana, romaji
 from .store import Store
 
@@ -110,6 +117,7 @@ class App:
         self.changed, self.stop, self.failures = threading.Event(), threading.Event(), {}
         self.new_lines = True  # there may be lines without their words
         self.updates = None if hosted else update.Updates(lambda: self.tell("update", self.updates.facts()))
+        self.report = None  # the text and the picture of a problem told in the overlay
         self.show = None  # opens or raises the window, when this process has one
         self.seen = time.monotonic()  # when a page last asked for something
 
@@ -289,6 +297,9 @@ class App:
                 chosen = now
                 self.tell("settings")
                 self.changed.set()
+            if told := report.take():
+                self.report = told
+                self.tell("report")
             found = [p.stat().st_mtime_ns for p in (config.INBOX, taking) if p.exists()]
             if found and found != failed:
                 try:
@@ -534,7 +545,7 @@ class Handler(BaseHTTPRequestHandler):
         if route == ("GET", "state"):
             settings = config.load()
             return self._json({"hosted": app.hosted, "sync": app.sync_state, "progress": store.progress(), "level": settings["level"], "theme": config.theme(settings), "language": config.language(settings), "version": update.VERSION, "update": app.updates.facts()["latest"] if app.updates else "",
-                               "overlay": not app.hosted and bool(config.overlay_program()), "speech": speech.available()})
+                               "overlay": not app.hosted and bool(config.overlay_program()), "report": bool(app.report), "speech": speech.available()})
         if route == ("GET", "speak"):
             text = query.get("text", "").strip()[:400]
             if not text:
@@ -566,6 +577,26 @@ class Handler(BaseHTTPRequestHandler):
             if method != "GET":
                 raise KeyError(path)
             return self._json(startup.facts())
+        if route == ("POST", "report") and not item:
+            status = report.send(body)
+            if status == 429:
+                raise Problem(429, "There were too many reports today. Try again tomorrow.")
+            if not status:
+                raise Problem(502, "The report could not be sent. Is this computer online?")
+            if status != 201:
+                raise Problem(502, "The report could not be sent. Try again in a moment.")
+            return self._json({})
+        if head == "report" and not app.hosted:
+            if method == "DELETE":
+                if app.report and app.report[0]["id"] == item:  # not one that came after it
+                    app.report = None
+                return self._json({})
+            about, picture = app.report or ({"id": "", "text": "", "translation": "", "whole": False}, None)
+            if route == ("GET", "report") and not item:
+                return self._json(about | {"picture": bool(picture)})
+            if route == ("GET", "report") and item == "picture" and picture:
+                return self._send(200, "image/png", picture)
+            raise KeyError(path)
         if head == "update" and app.updates:
             if method == "POST":
                 if body.get("do") == "install":

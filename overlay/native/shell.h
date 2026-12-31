@@ -10,7 +10,8 @@ int32_t yomibento_shell_tell(const char *command);
 int32_t yomibento_shell_open(void);
 /* One line for each monitor: name, x, y, width, height, scale in percent, tabs between. */
 int64_t yomibento_shell_monitors(char *out, size_t size);
-/* The window in front: pid, monitor, 1 when it covers its monitor bare, name of its program; or nothing. */
+/* The window in front: pid, monitor, 1 when it covers its monitor bare, name of its program,
+ * and its left, top, width and height in ten-thousandths of the monitor with spaces between; or nothing. */
 int64_t yomibento_shell_front(char *out, size_t size);
 void yomibento_shell_aim(const char *monitor);
 /* Puts the strip there with these pixels, premultiplied 0xAARRGGBB. */

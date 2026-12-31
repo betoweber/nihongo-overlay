@@ -295,6 +295,8 @@ priv fn Page.close(mut g: Page, x: i64, y: i64) {
 
 /// What a notice offers.
 priv fn notice_buttons(v: View) -> Vec<(str, Act)> {
+    // Perhaps there was something to read.
+    if v.phase == .Failed { return if v.message == NOTHING { [("Report a problem  報告", .Report)] } else { [] } }
     let out: Vec<(str, Act)> = [("Settings  設定", .Settings), ("Open Study  勉強", .Study)]
     if v.off_button { out.push(("Quit Yomibento  終了", .Off)) }
     move out
@@ -304,7 +306,6 @@ priv fn button_width(mut fonts: Fonts, label: str, px: u32, scale: f64) -> i64 n
 
 /// How wide a notice has to be for its buttons to stand in one row.
 priv fn buttons_row(v: View, mut fonts: Fonts, scale: f64) -> i64 needs { Letters } {
-    if v.phase != .Notice { return 0 }
     let wide: i64 = 0
     for b in notice_buttons(v) { wide += button_width(mut fonts, say(v.prefs.language, b.0), scaled(scale, 15).to_u64().to_u32(), scale) + scaled(scale, 8) }
     wide
@@ -316,10 +317,11 @@ priv fn Page.message(mut g: Page, v: View, mut fonts: Fonts) needs { Letters } {
     let room = g.inner - header(v, mut fonts, g.scale) - g.p(BESIDE)
     g.wrapped(mut fonts, x, room, 24, 17, if v.phase == .Failed { g.c.bad } else { g.c.ink }, g.say(v.message))
     g.y += g.p(4)
-    if v.phase == .Notice {
+    let buttons = notice_buttons(v)
+    if !buttons.is_empty() {
         g.y += g.p(8)
         let at = x
-        for b in notice_buttons(v) {
+        for b in buttons {
             let w = button_width(mut fonts, g.say(b.0), g.size(15), g.scale)
             // Another row where one does not hold them all.
             if at > x && at + w > g.pad + g.inner {
@@ -474,7 +476,7 @@ priv fn Page.book(mut g: Page, x: i64, y: i64, size: i64) {
 priv const MENU_ROW: i64 = 40
 
 priv fn menu_entries(v: View, c: Colors) -> Vec<(str, Act, u32)> {
-    let entries: Vec<(str, Act, u32)> = [("Settings  設定", .Settings, c.noun)]
+    let entries: Vec<(str, Act, u32)> = [("Settings  設定", .Settings, c.noun), ("Report a problem  報告", .Report, c.other)]
     if !v.prefs.place.is_empty() { entries.push(("Reset position  位置", .Unplace, c.particle)) }
     entries.push(("Quit Yomibento  終了", .Off, c.verb))
     move entries
@@ -846,6 +848,19 @@ priv fn Page.saved_mark(mut g: Page, x: i64, y: i64) {
     g.scene.items.push(.Stroke { x0: x + g.p(6), y0: y + g.p(10), x1: x + g.p(11), y1: y + g.p(5), width: thick, color: g.c.on_mark })
 }
 
+/// A flag, `wide` as a small mark: something is wrong with this.
+priv fn Page.flag(mut g: Page, x: i64, y: i64, wide: i64) {
+    let size = g.p(22)
+    g.fill(x, y, wide, size, size / 2, g.c.line)
+    let left = x + (wide - size) / 2
+    let thick = std.num.max(g.p(2), 2)
+    // The pole and round the cloth, in parts of 32.
+    let line: [(i64, i64); 6] = [(10, 25), (10, 8), (23, 8), (19, 12), (23, 17), (10, 17)]
+    for i in 0..5 {
+        g.scene.items.push(.Stroke { x0: left + size * line[i].0 / 32, y0: y + size * line[i].1 / 32, x1: left + size * line[i + 1].0 / 32, y1: y + size * line[i + 1].1 / 32, width: thick, color: g.c.ink })
+    }
+}
+
 priv fn Page.translating(mut g: Page) {
     g.fill(g.pad, g.y, g.inner, g.p(40), g.p(16), g.c.card)
     g.y += g.p(4)
@@ -865,11 +880,12 @@ priv fn Page.translation(mut g: Page, v: View, mut fonts: Fonts) needs { Letters
         return
     }
     let mark = g.say("automatic")
-    let room = fonts.width(mark, g.size(13)) + g.p(18)
+    let ask = g.p(34)
+    let room = fonts.width(mark, g.size(13)) + g.p(18) + g.p(6) + ask
     let width = g.inner - g.p(28)
     let px = g.size(18)
     let rows = wrap(mut fonts, line.translation, px, width)
-    // The mark ends the last row, or stands under it where that is full.
+    // The marks end the last row, or stand under it where that is full.
     let last = if rows.is_empty() { 0 } else { fonts.width(rows[rows.len() - 1], px) }
     let fits = last + g.p(12) + room <= width + g.p(5)
     let tall = g.p(28) * rows.len().to_i64()
@@ -877,6 +893,10 @@ priv fn Page.translation(mut g: Page, v: View, mut fonts: Fonts) needs { Letters
     let start = g.y
     g.fill(g.pad, start, g.inner, h, g.p(16), g.c.card)
     let _ = g.chip(mut fonts, g.pad + g.inner - room - g.p(9), start + h - g.p(9 + 22), mark, g.c.line, g.c.soft)
+    let x_ask = g.pad + g.inner - ask - g.p(9)
+    g.flag(x_ask, start + h - g.p(9 + 22), ask)
+    // Easier to hit than it looks.
+    g.scene.hits.push(Hit { x: x_ask - g.p(3), y: start + h - g.p(9 + 22 + 7), w: ask + g.p(12), h: g.p(9 + 22 + 7), act: .Report })
     g.y += g.p(6)
     for row in rows { g.row(x, 28, 18, g.c.ink, row) }
     g.y = start + h

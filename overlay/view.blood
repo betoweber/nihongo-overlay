@@ -11,12 +11,14 @@ pub enum Act {
     /// The text before or after this one on the screen, and the strip back to where it goes by itself.
     Up, Down, Unplace,
     /// One line more or less of the text on the screen.
-    More, Less
+    More, Less,
+    /// Something is wrong with this text, or with what was not read.
+    Report
 }
 
 /// What a click asks the program to do beyond redrawing. `Keep` is for changed settings, `Listen` for
 /// the keys of a new shortcut.
-pub enum Effect { Redraw, Close, Recapture, Study, Off, Settings, Keep, Listen, Startup, Analyze(str), Save { entry: i64, word: str }, Say(str), Copy(str) }
+pub enum Effect { Redraw, Close, Recapture, Study, Off, Settings, Keep, Listen, Startup, Analyze(str), Save { entry: i64, word: str }, Say(str), Copy(str), Report }
 
 pub struct View {
     pub phase: Phase = .Notice
@@ -273,7 +275,7 @@ priv fn View.done(mut v: View, act: Act) -> Effect {
     let menu = v.menu
     v.menu = false
     v.copied = 0
-    if act is .Word(_) || act == .Reveal || act == .SayLine || act == .Copy { v.used = true }
+    if act is .Word(_) || act == .Reveal || act == .SayLine || act == .Copy || act == .Report { v.used = true }
     match act {
         .Word(i) => {
             v.picked = if v.picked is .Some(p) && p == i { .None } else { .Some(i) }
@@ -301,6 +303,7 @@ priv fn View.done(mut v: View, act: Act) -> Effect {
         .Size(i) => return v.choose(size_choices(), i, act)
         .Menu => v.menu = !menu
         .Study => return .Study
+        .Report => return .Report
         .Off => return .Off
         .Close => return .Close
         .Recapture => return .Recapture

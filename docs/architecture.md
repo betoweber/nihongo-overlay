@@ -45,6 +45,10 @@ Writers replace a file (write to a temporary name, then rename) or append one wh
   - `freeze`: stop the game while the strip is open. Off by default.
 - `shortcut.wait`: there for the few seconds in which Study's settings wait for a new shortcut: since when (ms). The old shortcut, pressed
   then, adds ` pressed` instead of reading the screen, and Study says that it is already the one.
+- `report.json`: a problem somebody tells with 報告 in the overlay: `{"at","text","translation","image","width","height","part"}`. `image` is a picture of the
+  monitor in the folder that lives in memory, `part` the game's window in it (left, top, width, height in pixels). Study takes both off the disk at
+  once (`yomibento/report.py`), keeps only the window's part, in memory, and opens its page 報告. Only its button
+  sends anything: what the page shows, the version and the system go to a small receiver (`deploy/reports`), which opens an issue in a private repository.
 - `shared.json`: the theme and the language, which are one choice for the overlay, Study and the online copy. Both programs read and replace it:
   `{"theme":"grape","theme_at":0,"language":"en","language_at":0}`. `_at` is when it was chosen (ms); syncing sends both, and Study's level and voice, and
   the latest choice wins. Study sees a change within a second, the overlay at its next reading. Missing (before 0.1.1): each program's old choice.

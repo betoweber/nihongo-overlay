@@ -1,3 +1,5 @@
+## Downloads
+
 | Your system | Download |
 | --- | --- |
 | Windows 10 or 11 | `Yomibento-Setup-x86_64.exe` |

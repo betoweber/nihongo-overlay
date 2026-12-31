@@ -42,4 +42,5 @@ jobs:
           [ "v$(cat packaging/version.txt)" = "$GITHUB_REF_NAME" ]
       # GitHub shows a checksum beside each file; only install.py reads these files, for its own archives.
       - run: rm dist/Yomibento-*.sha256
-      - run: gh release create "$GITHUB_REF_NAME" dist/* --title "$GITHUB_REF_NAME" --notes-file packaging/notes.md --generate-notes
+      - run: sh packaging/release.sh --notes > notes.md
+      - run: gh release create "$GITHUB_REF_NAME" dist/* --title "$GITHUB_REF_NAME" --notes-file notes.md

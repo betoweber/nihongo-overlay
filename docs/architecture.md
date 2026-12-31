@@ -139,7 +139,7 @@ that there is a new version.
 `checks.yml` tries Study and, through `overlay.yml`, builds, installs and tries all of this; it skips the overlay when a run built the same
 programs already. `release.yml` does not build again: it publishes the files of the last run
 whose programs are the same as the tag's. `packaging/release.sh` makes that tag, and before the merge it writes the checksum
-in the cask.
+in the cask. The page says what `CHANGELOG.md` says about the version.
 
 ## Freezing the game
 

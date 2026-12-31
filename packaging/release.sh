@@ -2,6 +2,7 @@
 # Publishes a version. Nothing goes to main without a pull request, so there are two steps:
 # release.sh --homebrew   on the branch, once checks.yml has passed: commits the checksum for Homebrew, to go into the pull request
 # release.sh              on main, after the merge: pushes the tag of packaging/version.txt, and release.yml does the rest
+# release.sh --notes      what the releases page says: packaging/notes.md and this version's part of CHANGELOG.md
 # release.sh --find       only the number of the run of checks.yml that built these programs, or nothing
 set -eu
 cd "$(dirname "$0")/.."
@@ -18,10 +19,19 @@ find_run() {
     done
 }
 
+notes() {
+    changes=$(awk -v v="$(cat packaging/version.txt)" '/^\[/ { on = 0 } /^## \[/ { on = index($0, "## [" v "]") == 1; next } on' CHANGELOG.md)
+    [ -n "$changes" ] || { echo "CHANGELOG.md says nothing about $(cat packaging/version.txt)." >&2; return 1; }
+    cat packaging/notes.md
+    printf '\n## What is new\n%s\n' "$changes"
+}
+
 if [ "${1:-}" = --find ]; then find_run; exit; fi
+if [ "${1:-}" = --notes ]; then notes; exit; fi
 [ -z "$(git status --porcelain)" ] || { echo "Commit your changes first." >&2; exit 1; }
 tag=v$(cat packaging/version.txt)
 ! git rev-parse -q --verify "refs/tags/$tag" >/dev/null || { echo "$tag exists already: raise packaging/version.txt." >&2; exit 1; }
+notes >/dev/null
 run=$(find_run)
 [ -n "$run" ] || { echo "checks.yml has not finished well for these programs on GitHub." >&2; exit 1; }
 temporary=$(mktemp -d)

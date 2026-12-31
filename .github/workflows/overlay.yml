@@ -46,6 +46,11 @@ jobs:
         run: |
           for /f "usebackq delims=" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -property installationPath`) do call "%%i\VC\Auxiliary\Build\vcvars64.bat"
           "C:\Program Files\Git\bin\bash.exe" -ec "blood pkg fetch; overlay/build.sh; for p in reader translate overlay; do blood test $p; done"
+      - name: Study's tests, which have a job of their own on the other systems
+        if: matrix.system == 'macos'
+        run: |
+          python -m pip install -q -r requirements.txt
+          python -m unittest -v tests.test_core
       - run: du -sh ~/.cache/blood ~/.cache/yomibento-build && blood cache prune --max-gb 1 && sh overlay/pack.sh
       - name: Package
         run: |

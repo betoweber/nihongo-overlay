@@ -470,6 +470,8 @@ progress::-moz-progress-bar{background:var(--mint);border-radius:7px}
 .card-head .close{position:absolute;top:0;right:0;min-width:44px;min-height:44px;margin-right:-6px}
 .card-word{display:flex;flex-wrap:wrap;align-items:center;gap:2px 12px;min-width:0}
 .card-word .headword{font-size:30px;line-height:1.6}
+/* The kind of word, in the colour of its mark in the line. */
+.kind{padding:0 11px 1px;border-radius:999px;background:var(--kind);color:var(--night);font-size:13px;font-weight:600;line-height:1.8;white-space:nowrap}.kind .tr{font-size:inherit;font-weight:inherit;color:inherit}
 .pages{display:flex;align-items:center;margin-left:auto}
 .pages:empty{display:none}
 .pages button{font-size:22px}

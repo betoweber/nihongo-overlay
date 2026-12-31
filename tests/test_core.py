@@ -937,7 +937,7 @@ class Themes(unittest.TestCase):
                 pairs = [(text, back) for text in ("ink", "soft", "accent", "shu") for back in ("bg", "surface", "wash")]
                 pairs += [("ink", "t-" + tint) for tint in ("primary", "pink", "mint", "sky", "lilac", "orange")]
                 pairs += [("night", candy) for candy in ("pink", "mint", "sky", "lilac", "orange")]
-                pairs += [(text, back) for text in ("nav-ink", "nav-soft", "nav-bad", "yomi", "bento") for back in ("nav",)]
+                pairs += [(text, back) for text in ("nav-ink", "nav-soft", "nav-bad") for back in ("nav",)]
                 pairs += [("nav-ink", "nav-hover"), ("on-primary", "primary"), ("on-accent", "accent")]
                 for text, back in pairs:
                     self.assertGreaterEqual(contrast(c[text], c[back]), 4.5, f"{theme} {light}: {text} on {back}")

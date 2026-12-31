@@ -237,11 +237,46 @@ priv fn Engine.reading(e: Engine, rgba: [u8], page: Page, box: Rect, turned: boo
     decode(characters, labels.view_of()[0..steps.to_u64()], sure.view_of()[0..steps.to_u64()])
 }
 
+/// Whether a box holds the rest of the row in `last`, which a wide space between two words took apart: level, as
+/// high, and all but touching. The buttons of a menu stand further from each other, and the reading beside a word is
+/// smaller than it.
+pub fn goes_on(box: Rect, last: Rect) -> bool {
+    let (height, before) = (box.bottom - box.top, last.bottom - last.top)
+    let (width, wide) = (box.right - box.left, last.right - last.left)
+    let gap = box.left - last.right
+    let lower = box.top + box.bottom - last.top - last.bottom
+    let level = std.num.max(lower, -lower) * 2 < height
+    level && height * 13 > before * 10 && height * 10 < before * 13 && height * 2 < width * 3 && before * 2 < wide * 3
+        && box.right > last.right && gap * 3 < height && -gap < height
+}
+
 /// Every line on the page. One at a time with the recognizer on several threads: as fast as
 /// several lines at once, and a third less memory.
 pub fn recognize(e: Engine, rgba: [u8], page: Page) -> Vec<Seen> needs { Ocr } fails { Fault } {
     let out: Vec<Seen> = []
-    for box in e.detect(rgba, page, false)? { if e.read(rgba, page, box, false)? is .Some(line) { out.push(line.clone()) } }
+    // The detector's own box of each line. The one in `Seen` has room on both sides.
+    let from: Vec<Rect> = []
+    let boxes = e.detect(rgba, page, false)?
+    boxes.sort_by { a, b => a.left.cmp(b.left) }
+    for box in boxes {
+        let .Some(line) = e.read(rgba, page, box, false)? else { continue }
+        let home: Option<u64> = .None
+        for i in 0..from.len() { if goes_on(box, from[i]) && is_japanese(out[i].text) && is_japanese(line.text) { home = .Some(i); break } }
+        if home is .Some(i) {
+            // Read as one, a letter that is in both boxes comes out once, and the space between them stays.
+            let last = from[i]
+            let row = Rect { left: last.left, top: std.num.min(last.top, box.top), right: box.right, bottom: std.num.max(last.bottom, box.bottom) }
+            if e.read(rgba, page, row, false)? is .Some(both) {
+                if japanese_count(both.text) + 1 >= japanese_count(out[i].text) + japanese_count(line.text) {
+                    out[i] = both.clone()
+                    from[i] = row
+                    continue
+                }
+            }
+        }
+        out.push(line.clone())
+        from.push(box)
+    }
     if !e.large { return out }
     for box in e.detect(rgba, page, true)? {
         if std.num.min(box.right - box.left, box.bottom - box.top) < LARGE_LEAST || read_already(out.view_of(), box) { continue }

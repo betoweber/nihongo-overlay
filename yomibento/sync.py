@@ -7,7 +7,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-from . import config
+from . import config, update
 
 _lock = threading.Lock()
 
@@ -35,7 +35,7 @@ def run(store):
         try:
             while True:
                 rows, pulled = store.changes(int(store.state("pushed") or 0)), int(store.state("pulled") or 0)
-                answer = _call(url, password, {"rows": rows, "since": pulled, "choices": config.choices()})
+                answer = _call(url, password, {"rows": rows, "since": pulled, "choices": config.choices(), "version": update.VERSION})
                 # Another database at the same address, or an older copy of it: begin again.
                 known, there = store.state("remote_id"), answer["id"]
                 store.state("remote_id", there)
@@ -50,7 +50,8 @@ def run(store):
                 if answer["rows"]:
                     store.state("pulled", answer["rows"][-1]["seq"])
                 if not rows and not answer["rows"]:
-                    return {"on": True, "error": ""}
+                    theirs = str(answer.get("version", ""))  # one from before 0.2.2 does not say it, and stays as it is
+                    return {"on": True, "error": "", "version": theirs, "update": str(answer.get("update", "")) if theirs else "rebuild"}
         except urllib.error.HTTPError as e:
             return {"on": True, "error": "Wrong password" if e.code in (401, 403) else "Too many wrong passwords. Trying again soon" if e.code == 429 else f"The server answered {e.code}"}
         except (OSError, ValueError, KeyError):

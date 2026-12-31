@@ -2,6 +2,7 @@ import ast
 import base64
 import hashlib
 import http.server
+import io
 import json
 import os
 import re
@@ -9,6 +10,7 @@ import shutil
 import socket
 import subprocess
 import sys
+import tarfile
 import tempfile
 import threading
 import time
@@ -749,9 +751,9 @@ class Online(unittest.TestCase):
                 one.save_word("猫", "ねこ", "cat", 1)
                 for i in range(700):
                     one.put("sentence", str(i), {"text": str(i), "at": i})
-                self.assertEqual(sync.run(one), {"on": True, "error": ""})
+                self.assertEqual(sync.run(one), {"on": True, "error": "", "version": update.VERSION, "update": ""})
                 two.words_changed = False
-                self.assertEqual(sync.run(two), {"on": True, "error": ""})
+                self.assertEqual(sync.run(two)["error"], "")
                 self.assertTrue(two.words_changed)  # so saved.txt is written again
                 self.assertEqual(len(two.all("sentence")), 700)
                 two.review("1", 3)
@@ -778,7 +780,7 @@ class Online(unittest.TestCase):
                     two = Store(folder + "/three")
                     try:
                         for s in (one, two):
-                            self.assertEqual(sync.run(s), {"on": True, "error": ""})
+                            self.assertEqual(sync.run(s)["error"], "")
                     finally:
                         other.stop()
                     self.assertEqual(len(two.all("sentence")), len(one.all("sentence")))
@@ -827,6 +829,89 @@ def tokens(code, i=0, inside=False):
         out.append((kind, text[1:-1] if kind == "string" else text))
         last = text if kind == "punct" or text == "return" else ")"
     return out, i
+
+
+@unittest.skipIf(sys.platform == "win32", "the online copy runs in a container")
+class Follows(unittest.TestCase):
+    """The online copy becomes the version that the app has."""
+    AUTH = {"Authorization": basic(Online.PASSWORD)}
+
+    def setUp(self):
+        self.folder = tempfile.TemporaryDirectory()
+        self.addCleanup(self.folder.cleanup)
+        self.data = Path(self.folder.name).resolve()
+        self.program = self.data / "program"
+        tiny_dictionary(self.data)
+
+    def package(self, version, main=None):
+        with tempfile.TemporaryDirectory() as made:
+            made = Path(made)
+            shutil.copytree(ROOT / "yomibento", made / "yomibento", ignore=shutil.ignore_patterns("__pycache__"))
+            (made / "packaging").mkdir()
+            (made / "packaging/version.txt").write_text(version + "\n")
+            if main:
+                (made / "yomibento/__main__.py").write_text(main)
+            out = io.BytesIO()
+            with tarfile.open(fileobj=out, mode="w:gz") as archive:
+                for name in ("yomibento", "packaging"):
+                    archive.add(made / name, name)
+            return out.getvalue()
+
+    def start(self, content, digest=None):
+        releases = Releases("99.0.0", "Yomibento-online.tar.gz", content, digest)
+        self.addCleanup(releases.close)
+        server = Server(self.data, "host", YOMIBENTO_PASSWORD=Online.PASSWORD, YOMIBENTO_PROGRAM=str(self.program), YOMIBENTO_UPDATES=releases.url)
+        self.addCleanup(server.stop)
+        return server
+
+    def say(self, server, version):
+        return server.call("/api/sync", {"rows": [], "since": 0, "version": version}, **self.AUTH)[0]
+
+    def until(self, check):
+        for _ in range(200):
+            try:
+                if check():
+                    return
+            except OSError:  # between the old one and the new one
+                pass
+            time.sleep(0.1)
+        self.fail("it did not happen")
+
+    def test_becomes_the_version_of_the_app(self):
+        server = self.start(self.package("99.0.0"))
+        for version in (update.VERSION, "0.0.1", "../99.0.0", "99", None, 99, ["99.0.0"]):
+            self.assertEqual(self.say(server, version)["update"], "", version)
+        self.assertFalse(self.program.exists())
+        server.call("/api/words", {"word": "猫", "kana": "ねこ", "meaning": "cat"}, **self.AUTH)
+        self.assertEqual([self.say(server, "99.0.0")[k] for k in ("version", "update")], [update.VERSION, "updating"])
+        self.until(lambda: self.say(server, "99.0.0")["version"] == "99.0.0")
+        self.assertEqual(self.say(server, "99.0.0")["update"], "")
+        self.assertEqual(server.call("/api/words", **self.AUTH)[0]["words"][0]["word"], "猫")
+        self.until(lambda: [f.name for f in self.program.iterdir()] == ["99.0.0"])
+        # The container starts again: the image's version hands over to it.
+        server.stop()
+        self.assertEqual(self.say(self.start(b""), "99.0.0")["version"], "99.0.0")
+
+    def test_a_damaged_download_changes_nothing(self):
+        server = self.start(self.package("99.0.0"), "0" * 64)
+        self.assertEqual(self.say(server, "99.0.0")["update"], "updating")
+        self.until(lambda: self.say(server, "99.0.0")["update"] == "")
+        self.assertEqual(self.say(server, "99.0.0")["version"], update.VERSION)
+        self.assertFalse(self.program.exists())
+
+    def test_what_needs_a_new_image_says_so(self):
+        server = self.start(self.package("99.0.0", "raise SystemExit('the dictionary is of another form')"))
+        self.assertEqual(self.say(server, "99.0.0")["update"], "updating")
+        self.until(lambda: self.say(server, "99.0.0")["update"] == "rebuild")
+        self.assertEqual([f.name for f in self.program.iterdir()], ["failed"])
+
+    def test_gives_up_on_a_version_that_does_not_start(self):
+        with tarfile.open(fileobj=io.BytesIO(self.package("99.0.0", "raise SystemExit(3)"))) as archive:
+            archive.extractall(self.program / "99.0.0", filter="data")
+        for _ in range(3):
+            with self.assertRaises(RuntimeError):
+                self.start(b"")
+        self.assertEqual([self.say(self.start(b""), "99.0.0")[k] for k in ("version", "update")], [update.VERSION, "rebuild"])
 
 
 class Portuguese(unittest.TestCase):

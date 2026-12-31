@@ -4,6 +4,7 @@ study  open the app; everything ends when its window closes (the default)
 say    pronounce a Japanese word and end; the overlay's loudspeaker does this
 serve  only the server, for this computer
 host   the online copy, behind YOMIBENTO_PASSWORD
+check  whether an online copy can become this version; the version before it asks (online.py)
 reopen study again after an update, in the page that is still open if there is one
 """
 import os
@@ -175,11 +176,19 @@ def main():
     elif command == "say" and len(sys.argv) == 3:
         from . import speech
         speech.say(sys.argv[2])
-    elif command in ("serve", "host"):
+    elif command == "serve":
         from .server import serve
-        app = serve(hosted=command == "host")
-        if app.updates:
-            app.updates.finish(page_stays=True)
+        serve().updates.finish(page_stays=True)
+    elif command == "host":
+        from . import online
+        online.enter()
+        from .server import serve
+        if serve(hosted=True).follower.ready:
+            online.enter()
+            raise SystemExit(1)  # it did not work: start again
+    elif command == "check":
+        from . import online
+        online.check(voice="voice" in sys.argv[2:])
     else:
         raise SystemExit(__doc__)
 

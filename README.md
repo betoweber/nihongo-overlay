@@ -139,6 +139,9 @@ You choose:
   its address and the password in Study's settings. Each server keeps the data of one person. No domain? Cloudflare gives an address
   for free: [deploy/cloudflare](deploy/cloudflare/README.md).
 
+  When you update Yomibento, the server gets the same version from GitHub by itself. It says so in the settings when a new version needs more than that:
+  then run `git pull` and the last line above again. To update it only by hand, add `YOMIBENTO_PROGRAM: ""` under `environment` in `deploy/compose.yml`.
+
 Reading and translating happen on your computer, and no picture of your screen stays on disk or leaves it by itself. The one exception is yours to make: when you report a problem with 報告, what that page shows is sent to a private place that only the makers see, once you press Send.
 
 ## Limits

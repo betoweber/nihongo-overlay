@@ -1,6 +1,7 @@
 // Kana practice and the chart, drawn on manuscript paper squares.
 import { api, art, el, heading, ja, locale, maru, memory, msg, pair, pronounce, segmented, speakButton, t, toast } from "./common.js";
-import { katakana } from "./kana-input.js";
+import { hiragana, katakana } from "./kana-input.js";
+import { Order } from "./kana-order.js";
 
 const split = text => text.split(" ");
 // Each row has five places (a i u e o); "-" is an empty one.
@@ -35,23 +36,23 @@ const BASE = {
   ぱ: "は", ぴ: "ひ", ぷ: "ふ", ぺ: "へ", ぽ: "ほ",
 };
 const LEARNED = 3;
-let hintsCache = null;
+const EXAMPLES = 2; // words in a hint
+let cache = null;
 
-async function loadHints() {
-  if (hintsCache) return hintsCache;
-  try { hintsCache = await (await fetch("/kana-hints.json")).json(); } catch { hintsCache = {}; }
-  return hintsCache;
+// Drawings to remember each kana by, and example words: [dictionary id or 0, kana, kanji, English, Portuguese].
+async function load() {
+  const read = async (name, none) => { try { return await (await fetch(name)).json(); } catch { return none; } };
+  return cache ||= { hints: await read("/kana-hints.json", {}), words: await read("/kana-words.json", []) };
 }
 
-function highlight(word, target) {
-  const i = word.indexOf(target);
-  if (i < 0) return [word];
-  return [word.slice(0, i), el("mark", {}, target), word.slice(i + target.length)];
-}
+// きゃく is きゃ and く: it is no example of き or や.
+const parts = word => word.match(/.[ゃゅょャュョ]|./g);
+const highlight = (word, target) => parts(word).map(p => p === target ? el("mark", {}, p) : p);
 
 export default async function kana(box, app) {
   let stats = await api("kana");
-  const hints = await loadHints();
+  const { hints, words } = await load();
+  const orders = { hiragana: new Order(), katakana: new Order() };
   let script = memory.get("kana-script") || "hiragana", last = "", timer, showChart = false;
   let rows;
   try { rows = new Set(JSON.parse(memory.get("kana-rows"))); } catch { rows = new Set(); }
@@ -86,33 +87,59 @@ export default async function kana(box, app) {
     }
   }
 
+  // Words with this kana, other ones each time. First the easy ones: short, their other kana learned.
+  function examples(c) {
+    const shown = shape(c), other = script === "katakana" ? hiragana(c) : katakana(c);
+    let all = words.filter(w => parts(w[1]).includes(shown));
+    if (all.length < EXAMPLES) all = [...all, ...words.filter(w => parts(w[1]).includes(other))]; // some are hardly used in one script
+    let seen;
+    try { seen = JSON.parse(memory.get("kana-seen")) || {}; } catch { seen = {}; }
+    const before = seen[shown] || [];
+    const hard = w => parts(w[1]).filter(p => (stats[p]?.streak || 0) < LEARNED).join("").length;
+    const order = new Map(all.map(w => [w, (before.includes(w[1]) ? 100 + before.indexOf(w[1]) : 0) + hard(w) / 2 + Math.random() * 3]));
+    const chosen = all.sort((a, b) => order.get(a) - order.get(b)).slice(0, EXAMPLES), now = chosen.map(w => w[1]);
+    // Once all were shown, those of long ago come first.
+    memory.set("kana-seen", JSON.stringify({ ...seen, [shown]: [...before.filter(w => !now.includes(w)), ...now] }));
+    return chosen.map(w => [w, parts(w[1]).includes(shown) ? shown : other]);
+  }
+
+  function keep(id, word, kana) {
+    const button = el("button", { type: "button", "aria-label": t("Save {word}", { word }), disabled: true, onclick: async () => {
+      button.disabled = true;
+      try {
+        await api("words", { entry: id, word, kana });
+        done();
+        toast(t("Saved {word}", { word }));
+        app.refresh();
+      } catch (e) { button.disabled = false; toast(e.message); }
+    } }, t("Save"));
+    const done = () => {
+      button.disabled = true;
+      button.textContent = "✓";
+      button.setAttribute("aria-label", t("Saved {word}", { word }));
+    };
+    api("entry/" + id).then(e => e.saved ? done() : button.disabled = false, () => button.remove());
+    return button;
+  }
+
   function buildHint(c) {
-    const shown = shape(c), pt = locale() === "pt-BR";
-    const info = hints[shown];
-    if (info) {
-      return el("div", { class: "kana-hint" },
-        el("p", { class: "hint-tip" }, pt ? info.pt : info.en),
-        info.word ? el("div", { class: "hint-word" },
-          speakButton(info.word, t("Listen")),
-          el("span", { lang: "ja", class: "hint-ja" }, ...highlight(info.word, shown)),
-          el("span", { class: "soft" }, pt ? info.w_pt : info.w_en)) : null);
-    }
-    if (c.length === 2) {
-      const first = shape(c[0]), second = shape(c[1]);
-      return el("div", { class: "kana-hint" },
-        el("p", { class: "hint-tip" }, t("Combines {first} with a small {second} into one blended syllable.", { first, second })));
-    }
-    const base = BASE[c];
-    if (base) {
-      const baseShown = shape(base), baseInfo = hints[baseShown];
-      const handaku = "ぱぴぷぺぽ".includes(c);
-      return el("div", { class: "kana-hint" },
-        el("p", { class: "hint-tip" }, handaku
-          ? t("From {base} with the small circle (゜), turning the sound into a crisp p.", { base: baseShown })
-          : t("From {base} with two dashes (゛), giving it a voiced sound.", { base: baseShown })),
-        baseInfo ? el("p", { class: "soft small" }, `${baseShown}: ${pt ? baseInfo.pt : baseInfo.en}`) : null);
-    }
-    return el("div", { class: "kana-hint" }, el("p", { class: "hint-tip" }, t("Listen to the sound to connect it with the shape.")));
+    const shown = shape(c), pt = locale() === "pt-BR", info = hints[shown], base = BASE[c];
+    const tip = info ? [pt ? info.pt : info.en]
+      : c.length === 2 ? [t("Combines {first} with a small {second} into one blended syllable.", { first: shape(c[0]), second: shape(c[1]) })]
+        : base ? ["ぱぴぷぺぽ".includes(c)
+          ? t("From {base} with the small circle (゜), turning the sound into a crisp p.", { base: shape(base) })
+          : t("From {base} with two dashes (゛), giving it a voiced sound.", { base: shape(base) }),
+        hints[shape(base)] && `${shape(base)}: ${pt ? hints[shape(base)].pt : hints[shape(base)].en}`]
+          : [t("Listen to the sound to connect it with the shape.")];
+    return el("div", { class: "kana-hint" },
+      el("p", { class: "hint-tip" }, tip[0]),
+      tip[1] ? el("p", { class: "soft small" }, tip[1]) : null,
+      el("ul", { class: "hint-words" }, examples(c).map(([[id, kana, kanji, english, portuguese], target]) => el("li", { class: "hint-word" },
+        speakButton(kana, t("Listen")),
+        el("div", {},
+          el("p", {}, el("span", { lang: "ja", class: "hint-ja" }, ...highlight(kana, target)), kanji ? el("span", { lang: "ja", class: "soft" }, kanji) : null),
+          el("p", { class: "soft" }, pt ? portuguese : english)),
+        id ? keep(id, kanji || kana, kana) : null))));
   }
 
   function drawChart() {
@@ -153,11 +180,8 @@ export default async function kana(box, app) {
     const got = all.filter(x => learned(x[0])).length;
     let picked = keepCurrent && last ? all.find(x => x[0] === last) : null;
     if (!picked) {
-      // Five new ones at a time, with learned ones mixed in now and then.
-      const fresh = all.filter(x => !learned(x[0])).slice(0, 5), old = all.filter(x => learned(x[0]));
-      let pool = fresh.length && (!old.length || Math.random() < 0.75) ? fresh : old;
-      if (pool.length > 1) pool = pool.filter(x => x[0] !== last);
-      picked = pool[Math.floor(Math.random() * pool.length)];
+      const next = orders[script].pick(all.map(x => shape(x[0])), stats, k => (stats[k]?.streak || 0) >= LEARNED);
+      picked = all.find(x => shape(x[0]) === next);
     }
     const [c, romaji] = picked;
     last = c;
@@ -207,6 +231,7 @@ export default async function kana(box, app) {
         result.textContent = t("Not {typed}. It is {romaji}.", { typed, romaji });
       }
       try {
+        orders[script].answered(shape(c), right ? (stats[shape(c)]?.streak || 0) + 1 : 0);
         stats[shape(c)] = await api("kana", { char: shape(c), right });
         const nowGot = chosen().filter(x => learned(x[0])).length;
         bar.firstChild.textContent = t("{got} of {of} learned", { got: nowGot, of: all.length });

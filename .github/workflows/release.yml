@@ -1,5 +1,5 @@
 # A tag such as v0.1.0 puts the programs on the releases page, where install.py and Homebrew find them.
-# They are the ones that overlay.yml built and tried on main, not built again. Make the tag with packaging/release.sh.
+# They are the ones that checks.yml built and tried, not built again. Make the tag with packaging/release.sh.
 name: Release
 on:
   push: { tags: ["v*"] }
@@ -40,4 +40,6 @@ jobs:
           grep -q "sha256 \"$(cut -d' ' -f1 dist/Yomibento-macos-arm64-app.tar.gz.sha256)\"" Casks/yomibento.rb ||
             { echo "Casks/yomibento.rb has another checksum: make the tag with packaging/release.sh"; exit 1; }
           [ "v$(cat packaging/version.txt)" = "$GITHUB_REF_NAME" ]
+      # GitHub shows a checksum beside each file; only install.py reads these files, for its own archives.
+      - run: rm dist/Yomibento-*.sha256
       - run: gh release create "$GITHUB_REF_NAME" dist/* --title "$GITHUB_REF_NAME" --notes-file packaging/notes.md --generate-notes

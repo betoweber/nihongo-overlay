@@ -153,7 +153,8 @@ python -m unittest tests.test_core
 python packaging/bundle.py     # the package for this system, from dist/
 ```
 
-A release is made from what GitHub built and tried on `main`: write the version in `packaging/version.txt` and run `packaging/release.sh`.
+`main` changes only through pull requests that pass the checks. For a release, write the version in `packaging/version.txt` on the branch
+and, once the checks have passed, run `packaging/release.sh --homebrew` and push. After the merge, run `packaging/release.sh` on `main`.
 
 GitHub Actions runs everything on each change, and tries the Overlay on a real desktop on Linux, Windows and macOS (`tests/smoke.py`). A
 `v*` tag publishes all three. No password or key goes into git: the one for the online copy stays in `deploy/.env` on your server.

@@ -1,14 +1,8 @@
 # Builds the overlay and the package people download on each system, installs them and tries them on a real
-# desktop there. release.yml publishes what this made.
+# desktop there. checks.yml runs it, and release.yml publishes what it made.
 name: Overlay
-on:
-  workflow_call:
-  workflow_dispatch:
-  # Not for changes that end up in no program.
-  push: { branches: [main], paths: &paths ["**", "!*.md", "!docs/**", "!deploy/**", "!Casks/**", "!packaging/release.sh"] }
-  pull_request: { paths: *paths }
+on: workflow_call
 permissions: { contents: read }
-concurrency: { group: "overlay-${{ github.workflow }}-${{ github.ref }}", cancel-in-progress: true }
 jobs:
   build:
     strategy:
@@ -36,7 +30,7 @@ jobs:
           path: |
             ~/.cache/blood
             ~/.cache/yomibento-build
-          key: blood-${{ runner.os }}-${{ hashFiles('overlay/get_tools.sh') }}-${{ github.sha }}
+          key: blood-${{ runner.os }}-${{ hashFiles('overlay/get_tools.sh') }}-${{ hashFiles('**/*.blood', '**/*.c', '**/*.m', '**/*.cpp', 'package.lock') }}
           restore-keys: blood-${{ runner.os }}-${{ hashFiles('overlay/get_tools.sh') }}-
       - name: Tests
         if: matrix.system != 'windows'

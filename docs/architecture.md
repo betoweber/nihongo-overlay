@@ -122,8 +122,10 @@ model's licence does not let us pass it on.
   program whose place is in the menu, and an AppImage has a new place each time it runs.
 - **Homebrew** keeps it in its Caskroom.
 
-`overlay.yml` builds, installs and tries all of it on `main`. `release.yml` does not build again: it publishes the files of the last run
-whose programs are the same as the tag's. `packaging/release.sh` makes that tag, with the checksum in the cask.
+`checks.yml` tries Study and, through `overlay.yml`, builds, installs and tries all of this; it skips the overlay when a run built the same
+programs already. `release.yml` does not build again: it publishes the files of the last run
+whose programs are the same as the tag's. `packaging/release.sh` makes that tag, and before the merge it writes the checksum
+in the cask.
 
 ## Freezing the game
 

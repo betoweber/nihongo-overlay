@@ -124,6 +124,11 @@ model's licence does not let us pass it on.
   program whose place is in the menu, and an AppImage has a new place each time it runs.
 - **Homebrew** keeps it in its Caskroom.
 
+Study installs new versions itself (`yomibento/update.py`): it asks GitHub for the latest release, downloads the package of its system, checks
+it against the checksum GitHub gives, and runs it without a window (on a Mac, `brew upgrade`). Then it becomes the new version; on Windows
+the installer has to end it first and opens it again (`/REOPEN`). The page reloads when it finds a newer server. From the source, it only says
+that there is a new version.
+
 `checks.yml` tries Study and, through `overlay.yml`, builds, installs and tries all of this; it skips the overlay when a run built the same
 programs already. `release.yml` does not build again: it publishes the files of the last run
 whose programs are the same as the tag's. `packaging/release.sh` makes that tag, and before the merge it writes the checksum

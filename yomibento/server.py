@@ -15,15 +15,20 @@ ENTRY    = {id: int, kanji: [str], kana: [str], common: bool,
             senses: [{pos: [str], pos_text: [str], misc: [str], misc_text: [str], gloss: [str], info: [str], example: [ja, en]|null}]}
 
 GET    /api/state                  {hosted: bool, sync: {on: bool, error?: str}, level: ""|beginner|intermediate|advanced|fluent,
-                                    theme: grape|tako|matcha|milk|plain, language: en|pt,
+                                    theme: grape|tako|matcha|milk|plain, language: en|pt, version: str, update: ""|str (a newer version there is),
                                     overlay: bool (the overlay is installed; false when hosted),
                                     progress: {words, known, strong, due, kana, sentences, reviews, streak}}
 GET    /api/events                 event stream. Events: "study" (words, lines, reviews or kana changed; data null),
-                                   "sync" (data as state.sync), "settings" (data null). Keep it open while the page is open:
+                                   "sync" (data as state.sync), "settings" (data null),
+                                   "update" (data as GET /api/update). Keep it open while the page is open:
                                    without any page connected, a server with no window of its own ends after a few minutes.
-GET    /api/settings               local: {level, theme, language, sync_url, sync_password: bool (one is saved)}
+GET    /api/settings               local: {level, theme, language, updates: auto|ask|off, sync_url, sync_password: bool (one is saved)}
                                    hosted: {level, theme, language}
 PATCH  /api/settings               any of the keys above; answers like GET. sync_password "" removes it.
+
+GET    /api/update                 {version, latest: ""|str, page: URL, by_itself: bool (it can be installed from here), checked: unix seconds or 0,
+                                    state: idle|checking|downloading|ready|installing|restarting|failed, done: percent, error: str} (local only)
+POST   /api/update                 {do: "check"|"install"} -> the same. Installing goes on after the answer and ends with a new server.
 
 GET    /api/search?q=&limit=20     [ENTRY + {saved: bool}]   Japanese, romaji or English. limit up to 50.
 GET    /api/suggest?q=&limit=8     [{id: int, word, kana, gloss}]   words beginning with the kana (or romaji) q, best first.
@@ -74,7 +79,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from socketserver import TCPServer
 from urllib.parse import parse_qs, unquote, urlparse
 
-from . import config, dictionary, lines, speech
+from . import config, dictionary, lines, speech, update
 from .kana import from_romaji, has_kanji, hiragana, romaji
 from .store import Store
 
@@ -97,6 +102,7 @@ class App:
         self.guessing, self.writing = threading.Lock(), threading.Lock()
         self.changed, self.stop, self.failures = threading.Event(), threading.Event(), {}
         self.new_lines = True  # there may be lines without their words
+        self.updates = None if hosted else update.Updates(lambda: self.tell("update", self.updates.facts()))
         self.show = None  # opens or raises the window, when this process has one
         self.seen = time.monotonic()  # when a page last asked for something
 
@@ -257,7 +263,7 @@ class App:
         mine = {"level": settings["level"], "theme": config.theme(settings), "language": config.language(settings)}
         if self.hosted:
             return mine
-        return mine | {"sync_url": settings["sync_url"], "sync_password": bool(settings["sync_password"])}
+        return mine | {"updates": settings["updates"] if settings["updates"] in config.UPDATES else config.DEFAULTS["updates"], "sync_url": settings["sync_url"], "sync_password": bool(settings["sync_password"])}
 
     def change_settings(self, body):
         mine = {}
@@ -274,6 +280,10 @@ class App:
                 raise Problem(400, "Check the field “language”.")
             mine["language"] = body["language"]
         if not self.hosted:
+            if "updates" in body:
+                if body["updates"] not in config.UPDATES:
+                    raise Problem(400, "Check the field “updates”.")
+                mine["updates"] = body["updates"]
             for key in ("sync_url", "sync_password"):
                 if key in body:
                     mine[key] = _text(body, key, 300)
@@ -469,7 +479,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._events()
         if route == ("GET", "state"):
             settings = config.load()
-            return self._json({"hosted": app.hosted, "sync": app.sync_state, "progress": store.progress(), "level": settings["level"], "theme": config.theme(settings), "language": config.language(settings),
+            return self._json({"hosted": app.hosted, "sync": app.sync_state, "progress": store.progress(), "level": settings["level"], "theme": config.theme(settings), "language": config.language(settings), "version": update.VERSION, "update": app.updates.facts()["latest"] if app.updates else "",
                                "overlay": not app.hosted and bool(config.overlay_program()), "speech": speech.available()})
         if route == ("GET", "speak"):
             text = query.get("text", "").strip()[:120]
@@ -487,6 +497,15 @@ class Handler(BaseHTTPRequestHandler):
             elif method != "GET":
                 raise KeyError(path)
             return self._json(app.settings())
+        if head == "update" and app.updates:
+            if method == "POST":
+                if body.get("do") == "install":
+                    app.updates.install()
+                elif body.get("do") == "check":
+                    app.updates.check()
+                else:
+                    raise Problem(400, "Bad request.")
+            return self._json(app.updates.facts())
         if route == ("GET", "search"):
             found = dictionary.search(query.get("q", "")[:100], _number(query, "limit", 20, 50))
             return self._json([e | {"saved": bool(store.get("word", str(e["id"])))} for e in found])
@@ -643,9 +662,10 @@ def serve(hosted=False, window=None):
     server = Server(("0.0.0.0" if hosted else "127.0.0.1", config.PORT), handler)
     app = handler.app = App(hosted, password)
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
-    jobs = [] if hosted else [app.watch_inbox, app.sync_forever]
+    jobs = [] if hosted else [app.watch_inbox, app.sync_forever, app.updates.watch]
     if not hosted:
         app.write_saved()
+        app.updates.quit = server.shutdown
     if window:
         jobs.append(lambda: window(app, server))
     if os.environ.get("YOMIBENTO_FOLLOW"):
@@ -660,8 +680,11 @@ def serve(hosted=False, window=None):
     finally:
         app.stop.set()
         app.changed.set()
+        if app.updates:
+            app.updates.closing()
         server.server_close()
         app.store.close()  # Windows does not let anyone delete an open file
+    return app
 
 
 def _follow(server):

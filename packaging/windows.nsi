@@ -1,5 +1,6 @@
 ; Yomibento-Setup-x86_64.exe, for this user only. packaging/bundle.py gives BUNDLE, VERSION and OUT.
-; Silent: /S (with /NOTRANSLATION to leave the translation out).
+; Silent: /S (with /NOTRANSLATION to leave the translation out). An update from inside Study adds /REOPEN, which opens
+; Study again, and /OVERLAY, which starts the overlay again (yomibento/update.py).
 Unicode true
 ManifestDPIAware true
 RequestExecutionLevel user
@@ -49,7 +50,8 @@ LangString OpenStudy ${LANG_PORTUGUESEBR} "Abrir o Yomibento Study"
 !macro STOP
   nsExec::Exec '"$LOCALAPPDATA\yomibento\bin\yomibento.exe" quit'
   Pop $0
-  nsExec::Exec `powershell -NoProfile -Command "Get-Process | Where-Object { $$_.Path -like '$INSTDIR\*' -or $$_.Path -like '$LOCALAPPDATA\yomibento\*' } | Stop-Process -Force"`
+  ; This installer is a 32-bit program and so is the PowerShell it gets, whose Get-Process has no paths for 64-bit programs.
+  nsExec::Exec `powershell -NoProfile -Command "Get-CimInstance Win32_Process | Where-Object { $$_.ExecutablePath -like '$INSTDIR\*' -or $$_.ExecutablePath -like '$LOCALAPPDATA\yomibento\*' } | ForEach-Object { Stop-Process -Force -Id $$_.ProcessId -ErrorAction SilentlyContinue }"`
   Pop $0
   Sleep 1000
 !macroend
@@ -88,6 +90,22 @@ Section "-Downloads"
     SetErrorLevel 3
     MessageBox MB_OK|MB_ICONEXCLAMATION "$(Incomplete)" /SD IDOK
   ${EndIf}
+SectionEnd
+
+Section "-Again"
+  ${GetParameters} $2
+  SetOutPath "$INSTDIR"
+  ClearErrors
+  ${GetOptions} $2 "/OVERLAY" $1
+  ${IfNot} ${Errors}
+    Exec '"$LOCALAPPDATA\yomibento\bin\yomibento.exe" background'
+  ${EndIf}
+  ClearErrors
+  ${GetOptions} $2 "/REOPEN" $1
+  ${IfNot} ${Errors}
+    Exec '"$LOCALAPPDATA\yomibento\venv\Scripts\pythonw.exe" -m yomibento reopen'
+  ${EndIf}
+  ClearErrors
 SectionEnd
 
 !insertmacro MUI_FUNCTION_DESCRIPTION_BEGIN

@@ -88,7 +88,7 @@ export default async function lines(box, app) {
 
   // All of the line at once; only where its words are there to give the readings.
   const listen = s => s.words && el("button", { type: "button", class: "listen", onclick: e => pronounce(s.words.map(spoken).join(""), e.currentTarget) },
-    ja("聞く"), " ", t("Listen"));
+    el("span", {}, ja("聞く"), " ", t("Listen")));
 
   const row = s => el("li", {}, ...text(s),
     el("div", { class: "line-actions" }, listen(s),

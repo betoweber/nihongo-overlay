@@ -122,6 +122,64 @@ test "readings, romaji and entries of whole words" {
     }
 }
 
+priv fn at(left: i64, top: i64, wide: i64, high: i64) -> Rect { Rect { left, top, right: left + wide, bottom: top + high } }
+
+test "the name of who speaks stays apart from what is said" {
+    // Over the box in smaller letters, in the same letters, in brackets, and with the speech in quotes.
+    assert names_speaker(["村長", "勇者よ、この村を救ってくれないか。"], [at(270, 822, 110, 46), at(262, 905, 900, 72)])
+    assert names_speaker(["ハル", "この階段を上ると、古い神社があります。"], [at(200, 780, 100, 60), at(200, 860, 860, 60)])
+    assert names_speaker(["【さくら】", "うん、行こう。"], [at(200, 780, 260, 60), at(200, 860, 340, 60)])
+    assert names_speaker(["さくら", "「うん」"], [at(200, 780, 160, 60), at(200, 860, 200, 60)])
+    // A line that goes on, a short word, an exclamation and a verse.
+    assert !names_speaker(["きょうは　いい天気だから、", "散歩に行きましょう。"], [at(300, 100, 600, 40), at(302, 144, 400, 40)])
+    assert !names_speaker(["でも", "今日はもう遅いから帰ろう。"], [at(200, 780, 100, 52), at(200, 860, 640, 60)])
+    assert !names_speaker(["えっ！", "今まで誰のところにいたの？"], [at(200, 780, 100, 60), at(200, 860, 640, 60)])
+    assert !names_speaker(["雨の夜", "君を待つ"], [at(200, 780, 180, 60), at(200, 860, 240, 60)])
+    let found = blocks([Seen { text: "村長", at: at(270, 822, 110, 46) }, Seen { text: "勇者よ、この村を救ってくれないか。", at: at(262, 880, 900, 72) }])
+    assert found.len() == 2 && found[0].text == "勇者よ、この村を救ってくれないか。" && found[1].text == "村長"
+}
+
+test "a name over a short speech, or under it, stays apart too" {
+    // As measured on role-playing games with the name on the edge of the box.
+    assert names_speaker(["ハルト", "俺は元気になった！"], [at(286, 34, 79, 31), at(289, 64, 240, 36)])
+    assert names_speaker(["ミオ", "リナ！", "リナーッ！"], [at(435, 53, 76, 44), at(432, 96, 164, 54), at(435, 152, 240, 51)])
+    assert names_speaker(["女の子", "もう、いやだ！", "みんな、みんな、きらい！"], [at(144, 15, 39, 19), at(144, 29, 98, 23), at(144, 48, 203, 21)])
+    assert names_speaker(["ハルト", "ま", "まほう！", "あれが魔法！？"], [at(288, 485, 69, 26), at(291, 512, 29, 35), at(288, 544, 108, 38), at(288, 581, 190, 35)])
+    // A list of names, and a word in the letters of the text.
+    assert !names_speaker(["ハルト", "ミオ", "リナ"], [at(596, 519, 89, 33), at(596, 548, 60, 33), at(596, 577, 60, 33)])
+    assert !names_speaker(["昨日", "村が燃えた。"], [at(200, 780, 120, 60), at(200, 850, 330, 60)])
+    assert signed(["すみません。", "ハルト"], [at(212, 50, 256, 38), at(223, 85, 113, 27)])
+    assert !signed(["すみません。", "ハルト"], [at(212, 50, 256, 38), at(212, 88, 113, 38)])
+}
+
+test "each speech after a name in its own line is a text, and is translated without the name" {
+    assert after_name("ハルト「いこう　リナ。") == "ハルト「".len && after_name("へいし「たいちょう！\nもうすぐです！") > 0 && after_name("ハルト「いこう。」") > 0
+    assert after_name("彼は「はい」と言った。") == 0 && after_name("「うん」") == 0 && after_name("これが「聖なる剣」") == 0 && after_name("今日は雨です。") == 0
+    assert without_name("ハルト「いこう。」") == "いこう。" && without_name("へいし「たいちょう！\nもうすぐです！") == "たいちょう！\nもうすぐです！"
+    assert without_name("「うん」") == "「うん」"
+    let found = blocks([
+        Seen { text: "ハルト「いこう　リナ。", at: at(295, 100, 400, 45) }, Seen { text: "『うん。", at: at(295, 150, 260, 45) },
+        Seen { text: "ハルト「もう　よるだから", at: at(295, 200, 420, 45) }, Seen { text: "きを　つけよう。", at: at(325, 250, 300, 45) },
+    ])
+    assert found.len() == 3
+}
+
+test "a line under a marked one goes on, and is not taken for speech under a name" {
+    // As measured on a game that writes ＊ before each thing said.
+    let one = blocks([Seen { text: "*オレは　いまから", at: at(329, 667, 526, 82) }, Seen { text: "「悪モノ」に", at: at(424, 744, 325, 78) }, Seen { text: "なってやるぜ！", at: at(408, 815, 347, 78) }])
+    assert one.len() == 1 && one[0].text == "*オレは　いまから\n「悪モノ」に\nなってやるぜ！"
+    let other = blocks([Seen { text: "*ここへは…", at: at(276, 740, 357, 79) }, Seen { text: "よく来るのか？", at: at(356, 802, 378, 76) }])
+    assert other.len() == 1 && other[0].text == "*ここへは…\nよく来るのか？"
+    // Under a name in the line: a little in, or as far as what is said.
+    for left in [330i64, 370, 480] {
+        let said = blocks([Seen { text: "ハルト「どうした……", at: at(300, 60, 420, 44) }, Seen { text: "かねのためには　ともをも　うるのか", at: at(left, 104, 600, 44) }, Seen { text: "おそろしい　やつだ。", at: at(left, 148, 300, 44) }])
+        assert said.len() == 1 && said[0].lines.len() == 3
+    }
+    assert blocks([Seen { text: "ハルト「どうした……", at: at(300, 60, 420, 44) }, Seen { text: "つよさ　すばやさ", at: at(640, 104, 300, 44) }]).len() == 2
+    let level = blocks([Seen { text: "＊きょうは　いい天気で、", at: at(276, 740, 800, 79) }, Seen { text: "鳥が鳴く。", at: at(276, 802, 378, 76) }])
+    assert level.len() == 1
+}
+
 test "an address beside one Japanese word is not the dialogue" {
     let found = blocks([seen("自分: https://example.org/someone/status/2130000000", 100, 100, 700), seen("今日は雨ですね", 100, 400, 400)])
     assert found[0].text == "今日は雨ですね"

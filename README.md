@@ -54,7 +54,7 @@ the words, and enjoy them later. It is two programs that work alone and better t
 - **Spaced review** of the words you saved, shown in the lines where you met them.
 - **Kana practice** with native recordings, a hint for each letter, words that use it, and a chart of what you know.
 - **The lines you read**, with the translation hidden until you want it.
-- **A Japanese keyboard** and romaji typing, for adding words of your own.
+- **A Japanese keyboard** that turns kana into kanji like a phone's, and romaji typing.
 - **On your phone too**, with an online copy that only you can open.
 
 ### Make it yours

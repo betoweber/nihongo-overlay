@@ -129,7 +129,7 @@ export default async function words(box, app, wanted) {
       e.preventDefault();
       if (await change(w, { kana: reading.value.trim(), meaning: meaning.value.trim() })) open(w, true);
     } },
-      kanaField(reading, { name: "reading", label: t("Reading") }),
+      kanaField(reading, { name: "reading", label: t("Reading"), kanji: false }),
       el("label", { for: "edit-meaning" }, t("Meaning")), meaning,
       el("div", { class: "actions" }, el("button", { class: "primary" }, t("Save changes")), el("button", { type: "button", onclick: () => open(w, true) }, t("Cancel"))));
     detail.querySelector(".word-head").after(form);

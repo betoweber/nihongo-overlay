@@ -272,7 +272,8 @@ export default {
   "Katakana": "Katakana",
 
   "Suggestions": "Sugestões",
-  "Kana keyboard": "Teclado de kana",
+  "Write in kana, then choose the word here.": "Escreva em kana e escolha a palavra aqui.",
+  "Japanese keyboard": "Teclado japonês",
   "Romaji turns into kana": "O romaji vira kana",
   "Type English or plain letters": "Digitar em inglês ou letras comuns",
   "Romaji becomes kana (neko → ねこ). Hold Shift for katakana, type - for ー.": "O romaji vira kana (neko → ねこ). Segure Shift para katakana e digite - para ー.",

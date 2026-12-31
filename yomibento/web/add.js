@@ -66,7 +66,7 @@ export default async function add(box, app) {
     } catch (x) { toast(x.message); }
   } },
     kanaField(word, { name: "word", label: pair("言葉", t("Word")), suggest: fill }),
-    kanaField(reading, { name: "reading", label: pair("読み方", t("Reading in kana")) }),
+    kanaField(reading, { name: "reading", label: pair("読み方", t("Reading in kana")), kanji: false }),
     el("label", { for: "own-meaning" }, t("Meaning")), meaning,
     el("button", { class: "primary" }, t("Add this word")));
 

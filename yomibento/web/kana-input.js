@@ -1,5 +1,5 @@
 // Japanese input for computers without it: romaji turns into kana while typing, and an
-// on-screen kana keyboard with dictionary suggestions. Every Japanese field in the app uses this.
+// on-screen keyboard that offers the kanji for the kana, like a phone's. Every Japanese field in the app uses this.
 import { api, el, ja, memory, t } from "./common.js";
 
 /* Conversion */
@@ -92,7 +92,7 @@ export function mark(char, kind) {
 
 /* The field */
 
-const HALVES = [["あいうえお", "かきくけこ", "さしすせそ", "たちつてと", "なにぬねの"], ["はひふへほ", "まみむめも", "や ゆ よ", "らりるれろ", "わ を ん"]];
+const HALVES = [["あいうえお", "かきくけこ", "さしすせそ", "たちつてと", "なにぬねの"], ["はひふへほ", "まみむめも", "や、ゆ。よ", "らりるれろ", "わ？を！ん"]];
 let ids = 0;
 
 function keyboardIcon() {
@@ -107,15 +107,21 @@ function keyboardIcon() {
 
 // Wraps an input. `name` keeps the learner's choice of あ/A and keyboard for that kind of field.
 // `suggest(item)` is called when a dictionary suggestion is chosen; without it none are shown.
-export function kanaField(input, { name, label, mode = "ja", suggest } = {}) {
+// `kanji: false` is for a reading: its keyboard writes kana only.
+export function kanaField(input, { name, label, mode = "ja", suggest, kanji = true } = {}) {
   let kana = (memory.get("mode-" + name) || mode) === "ja", kata = false, open = memory.get("keyboard-" + name) === "1";
   let ghost = -1, composing = false, half = 0, items = [], active = -1, wait, asked = 0;
+  let done = "", run = null;  // `done`: the text up to the last choice. `run`: the kana being turned into words, {text, start}.
   const id = "kana-" + ++ids;
   const list = el("ul", { class: "suggest", id, role: "listbox", "aria-label": t("Suggestions"), hidden: true });
-  const keyboard = el("div", { class: "keyboard", role: "group", "aria-label": t("Kana keyboard"), hidden: true });
+  const keyboard = el("div", { class: "keyboard", role: "group", "aria-label": t("Japanese keyboard"), hidden: true });
+  const choices = el("div", { class: "candidates", role: "group", "aria-label": t("Suggestions") });
+  const keys = el("div", { class: "board" });
+  if (kanji) keyboard.append(choices);
+  keyboard.append(keys);
   const modeButton = (value, text, title) => el("button", { type: "button", title, "aria-label": title, onclick: () => setMode(value) }, el("span", { lang: "ja" }, text));
   const modes = [modeButton(true, "あ", t("Romaji turns into kana")), modeButton(false, "A", t("Type English or plain letters"))];
-  const toggle = el("button", { type: "button", class: "kb-toggle", "aria-expanded": "false", "aria-label": t("Kana keyboard"), title: t("Kana keyboard"), onclick: () => show(!open) }, keyboardIcon(), ja("かな"));
+  const toggle = el("button", { type: "button", class: "kb-toggle", "aria-expanded": "false", "aria-label": t("Japanese keyboard"), title: t("Japanese keyboard"), onclick: () => show(!open) }, keyboardIcon(), ja("かな"));
   const hint = el("p", { class: "hint" });
   input.autocomplete = "off";
   input.setAttribute("autocapitalize", "off");
@@ -141,7 +147,8 @@ export function kanaField(input, { name, label, mode = "ja", suggest } = {}) {
     keyboard.hidden = !value;
     // The phone's own keyboard would cover ours.
     input.inputMode = value && matchMedia("(pointer: coarse)").matches ? "none" : "text";
-    if (value) draw();
+    close();
+    if (value) { draw(); offer(); }
   }
 
   function insert(text, replace = 0) {
@@ -168,11 +175,12 @@ export function kanaField(input, { name, label, mode = "ja", suggest } = {}) {
   }
   const key = (text, action, props = {}) => el("button", { type: "button", tabindex: "0", ...props, onclick: action }, text);
   function draw() {
-    const focused = [...keyboard.querySelectorAll("button")].indexOf(document.activeElement);
+    const focused = [...keys.querySelectorAll("button")].indexOf(document.activeElement);
     const shape = c => kata ? katakana(c) : c;
     const grid = (rows, i) => el("div", { class: "keys" + (i === half ? " current" : "") }, rows.flatMap(row =>
-      [...row].map(c => c === " " ? el("span") : key(shape(c), () => insert(shape(c)), { lang: "ja" }))));
-    keyboard.replaceChildren(
+      [...row].map(c => !"、。？！".includes(c) ? key(shape(c), () => insert(shape(c)), { lang: "ja" })
+        : kanji ? key(c, () => insert(c), { lang: "ja", class: "mark" }) : el("span"))));
+    keys.replaceChildren(
       el("div", { class: "halves" }, ["あ〜の", "は〜ん"].map((t, i) => key(t, () => { half = i; draw(); }, { lang: "ja", "aria-pressed": String(half === i) }))),
       el("div", { class: "grids" }, HALVES.map(grid)),
       el("div", { class: "functions" },
@@ -183,7 +191,7 @@ export function kanaField(input, { name, label, mode = "ja", suggest } = {}) {
         key(kata ? "ひら" : "カタ", () => { kata = !kata; draw(); }, { lang: "ja", "aria-label": kata ? t("Switch to hiragana") : t("Switch to katakana") }),
         key(t("Space"), () => insert(" "), { class: "wide" }),
         key(t("Delete"), erase, { class: "wide" })));
-    keyboard.querySelectorAll("button")[focused]?.focus();
+    keys.querySelectorAll("button")[focused]?.focus();
   }
   // Keys must not take the focus away from the field.
   keyboard.addEventListener("pointerdown", e => e.preventDefault());
@@ -215,6 +223,44 @@ export function kanaField(input, { name, label, mode = "ja", suggest } = {}) {
     list.hidden = false;
     input.setAttribute("aria-expanded", "true");
   }
+
+  // The row above the keys: the kana before the caret, since the last choice, as words.
+  async function offer() {
+    if (!open || !kanji) return;
+    const at = input.selectionStart ?? input.value.length, before = input.value.slice(0, at);
+    if (!before.startsWith(done)) done = "";
+    const kana = before.slice(done.length).match(/([ぁ-ゖァ-ヺー]+)([a-z]{0,3})$/i);
+    const whole = !kana && suggest && !done ? query() : "";
+    run = kana ? { text: kana[1].slice(-40), start: at - kana[2].length - Math.min(kana[1].length, 40) } : whole ? { text: whole, start: 0, length: at } : null;
+    const turn = ++asked, mine = run;
+    const found = run ? await api("convert?q=" + encodeURIComponent(run.text)).catch(() => []) : [];
+    if (turn !== asked) return;
+    choices.replaceChildren(...found.length ? found.map(item => el("button", { type: "button", class: "candidate", onclick: () => write(item, mine) },
+      ja(item.text, "word"), el("span", { class: "gloss" }, item.gloss))) : [el("p", { class: "hint" }, t("Write in kana, then choose the word here."))]);
+    choices.scrollLeft = 0;
+  }
+  function write(item, { text, start, length }) {
+    const read = length || item.read;
+    // The field moved on while the row was being filled.
+    if (!length && input.value.slice(start, start + read) !== text.slice(0, read)) return offer();
+    if (suggest && item.id && !start && read === input.value.length) {
+      suggest(item);
+      done = input.value;
+      return offer();
+    }
+    const caret = (input.selectionStart ?? input.value.length) - read + item.text.length;
+    if (input.maxLength > 0 && input.value.length - read + item.text.length > input.maxLength) return;
+    input.setRangeText(item.text, start, start + read);
+    input.setSelectionRange(caret, caret);
+    done = input.value.slice(0, start + item.text.length);
+    if (!keyboard.contains(document.activeElement)) input.focus({ preventScroll: true });
+    changed();
+  }
+  choices.addEventListener("wheel", e => {
+    if (e.deltaX || choices.scrollWidth <= choices.clientWidth) return;
+    e.preventDefault();
+    choices.scrollLeft += e.deltaY;
+  }, { passive: false });
   function choose(i) {
     const item = items[i];
     close();
@@ -245,7 +291,9 @@ export function kanaField(input, { name, label, mode = "ja", suggest } = {}) {
       if (made.text !== before) input.setRangeText(made.text, 0, at, "end");
       ghost = made.ghost;
     } else ghost = -1;
-    if (suggest) { clearTimeout(wait); wait = setTimeout(look, 120); }
+    clearTimeout(wait);
+    if (open && kanji) wait = setTimeout(offer, 60);
+    else if (suggest) wait = setTimeout(look, 120);
   });
   input.addEventListener("keydown", e => {
     if (composing || e.isComposing) return;

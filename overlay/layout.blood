@@ -186,8 +186,9 @@ priv fn Page.waiting(mut g: Page, v: View, mut fonts: Fonts) needs { Letters } {
             g.text(g.pad, g.y + above + g.p(34), px, g.c.soft, lines[i])
             g.y += above + g.p(48) + below
         }
-        // Where the translation will be.
-        if v.prefs.translation != "off" {
+        // Where the buttons and the translation will be.
+        g.y += g.p(40)
+        if v.prefs.translation == "show" {
             g.fill(g.pad, g.y + g.p(8), g.inner, g.p(40), g.p(16), g.c.card)
             g.y += g.p(48)
         }
@@ -531,6 +532,7 @@ priv fn Page.shown(mut g: Page, v: View, mut fonts: Fonts, up: bool) needs { Let
 
 priv fn Page.head(mut g: Page, v: View, mut fonts: Fonts) needs { Letters } {
     g.sentence(v, mut fonts)
+    g.listen(v, mut fonts)
     g.translation(v, mut fonts)
     if !v.note.is_empty() {
         g.y += g.p(8)
@@ -643,15 +645,27 @@ priv fn Page.saved_mark(mut g: Page, x: i64, y: i64) {
     g.scene.items.push(.Stroke { x0: x + g.p(6), y0: y + g.p(10), x1: x + g.p(11), y1: y + g.p(5), width: thick, color: g.c.on_mark })
 }
 
+/// The buttons under the text: hear all of it, and show the translation that waits to be asked for.
+priv fn Page.listen(mut g: Page, v: View, mut fonts: Fonts) needs { Letters } {
+    let .Some(line) = v.line else { return }
+    // Nothing to hear where no word is Japanese.
+    let sayable = false
+    for w in line.words { if !w.plain { sayable = true } }
+    if !sayable { return }
+    g.y += g.p(8)
+    let w = g.button(mut fonts, g.pad, g.y, g.say("Listen  聞く"), g.c.card, g.c.ink, .SayLine)
+    if v.prefs.translation == "tap" && !v.revealed && (!line.translation.is_empty() || v.translating) {
+        let _ = g.button(mut fonts, g.pad + w + g.p(8), g.y, g.say("Show translation  訳"), g.c.particle, g.c.on_mark, .Reveal)
+    }
+    g.y += g.p(32)
+}
+
 priv fn Page.translation(mut g: Page, v: View, mut fonts: Fonts) needs { Letters } {
     let .Some(line) = v.line else { return }
     if v.prefs.translation == "off" || line.translation.is_empty() && !v.translating { return }
+    // Hidden, its button stands beside the one that reads the text aloud.
+    if v.prefs.translation == "tap" && !v.revealed { return }
     g.y += g.p(8)
-    if v.prefs.translation == "tap" && !v.revealed {
-        let _ = g.button(mut fonts, g.pad, g.y, g.say("Show translation  訳"), g.c.particle, g.c.on_mark, .Reveal)
-        g.y += g.p(32)
-        return
-    }
     let x = g.pad + g.p(14)
     if line.translation.is_empty() {
         g.fill(g.pad, g.y, g.inner, g.p(40), g.p(16), g.c.card)

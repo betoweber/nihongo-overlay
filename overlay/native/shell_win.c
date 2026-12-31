@@ -477,7 +477,7 @@ int32_t yomibento_shell_worker_start(const char *command) {
     wchar_t line[2048], given[1024];
     HANDLE in = 0, out = 0;
     yomibento_shell_worker_stop();
-    if (command[0]) _snwprintf(line, 2048, L"cmd.exe /d /s /c \"%ls\"", wide(command, given, 1024));
+    if (command[0]) _snwprintf(line, 4096, L"cmd.exe /d /s /c \"%ls\"", wide(command, given, 1024));
     else myself(L"worker", line, 2048);
     line[2047] = 0;
     memset(&inbox, 0, sizeof inbox);
@@ -597,12 +597,12 @@ int32_t yomibento_shell_open_study(void) {
     return GetFileAttributesW(link) != INVALID_FILE_ATTRIBUTES && (INT_PTR)ShellExecuteW(0, L"open", link, 0, 0, SW_SHOWNORMAL) > 32;
 }
 int32_t yomibento_shell_say(const char *data, const char *text) {
-    wchar_t folder[1024], word[256], line[2048];
+    wchar_t folder[1024], word[1024], line[4096];
     STARTUPINFOW s = {.cb = sizeof s};
     PROCESS_INFORMATION p = {0};
     /* Read from the screen, so nothing that means something on a command line. */
     if (strpbrk(text, "\"\\\r\n")) return 0;
-    _snwprintf(line, 2048, L"\"%ls\\venv\\Scripts\\pythonw.exe\" -m yomibento say \"%ls\"", wide(data, folder, 1024), wide(text, word, 256));
+    _snwprintf(line, 4096, L"\"%ls\\venv\\Scripts\\pythonw.exe\" -m yomibento say \"%ls\"", wide(data, folder, 1024), wide(text, word, 256));
     line[2047] = 0;
     if (!CreateProcessW(0, line, 0, 0, FALSE, CREATE_NO_WINDOW, 0, 0, &s, &p)) return 0;
     CloseHandle(p.hThread), CloseHandle(p.hProcess);

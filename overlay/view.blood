@@ -6,7 +6,7 @@ pub enum Phase { Notice, Reading, Shown, Failed }
 
 @derive(Copy, Eq)
 pub enum Act {
-    Word(u64), Save, Say, Page(u64), Reveal, Others, Block(u64), Menu, Study, Off, Close, Recapture,
+    Word(u64), Save, Say, SayLine, Page(u64), Reveal, Others, Block(u64), Menu, Study, Off, Close, Recapture,
     Settings, Language(u64), Reading(u64), Translation(u64), Theme(u64), Size(u64), Freeze, Key(u64), Startup, Done,
     /// The text before or after this one on the screen, and the strip back to where it goes by itself.
     Up, Down, Unplace
@@ -215,12 +215,18 @@ pub fn View.act(mut v: View, act: Act) -> Effect {
             if v.word() is .Some(w) {
                 let all = pages(w)
                 let said = if v.page < all.len() && !w.entries[all[v.page].0].kana.is_empty() { w.entries[all[v.page].0].kana[0].clone() }
-                    else if !w.kana.is_empty() { w.kana.clone() }
-                    // The particles は and へ are said wa and e.
-                    else if w.r#type == "助詞" && w.surface.ends_with("は") { "${w.surface[0..w.surface.len() - 3]}わ" }
-                    else if w.r#type == "助詞" && w.surface.ends_with("へ") { "${w.surface[0..w.surface.len() - 3]}え" }
-                    else { w.surface.clone() }
+                    else { sounded(w) }
                 if !said.is_empty() { return .Say(move said) }
+            }
+        }
+        .SayLine => {
+            if v.line is .Some(line) {
+                let said = ""
+                for w in line.words {
+                    // Nothing that means something on a command line.
+                    for c: u32 in sounded(w).chars() { said.push(if c == '"' || c == '\\' || c < 32 { " " } else { std.text.from_scalar(c) }) }
+                }
+                if !said.trim().is_empty() { return .Say(said.trim().clone()) }
             }
         }
         .Save => {
@@ -236,6 +242,14 @@ pub fn View.act(mut v: View, act: Act) -> Effect {
         }
     }
     .Redraw
+}
+
+/// A word in kana as it sounds: the particles は and へ are said wa and e.
+priv fn sounded(w: Word) -> str {
+    if !w.kana.is_empty() { w.kana.clone() }
+    else if w.r#type == "助詞" && w.surface.ends_with("は") { "${w.surface[0..w.surface.len() - 3]}わ" }
+    else if w.r#type == "助詞" && w.surface.ends_with("へ") { "${w.surface[0..w.surface.len() - 3]}え" }
+    else { w.surface.clone() }
 }
 
 /// Where the text being read is among all of them, counted from 0, and how many there are.

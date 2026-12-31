@@ -47,8 +47,17 @@ class Server:
     """`yomibento serve` or `host` in its own process, stopped the way that lets it close its database."""
 
     def __init__(self, folder, command="serve", **env):
+        for _ in range(3):  # another program may take the free port before our server does
+            wrong = self.start(folder, command, env)
+            if "server_bind" not in wrong:
+                break
+        if wrong:
+            raise RuntimeError("the server did not start: " + wrong)
+
+    def start(self, folder, command, env):
+        """Returns why it did not start, or nothing."""
         with socket.socket() as s:
-            s.bind(("127.0.0.1", 0))
+            s.bind(("0.0.0.0" if command == "host" else "127.0.0.1", 0))
             port = s.getsockname()[1]
         self.url = f"http://127.0.0.1:{port}"
         self.env = os.environ | {"YOMIBENTO_DATA": str(folder), "YOMIBENTO_DICTIONARY": str(Path(folder) / "dictionary.sqlite"),
@@ -56,14 +65,16 @@ class Server:
         self.process = subprocess.Popen([sys.executable, "-m", "yomibento", command], cwd=ROOT, env=self.env,
                                         stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
         for _ in range(100):
+            if self.process.poll() is not None:
+                break
             try:
                 urllib.request.urlopen(self.url + "/api/state", timeout=5)
-                return
+                return ""
             except urllib.error.HTTPError:
-                return
+                return ""
             except OSError:
                 time.sleep(0.1)
-        raise RuntimeError("the server did not start: " + self.stop()[1])
+        return self.stop()[1] or "it said nothing"
 
     def stop(self):
         """(exit code, what it wrote to standard error)"""

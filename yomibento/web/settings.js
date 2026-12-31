@@ -25,12 +25,21 @@ const LANGUAGES = [["en", "English", "en"], ["pt", "Português (Brasil)", "pt-BR
 const section = (title, jp, ...body) => el("section", { class: "setting" }, el("h2", {}, pair(jp, title)), el("div", {}, ...body));
 
 const UPDATES = [["auto", msg("Automatic"), msg("New versions are installed when you close Study.")],
-  ["ask", msg("Tell me"), msg("Study looks once a day and says when there is a new version.")],
+  ["ask", msg("Just tell me"), msg("Study looks once a day and says when there is a new version.")],
   ["off", msg("Off"), msg("Study does not look for new versions.")]];
+
+// The pressed keys as the overlay writes them, or nothing while they are not a whole shortcut: a letter or
+// digit with Ctrl, Alt or Meta, or a function key.
+function shortcut(e) {
+  const typed = /^[a-z0-9]$/i.test(e.key) ? e.key.toUpperCase() : /^(?:Key|Digit)(.)$/.exec(e.code)?.[1];
+  const key = typed || (e.code === "Space" ? "space" : /^F[1-9]\d?$/.test(e.key) ? e.key : "");
+  const held = [["Ctrl", e.ctrlKey], ["Alt", e.altKey], ["Shift", e.shiftKey], ["Meta", e.metaKey]].filter(x => x[1]).map(x => x[0]);
+  return key && (key[0] === "F" && key.length > 1 || e.ctrlKey || e.altKey || e.metaKey) ? [...held, key].join("+") : "";
+}
 
 export default async function settings(box, app) {
   const hosted = app.state.hosted;
-  let s = await api("settings"), news = hosted ? null : await api("update");
+  let s = await api("settings"), news = hosted ? null : await api("update"), computer = hosted ? null : await api("computer"), listening = null, said = null;
   async function set(body, said = msg("Saved")) {
     try {
       s = await api("settings", body, "PATCH");
@@ -85,6 +94,95 @@ export default async function settings(box, app) {
       el("p", { class: "soft" }, t("Dictionary meanings and line translations stay in English, like their sources.")));
   }
 
+  // What came of the new shortcut stands beside it.
+  async function choose(keys) {
+    try {
+      computer = await api("computer", { key: keys }, "PATCH");
+      said = computer.done ? { text: t("Saved") } : { text: t("Another program already uses {keys}.", { keys }), wrong: true };
+    } catch (e) { said = { text: e.message, wrong: true }; }
+    drawKeys();
+  }
+
+  // The overlay's shortcut and what starts with the computer. The overlay's own settings show them too.
+  async function change(body, refused) {
+    try {
+      computer = await api("computer", body, "PATCH");
+      toast(computer.done ? t("Saved") : refused);
+    } catch (e) { toast(e.message); }
+    draw();
+  }
+
+  function listen() {
+    const stop = () => {
+      listening = null;
+      clearTimeout(timer);
+      clearInterval(look);
+      api("computer/listen", { on: false }).catch(() => {});
+      removeEventListener("keydown", pressed, true);
+      removeEventListener("blur", cancel);
+    };
+    const cancel = () => { stop(); drawKeys(); };
+    const pressed = e => {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      if (e.key === "Escape") return cancel();
+      const keys = shortcut(e);
+      if (!keys) return;
+      if (keys === computer.key) return same();
+      stop();
+      choose(keys);
+    };
+    const same = () => {
+      said = { text: t("This is already the shortcut."), wrong: true };
+      cancel();
+    };
+    const timer = setTimeout(cancel, 15000);
+    // The desktop keeps the shortcut in use to itself: the overlay says when it was pressed.
+    api("computer/listen", { on: true }).catch(() => {});
+    const look = setInterval(async () => {
+      const { pressed } = await api("computer/pressed").catch(() => ({}));
+      if (pressed && listening === stop) same();
+    }, 250);
+    addEventListener("keydown", pressed, true);
+    addEventListener("blur", cancel);
+    listening = stop;
+    said = null;
+    drawKeys();
+  }
+
+  const keys = () => section(t("Shortcut"), "ショートカット",
+    computer.listens === "unbound" ? el("p", { class: "soft" }, t("In your system's keyboard settings, bind the command “yomibento toggle” to a key."))
+      : el("div", { class: "shortcut" },
+        el("p", {}, t("Capture text or close")),
+        listening ? el("p", { class: "waiting", role: "status" }, t("Press the new keys… (Esc cancels)"))
+          : el("p", { class: "keycaps" }, computer.key.split("+").filter(Boolean).map(k => el("kbd", {}, k))),
+        listening ? null : el("button", { type: "button", onclick: listen }, t("Change")),
+        said && el("p", { class: "said " + (said.wrong ? "error" : "soft"), role: "status" }, said.text)));
+
+  function drawKeys() {
+    const old = list.querySelector(".shortcut")?.closest(".setting");
+    if (!old) return;
+    const held = old.contains(document.activeElement), made = keys();
+    old.replaceWith(made);
+    if (held) made.querySelector("button")?.focus({ preventScroll: true });
+  }
+
+  function starts() {
+    const one = (name, text) => el("label", { class: "check" },
+      el("input", { type: "checkbox", checked: computer[name], onchange: e => change({ [name]: e.target.checked }, t("That did not work.")) }), text);
+    return section(t("Start with the computer"), "起動",
+      el("div", {}, computer.overlay === null ? null : one("overlay", t("Yomibento, the overlay over the game")), one("study", t("Yomibento Study, this window"))));
+  }
+
+  // Changed in the overlay meanwhile.
+  async function back() {
+    const now = await api("computer").catch(() => computer), { done, ...before } = computer;
+    if (listening || JSON.stringify(now) === JSON.stringify(before)) return;
+    computer = now;
+    draw();
+  }
+  if (!hosted) addEventListener("focus", back);
+
   const ask = async what => {
     try { news = await api("update", { do: what }); } catch (e) { return toast(e.message); }
     fresh();
@@ -122,14 +220,21 @@ export default async function settings(box, app) {
     segmented(t("New versions"), UPDATES.map(([id, name]) => [id, t(name)]), s.updates, updates => set({ updates })),
     el("p", { class: "soft" }, t(UPDATES.find(x => x[0] === s.updates)[2])));
 
+  const list = el("div", { class: "settings" });
   function draw() {
     // Drawn again after a change, the same control keeps the keyboard.
     const controls = () => [...box.querySelectorAll("button, input, a")];
-    const focused = controls().indexOf(document.activeElement);
-    box.replaceChildren(heading("設定", t("Settings")), el("div", { class: "settings" }, ...[
+    const focused = controls().indexOf(document.activeElement), at = scrollY;
+    // The same list with new content: it would fade in again, like a page that opens.
+    box.querySelector(".page-head")?.remove();
+    box.prepend(heading("設定", t("Settings")));
+    if (!list.isConnected) box.append(list);
+    list.replaceChildren(...[
       section(t("Your level"), "レベル", levelChoice(s.level, level => set({ level }))),
       languages(),
       looks(),
+      computer?.listens ? keys() : null,
+      hosted ? null : starts(),
       hosted ? null : online(),
       hosted ? null : updates(),
       app.kana() ? null : section(t("Kana"), "かな", el("p", {}, el("a", { href: "#kana" }, t("Kana practice and chart")))),
@@ -139,11 +244,16 @@ export default async function settings(box, app) {
           el("a", { class: "button", href: "/api/export/json", download: "yomibento-backup.json" }, t("Full backup")),
           el("button", { onclick: () => file.click() }, t("Restore a backup")), file)),
       section(t("Sources"), "出典", el("dl", { class: "sources" }, SOURCES.map(([name, text]) => [el("dt", {}, t(name)), el("dd", {}, t(text))]).flat())),
-    ].filter(Boolean)));
+    ].filter(Boolean));
     controls()[focused]?.focus({ preventScroll: true });
+    if (scrollY !== at) scrollTo({ top: at, behavior: "instant" });
   }
   draw();
   return {
+    leave() {
+      listening?.();
+      removeEventListener("focus", back);
+    },
     updated(facts) {
       news = facts;
       fresh();

@@ -25,7 +25,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import models  # noqa: E402  (standard library only)
-from yomibento import config  # noqa: E402  (this too)
+from yomibento import config, startup  # noqa: E402  (this too)
 
 DATA = config.DATA
 VENV = DATA / "venv"
@@ -155,7 +155,8 @@ def remove_launchers():
 
 
 def stop_starting():
-    """The overlay's "Start with the computer"."""
+    """What the settings had start with the computer."""
+    startup.set_study(False)
     if sys.platform == "win32":
         import winreg
         with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\Microsoft\Windows\CurrentVersion\Run", 0, winreg.KEY_SET_VALUE) as run:

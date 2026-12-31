@@ -851,6 +851,13 @@ test "stepping through the meanings keeps the strip as tall and the arrows in si
     }
 }
 
+test "while Study waits for a new shortcut, the old one is told to it" {
+    let wait = waiting_shortcut("5000", 6000)
+    assert wait is .Some(text) && text == "5000 pressed"
+    assert waiting_shortcut("5000 pressed", 6000) is .Some(_)
+    assert waiting_shortcut("5000", 60000).is_none() && waiting_shortcut("", 6000).is_none() && waiting_shortcut("9000", 6000).is_none()
+}
+
 test "a shortcut is the same one in the words of KDE and GNOME" {
     assert qt_key("Ctrl+Alt+J") == 201326666 && qt_key("Ctrl+Alt+Shift+J") == 234881098
     for keys in ["Ctrl+Alt+J", "Alt+Shift+7", "Meta+space", "F9", "Ctrl+F12", "Ctrl+Alt+Shift+Meta+K"] {

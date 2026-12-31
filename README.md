@@ -104,11 +104,11 @@ less) and `--remove` (removes the programs and keeps your data). On an Intel Mac
    settings. On a Mac, **Alt** is the **Option** key.
 3. Open **Yomibento Study** when you want to practise, from the menu or with the book on the strip. The words you saved in the game are already there.
 
-In the strip, click a word for its meaning, the loudspeaker to hear it and **保存 Save** to keep it. Drag the strip anywhere, also to another monitor; **⋯ → Reset
-position** sends it back.
+In the strip, click a word for its meaning, the loudspeaker to hear it and **保存 Save** to keep it. Drag the strip anywhere, also
+to another monitor; **⋯ → Reset position** sends it back.
 
 The Overlay's settings are in the **⋯** menu of the strip. You can also open **Yomibento** again while it runs: it shows buttons for
-its settings, for Study and for closing it. **Start with the computer** is in its settings.
+its settings, for Study and for closing it. The shortcut and what starts with the computer are in Study's settings too.
 
 Close it before you play online. It injects nothing into the game and never reads its memory, but anti-cheat programs may dislike any
 window on top. Pausing the game is optional, off at first, and also only for offline games.

@@ -42,6 +42,8 @@ Writers replace a file (write to a temporary name, then rename) or append one wh
   - `place`: where the strip was dragged to: `up` or `down` (the way it grows), its centre and the edge that stays put, in thousandths of the
     monitor being read. A strip dragged to another monitor stays there only while it is open. Empty while it places itself, next to the text it reads.
   - `freeze`: stop the game while the strip is open. Off by default.
+- `shortcut.wait`: there for the few seconds in which Study's settings wait for a new shortcut: since when (ms). The old shortcut, pressed
+  then, adds ` pressed` instead of reading the screen, and Study says that it is already the one.
 - `shared.json`: the theme and the language, which are one choice for the overlay, Study and the online copy. Both programs read and replace it:
   `{"theme":"grape","theme_at":0,"language":"en","language_at":0}`. `_at` is when it was chosen (ms); syncing sends both, and Study's level, and
   the latest choice wins. Study sees a change within a second, the overlay at its next reading. Missing (before 0.1.1): each program's old choice.
@@ -64,6 +66,8 @@ Writers replace a file (write to a temporary name, then rename) or append one wh
   a line apart; the words are kept with the line, so the online copy shows them without having the overlay.
 - `yomibento-study say WORD`: pronounces a word and ends. The overlay's loudspeaker starts it; an open Study, which has the voice loaded, does the work.
 - `yomibento worker`: the process with the models. Started by the overlay, ends when idle or when its input closes.
+- `yomibento key [KEYS]`, `yomibento startup [on|off]`: short processes that answer with, and change, the shortcut and the start with the
+  computer. Study's settings ask them (`yomibento/startup.py`), and the running overlay is told to `reload`.
 - `yomibento cut`: only on Wayland outside KDE, a short process that turns the desktop's picture file into the pixels of one monitor, so
   that the overlay itself never holds a whole picture.
 

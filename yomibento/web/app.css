@@ -99,6 +99,11 @@ input[type=checkbox]:checked{background:var(--accent);border-color:var(--accent)
 input[type=checkbox]:checked::before{content:"";width:11px;height:6px;margin-top:-3px;border:solid var(--on-accent);border-width:0 0 3px 3px;rotate:-45deg}
 label{display:block}
 .check{display:flex;gap:10px;align-items:center;min-height:var(--tap);cursor:pointer}
+.shortcut{display:flex;flex-wrap:wrap;align-items:center;gap:12px 20px;min-height:var(--tap)}
+.keycaps{display:flex;flex-wrap:wrap;gap:6px}
+.keycaps kbd{min-width:32px;padding:4px 9px;border:2px solid var(--line);border-bottom-width:4px;border-radius:10px;background:var(--wash);font:600 14px/1.4 var(--round);opacity:1}
+.shortcut .waiting{color:var(--accent)}
+.shortcut .said{font-weight:600}
 kbd{display:inline-block;min-width:1.7em;padding:0 6px;border:1px solid;border-radius:6px;font:inherit;font-size:12px;line-height:1.6;text-align:center;opacity:.8}
 .segmented{display:inline-flex;flex:none;max-width:100%;min-height:var(--tap);padding:3px;gap:2px;background:var(--surface);border:2px solid var(--line);border-radius:999px}
 .segmented button{position:relative;border:0;background:none;min-height:0;min-width:calc(var(--tap) - 10px);padding:0 14px}

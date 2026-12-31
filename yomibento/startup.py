@@ -1,0 +1,132 @@
+"""What is set on this computer and not in our files: the overlay's shortcut, and what starts with the computer.
+
+The overlay knows its two and is asked (`yomibento key`, `yomibento startup`), so its settings and Study's
+never disagree. Study's own start is a file in the desktop's autostart folder on Linux, the Run key on
+Windows, a launch agent on macOS.
+"""
+import os
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+from . import config
+
+WAIT = config.DATA / "shortcut.wait"
+NAME = "Yomibento Study"
+LABEL = "io.github.betoweber.yomibento-study"
+RUN = r"Software\Microsoft\Windows\CurrentVersion\Run"
+# Where Task Manager notes what it switched off: an odd first byte.
+APPROVED = r"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run"
+
+
+def _overlay(*words):
+    """What the overlay answers and whether it did what was asked. Nothing without it, or from one older than 0.1.1."""
+    program = config.overlay_program()
+    if not program:
+        return "", False
+    hidden = {"creationflags": subprocess.CREATE_NO_WINDOW} if sys.platform == "win32" else {}
+    try:
+        done = subprocess.run([program, *words], stdin=subprocess.DEVNULL, capture_output=True, text=True, encoding="utf-8", timeout=15, check=False, **hidden)
+    except (OSError, subprocess.SubprocessError):
+        return "", False
+    return done.stdout.strip(), done.returncode == 0
+
+
+def _entry():
+    if sys.platform == "darwin":
+        return Path.home() / f"Library/LaunchAgents/{LABEL}.plist"
+    return Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "autostart/yomibento-study.desktop"
+
+
+def study():
+    """Whether Study opens with the computer."""
+    if sys.platform == "win32":
+        import winreg
+        try:
+            with winreg.OpenKey(winreg.HKEY_CURRENT_USER, RUN) as run:
+                winreg.QueryValueEx(run, NAME)
+        except FileNotFoundError:
+            return False
+        try:
+            with winreg.OpenKey(winreg.HKEY_CURRENT_USER, APPROVED) as approved:
+                return not winreg.QueryValueEx(approved, NAME)[0][0] & 1
+        except (FileNotFoundError, IndexError):
+            return True
+    try:
+        text = _entry().read_text("utf-8")
+    except (OSError, ValueError):
+        return False
+    return "Hidden=true" not in text and "X-GNOME-Autostart-enabled=false" not in text
+
+
+def set_study(on):
+    """Says whether it was done."""
+    try:
+        if sys.platform == "win32":
+            _windows(on)
+        elif not on:
+            _entry().unlink(missing_ok=True)
+        elif sys.platform == "darwin":
+            app = Path.home() / f"Applications/{NAME}.app"
+            _entry().parent.mkdir(parents=True, exist_ok=True)
+            _entry().write_text(
+                '<?xml version="1.0" encoding="UTF-8"?>\n<plist version="1.0"><dict>'
+                f"<key>Label</key><string>{LABEL}</string><key>RunAtLoad</key><true/>"
+                f"<key>ProgramArguments</key><array><string>/usr/bin/open</string><string>{app}</string></array></dict></plist>\n", "utf-8")
+        else:
+            _entry().parent.mkdir(parents=True, exist_ok=True)
+            _entry().write_text(f'[Desktop Entry]\nType=Application\nName={NAME}\nExec="{sys.executable}" -m yomibento study\nX-Yomibento=1\n', "utf-8")
+    except OSError as error:
+        print("startup:", repr(error), flush=True)
+    return study() == on
+
+
+def _windows(on):
+    import winreg
+    changes = [(APPROVED, None), (RUN, f'"{Path(sys.executable).with_name("pythonw.exe")}" -m yomibento study' if on else None)]
+    for place, value in changes:
+        with winreg.CreateKeyEx(winreg.HKEY_CURRENT_USER, place, 0, winreg.KEY_SET_VALUE) as key:
+            if value:
+                winreg.SetValueEx(key, NAME, 0, winreg.REG_SZ, value)
+            else:
+                try:
+                    winreg.DeleteValue(key, NAME)
+                except FileNotFoundError:
+                    pass
+
+
+def listen(on):
+    """While the page waits for a new shortcut, the overlay leaves the old one to it (docs/architecture.md)."""
+    if on:
+        config.write(WAIT, str(int(time.time() * 1000)))
+    else:
+        WAIT.unlink(missing_ok=True)
+
+
+def pressed():
+    try:
+        return "pressed" in WAIT.read_text("utf-8")
+    except (OSError, ValueError):
+        return False
+
+
+def facts():
+    """`listens` is who listens for the shortcut: the desktop, the overlay ("ours"), nobody until it is set up by hand
+    ("unbound"), or "" without an overlay that can say."""
+    listens, _, key = _overlay("key")[0].partition(" ")
+    if listens not in ("desktop", "ours", "unbound"):
+        return {"listens": "", "key": "", "overlay": None, "study": study()}
+    return {"listens": listens, "key": key, "overlay": _overlay("startup")[0] == "on", "study": study()}
+
+
+def change(key=None, overlay=None, study=None):
+    """Says whether all of it was done."""
+    done = True
+    if key is not None:
+        done &= _overlay("key", key)[1]
+    if overlay is not None:
+        done &= _overlay("startup", "on" if overlay else "off")[1]
+    if study is not None:
+        done &= set_study(study)
+    return done

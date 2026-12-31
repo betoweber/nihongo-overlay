@@ -172,6 +172,7 @@ priv fn exact(english: str) -> str {
         "Capture text or close" => "Capturar texto ou fechar",
         "Press the new keys… (Esc cancels)" => "Aperte as teclas… (Esc cancela)",
         "Change" => "Alterar",
+        "This is already the shortcut." => "Esse já é o atalho.",
 
         // Messages of the program.
         "Yomibento is running. In your system's keyboard settings, bind the command “yomibento toggle” to a key." => "O Yomibento está funcionando. Nas configurações de teclado do sistema, crie um atalho para o comando “yomibento toggle”.",

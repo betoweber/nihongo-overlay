@@ -13,10 +13,14 @@ pub struct Word {
     pub kind: str = ""
     pub note: str = ""
     pub parts: Vec<Part> = []
+    /// The steps of a conjugated word, the word as read first. Empty for one that is not.
+    pub ladder: Vec<Rung> = []
     pub entries: Vec<Entry> = []
     /// Kanji records, each already JSON.
     pub kanji: Vec<str> = []
 }
+
+priv const BROKEN_OFF: str = "speech cut off: the voice stops short"
 
 priv fn wanted_tags(pos: str) -> Vec<str> {
     match pos {
@@ -164,10 +168,32 @@ priv fn potential(t: Tok) -> Option<str> {
 
 priv fn lists(e: Entry, text: str) -> bool { e.kanji.contains(text) || e.kana.contains(text) }
 
+/// The way from a word to the headword of its entry that the entry's kind of word allows.
+priv fn ladder_of(rules: jisho.text.Deinflector, surface: str, entry: Entry) -> Vec<Rung> {
+    if lists(entry, surface) || entry.senses.is_empty() || entry.senses[0].gloss.is_empty() { return [] }
+    let best: Option<jisho.text.Deinflection> = .None
+    for found in rules.deinflect(surface) {
+        if found.tags.is_empty() || !lists(entry, found.text) { continue }
+        let kind = found.tags[found.tags.len() - 1].clone()
+        let fits = false
+        for s in entry.senses { if s.pos.contains(kind) { fits = true } }
+        if !fits { continue }
+        // The shortest way there.
+        let shorter = if best is .Some(b) { found.reasons.len() < b.reasons.len() } else { true }
+        if shorter { best = .Some(found.clone()) }
+    }
+    let .Some(way) = best else { return [] }
+    let adjective = way.tags[way.tags.len() - 1].starts_with("adj-i")
+    let gloss = entry.senses[0].gloss[0].clone()
+    if adjective { adjective_rungs(way.reasons.view_of(), way.forms.view_of(), way.text, gloss) }
+    else { rungs(way.reasons.view_of(), way.forms.view_of(), way.text, gloss) }
+}
+
 /// The words of one line.
 pub fn analyze(mut d: Dictionary, model: [u8], text: str) -> Vec<Word> needs { std.sys.Fs } {
     let line = whole(mut d, tokens(model, text.replace("\n", "")))
     let groups = group_with(mut d, move line)
+    let rules = jisho.text.Deinflector.new()
     let words: Vec<Word> = []
     for g in groups {
         let toks = g.toks.view_of()
@@ -180,8 +206,12 @@ pub fn analyze(mut d: Dictionary, model: [u8], text: str) -> Vec<Word> needs { s
         let head = toks[0]
         let sound = spoken(toks)
         let previous = if words.is_empty() { "" } else { words[words.len() - 1].surface.clone() }
+        // Speech that breaks off: ちょっ… The dictionary reads a lone っ as a form of the verb く.
+        let broken = cut_short(toks[toks.len() - 1])
         let note = note_of(toks, surface, previous)
+        if broken && note.is_empty() { note = BROKEN_OFF.clone() }
         let parts: Vec<Part> = []
+        if broken && note != BROKEN_OFF { parts.push(Part { text: toks[toks.len() - 1].surface.clone(), note: BROKEN_OFF.clone() }) }
         for i in head.head..toks.len() {
             let t = toks[i]
             let by_surface = t.surface == "たら" || t.surface == "だら" || t.surface == "なさい"
@@ -191,13 +221,22 @@ pub fn analyze(mut d: Dictionary, model: [u8], text: str) -> Vec<Word> needs { s
             if !meaning.is_empty() && !formal { parts.push(Part { text: t.surface.clone(), note: meaning }) }
         }
         let grammar_only = !note.is_empty() && (head.pos == "助動詞" || !extra_note(surface).is_empty())
-        let entries: Vec<Entry> = if grammar_only { [] } else { entries_of(mut d, toks, surface) }
+        // What stands before a cut is mostly a piece of a word; a verb, adjective or exclamation is whole.
+        let piece = broken && head.pos != "動詞" && head.pos != "形容詞" && head.pos != "感動詞"
+        // 会いにいける: after a verb and its に of purpose it is 行く that can be done, not 生ける.
+        let going = head.lemma == "いける" && previous == "に" && words.len() > 1 && words[words.len() - 2].kind == "動詞"
+        let entries: Vec<Entry> = if grammar_only || piece || cut_short(head) { [] }
+            else if going { d.lookup("いく", 4, Wanted { pos: wanted_tags("動詞"), lemma: "いく", reading: "" }) }
+            else { entries_of(mut d, toks, surface) }
+        // A word the tokenizer keeps whole with its っ (まっ……) and no dictionary knows broke off too.
+        if note.is_empty() && entries.is_empty() && (surface.ends_with("っ") || surface.ends_with("ッ")) { note = BROKEN_OFF.clone() }
         let base: str = if head.phrase.is_empty() { head.lemma.clone() } else { head.phrase.clone() }
         if potential(head) is .Some(plain) && !entries.is_empty() && !lists(entries[0], base) && lists(entries[0], plain) {
             parts.push(Part { text: head.surface.clone(), note: "potential: “can do”" })
         }
         if !entries.is_empty() && !lists(entries[0], base) && entries[0].kanji.contains(surface) { base = surface.clone() }
         if !entries.is_empty() && !lists(entries[0], base) && entries[0].kana.contains(surface) { base = surface.clone() }
+        if going && !entries.is_empty() { base = "いく" }
         let kanji: Vec<str> = []
         let seen: Set<str> = Set.new()
         for c: u32 in surface.chars() {
@@ -206,10 +245,11 @@ pub fn analyze(mut d: Dictionary, model: [u8], text: str) -> Vec<Word> needs { s
             if !seen.insert(literal.clone()) { continue }
             if d.kanji(literal) is .Some(k) { kanji.push(k.clone()) }
         }
+        let ladder: Vec<Rung> = if entries.is_empty() { [] } else { ladder_of(rules, surface, entries[0]) }
         words.push(Word {
             kana: if has_kanji(surface) || has_katakana(surface) { sound.kana.clone() } else { "" },
             romaji: sound.latin.clone(),
-            base, kind: head.pos.clone(), note, parts, entries, kanji, surface,
+            base, kind: head.pos.clone(), note, parts, ladder, entries, kanji, surface,
         })
     }
     words

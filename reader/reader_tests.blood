@@ -66,7 +66,7 @@ test "lines of one box of dialogue join, and dialogue comes before menus" {
     assert found[0].text == "きょうは　いい天気だから、\n散歩に行きましょう。"
     // The box around both lines of the dialogue, as x, y, width, height.
     assert blocks_event(1, found.view_of()).contains(r#""boxes":[[300,100,600,84]"#)
-    assert blocks_event(2, blocks([]).view_of()) == r#"{"id":2,"event":"blocks","blocks":[],"boxes":[]}"#
+    assert blocks_event(2, blocks([]).view_of()) == r#"{"id":2,"event":"blocks","blocks":[],"boxes":[],"lines":[]}"#
 }
 
 test "protocol" {
@@ -205,4 +205,69 @@ test "the recognizer for comics is believed only with two Japanese characters to
     assert surely_drawn("…えっ…!?", 0.93, 0.9) && surely_drawn("ダーリン…？", 0.95, 0.9)
     assert !surely_drawn("な+3米", 0.95, 0.9) && !surely_drawn("プ+15 業", 0.95, 0.9)
     assert !surely_drawn("ちょっと", 0.82, 0.8)
+}
+
+test "a conjugated word is taken apart one rule at a time" {
+    let up = rungs(["past", "passive/potential", "causative"], ["食べさせられた", "食べさせられる", "食べさせる"], "食べる", "to eat")
+    assert up.len() == 4
+    assert up[0].form == "食べさせられた" && up[0].meaning == "was made to eat" && up[0].ending == "た" && up[0].rule == "past"
+    assert up[1].meaning == "be made to eat" && up[2].meaning == "make (someone) eat"
+    assert up[3].form == "食べる" && up[3].rule == "" && up[3].meaning == "eat"
+    assert rungs(["(stem)"], ["食べ"], "食べる", "to eat").is_empty()
+    assert with_rule("go", "past") == "went" && with_rule("study", "teiru") == "is studying" && with_rule("eat", "negative") == "not eat"
+}
+
+test "a small tsu on its own stays with what is said before it" {
+    let groups = group([tok("ちょ", "ちょ", "名詞", ""), tok("っ", "く", "動詞", ""), tok("…", "…", "補助記号", ""), tok("っ", "く", "動詞", "")], { _ => false })
+    assert surfaces(groups) == "ちょっ|…|っ"
+}
+
+test "speech that breaks off is not looked up as the verb ku" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv } {
+        let words = read_line("ちょっ… まっ…… キス…!?")?
+        if !words.is_empty() {
+            assert words[0].surface == "ちょっ" && words[0].kana == "" && words[0].entries.is_empty()
+            assert words[0].note.contains("cut off")
+        }
+    }
+}
+
+test "a line's box is cut at its wide gaps and nowhere else" {
+    // 100 by 10, dark, with light strokes at these columns.
+    let rgba: Vec<u8> = Vec.filled(4000, 0u8)
+    for x in [2u64, 8, 12, 30, 34, 60] {
+        for c in 0..3u64 { rgba[(5 * 100 + x) * 4 + c] = 255u8 }
+    }
+    let cut = parts(rgba.view_of(), 100, Rect { left: 0, top: 0, right: 100, bottom: 10 })
+    assert cut.len() == 3
+    assert cut[0].left == 0 && cut[0].right == cut[1].left && cut[2].right == 100
+    assert cut[1].left > 12 && cut[1].left < 30 && cut[2].left > 34 && cut[2].left < 60
+}
+
+fn verse(text: str, top: i64) -> Seen { Seen { text: text.clone(), at: Rect { left: 100, top, right: 400, bottom: top + 22 } } }
+
+test "lines up to half a line apart are one block, and a blank line ends it" {
+    let found = blocks([verse("何色浮かぶ", 100), verse("先に面白がる", 129), verse("今なら会い", 162), verse("大丈夫", 220)])
+    assert found.len() == 2 && found[0].lines.len() == 3 && found[0].lines[1].top == 129
+}
+
+test "a long text comes in pieces, rather after the end of a sentence" {
+    let plain: Vec<str> = ["あ", "い", "う", "え", "お", "か", "き"]
+    assert portions(plain.view_of(), 4) == [4, 3]
+    assert portions(plain.view_of()[0..5], 4) == [3, 2]
+    assert portions(plain.view_of()[0..4], 4) == [4]
+    let told: Vec<str> = ["村は", "静かだ。", "風が", "吹いて", "いる。"]
+    assert portions(told.view_of(), 4) == [2, 3]
+    let last: Vec<str> = ["村は", "静か", "で", "ある。", "はい"]
+    assert portions(last.view_of(), 4) == [3, 2]
+}
+
+test "いける after a verb and に is 行く, not 生ける" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv } {
+        let words = read_line("クリームで会いにいけますか")?
+        if !words.is_empty() {
+            let going = [w.clone() for w in words if w.surface == "いけます"]
+            assert going.len() == 1 && going[0].base == "いく" && going[0].ladder.len() == 3
+        }
+    }
 }

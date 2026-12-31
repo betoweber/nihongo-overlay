@@ -6,10 +6,13 @@ pub struct Rect { pub left: i64, pub top: i64, pub right: i64, pub bottom: i64 }
 
 pub struct Seen { pub text: str, pub at: Rect }
 
-priv struct Block { lines: Vec<str>, last: Rect, around: Rect, score: i64 = 0 }
+priv struct Block { lines: Vec<str>, places: Vec<Rect>, score: i64 = 0 }
 
-/// A block's lines joined by newlines, and the box around them in the picture's pixels.
-pub struct Found { pub text: str, pub around: Rect }
+/// A block's lines joined by newlines, the box of each and the box around them all, in the picture's pixels.
+pub struct Found { pub text: str, pub lines: Vec<Rect>, pub around: Rect }
+
+/// The most lines a learner gets at once.
+priv const AT_ONCE: u64 = 3
 
 priv fn union(a: Rect, b: Rect) -> Rect {
     Rect {
@@ -20,12 +23,14 @@ priv fn union(a: Rect, b: Rect) -> Rect {
 
 priv fn far(a: i64, b: i64) -> i64 { if a > b { a - b } else { b - a } }
 
-/// Same size, just below, and aligned by the left edge or the centre.
+/// Same size, just below, and aligned by the left edge or the centre. "Just below" is less than three
+/// quarters of a line: the boxes of one paragraph's lines vary, and stand up to half a line apart on a
+/// web page, where paragraphs stand more than a whole one apart.
 priv fn follows(l: Rect, last: Rect) -> bool {
     let height = l.bottom - l.top
     let above = last.bottom - last.top
     // 0.6 < height / above < 1.6
-    height * 5 > above * 3 && height * 5 < above * 8 && (l.top - last.bottom) * 4 < height
+    height * 5 > above * 3 && height * 5 < above * 8 && (l.top - last.bottom) * 4 < height * 3
         && (far(l.left, last.left) < height || far(l.left + l.right, last.left + last.right) < height)
 }
 
@@ -96,25 +101,69 @@ pub fn japanese_part(line: str) -> str {
     line[from..to].trim().clone()
 }
 
+/// Whether a line ends its sentence, closing marks aside.
+priv fn ends(line: str) -> bool {
+    let last: u32 = 0
+    for c: u32 in line.chars() { if !(c == '」' || c == '』' || c == '）' || c == ')' || c == '"') { last = c } }
+    last == '。' || last == '！' || last == '？' || last == '!' || last == '?' || last == '…'
+}
+
+/// Where a long text is cut: `n` lines or fewer in a piece, as even as can be, but rather after the end
+/// of a sentence. Answers how many lines each piece has.
+pub fn portions(lines: [str], n: u64) -> Vec<u64> {
+    let out: Vec<u64> = []
+    let at: u64 = 0
+    while at < lines.len {
+        let left = lines.len - at
+        let take = left
+        if left > n {
+            let parts = (left + n - 1) / n
+            take = (left + parts - 1) / parts
+            // At least two lines, and not one alone at the end.
+            for k in 2..n + 1 { if ends(lines[at + k - 1]) && left - k != 1 { take = k } }
+        }
+        out.push(take)
+        at += take
+    }
+    move out
+}
+
 pub fn blocks(move seen: Vec<Seen>) -> Vec<Found> {
     // Columns are read from the right, lines from the top.
     seen.sort_by { a, b => if upright(a.at) && upright(b.at) { b.at.left.cmp(a.at.left) } else { a.at.top.cmp(b.at.top) } }
-    let found: Vec<Block> = []
+    let whole: Vec<Block> = []
     for line in move seen {
         let text = japanese_part(line.text.trim())
         if !is_japanese(text) { continue }
         let home: Option<u64> = .None
-        for i in 0..found.len() {
-            let joins = if upright(line.at) { upright(found[i].last) && beside(line.at, found[i].last) } else { follows(line.at, found[i].last) }
+        for i in 0..whole.len() {
+            let last = whole[i].places[whole[i].places.len() - 1]
+            let joins = if upright(line.at) { upright(last) && beside(line.at, last) } else { follows(line.at, last) }
             if joins { home = .Some(i); break }
         }
         if home is .Some(i) {
-            found[i].lines.push(move text)
-            found[i].last = line.at
-            found[i].around = union(found[i].around, line.at)
-        } else { found.push(Block { lines: [move text], last: line.at, around: line.at }) }
+            whole[i].lines.push(move text)
+            whole[i].places.push(line.at)
+        } else { whole.push(Block { lines: [move text], places: [line.at] }) }
     }
-    for i in 0..found.len() { found[i].score = weigh(found[i].lines.view_of()) }
+    let found: Vec<Block> = []
+    for b in move whole {
+        // The columns of a speech bubble are short, and stay together.
+        let sizes: Vec<u64> = if upright(b.places[0]) { [b.lines.len()] } else { portions(b.lines.view_of(), AT_ONCE) }
+        let from: u64 = 0
+        for n in sizes {
+            let lines = b.lines.view_of()[from..from + n].to_vec()
+            let score = weigh(lines.view_of())
+            found.push(Block { lines: move lines, places: b.places.view_of()[from..from + n].to_vec(), score })
+            from += n
+        }
+    }
     found.sort_by { a, b => b.score.cmp(a.score) }
-    [Found { text: std.text.join(b.lines, "\n"), around: b.around } for b in found]
+    let out: Vec<Found> = []
+    for b in found {
+        let around = b.places[0]
+        for p in b.places { around = union(around, p) }
+        out.push(Found { text: std.text.join(b.lines, "\n"), lines: b.places.clone(), around })
+    }
+    move out
 }

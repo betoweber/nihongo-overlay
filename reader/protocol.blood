@@ -47,14 +47,22 @@ pub fn word_json(w: Word, d: Dictionary) -> str {
     if w.plain { return "{\"surface\":${quote(w.surface)},\"plain\":true}" }
     let parts = ["{\"text\":${quote(p.text)},\"note\":${quote(p.note)}}" for p in w.parts]
     let entries = [entry_json(e, d) for e in w.entries]
-    "{\"surface\":${quote(w.surface)},\"kana\":${quote(w.kana)},\"romaji\":${quote(w.romaji)},\"base\":${quote(w.base)},\"type\":${quote(w.kind)},\"note\":${quote(w.note)},\"parts\":${list(parts.view_of())},\"entries\":${list(entries.view_of())},\"kanji\":${list(w.kanji.view_of())}}"
+    let ladder = ["{\"form\":${quote(r.form)},\"ending\":${quote(r.ending)},\"rule\":${quote(r.rule)},\"meaning\":${quote(r.meaning)}}" for r in w.ladder]
+    "{\"surface\":${quote(w.surface)},\"kana\":${quote(w.kana)},\"romaji\":${quote(w.romaji)},\"base\":${quote(w.base)},\"type\":${quote(w.kind)},\"note\":${quote(w.note)},\"parts\":${list(parts.view_of())},\"ladder\":${list(ladder.view_of())},\"entries\":${list(entries.view_of())},\"kanji\":${list(w.kanji.view_of())}}"
 }
 
-/// `box` is where the first block is, as x, y, width and height; absent when there is no block.
+priv fn place(r: Rect) -> str { "[${r.left},${r.top},${r.right - r.left},${r.bottom - r.top}]" }
+
+/// `boxes` is where each block is, as x, y, width and height, and `lines` where each of its lines is.
 pub fn blocks_event(id: i64, blocks: [Found]) -> str {
     let texts = [b.text.clone() for b in blocks]
-    let places = ["[${b.around.left},${b.around.top},${b.around.right - b.around.left},${b.around.bottom - b.around.top}]" for b in blocks]
-    "{\"id\":$id,\"event\":\"blocks\",\"blocks\":${strings(texts.view_of())},\"boxes\":${list(places.view_of())}}"
+    let places = [place(b.around) for b in blocks]
+    let lines: Vec<str> = []
+    for b in blocks {
+        let each = [place(r) for r in b.lines]
+        lines.push(list(each.view_of()))
+    }
+    "{\"id\":$id,\"event\":\"blocks\",\"blocks\":${strings(texts.view_of())},\"boxes\":${list(places.view_of())},\"lines\":${list(lines.view_of())}}"
 }
 
 /// `words` are already JSON.

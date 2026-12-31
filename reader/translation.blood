@@ -8,8 +8,9 @@ pub fn translation(mut held: Option<yomibento.translate.Translator>, places: Pla
     try {
         if held is .None { held = .Some(yomibento.translate.Translator.open(places.translator, places.ctranslate)?) }
         let .Some(translator) = held else { return .None }
-        // A sentence wraps over lines on screen; the model should see it whole.
-        let whole = text.replace("\n", "").replace("，", "、").replace("．", "。")
+        // A sentence wraps over lines on screen; the model should see it whole. The space between them
+        // keeps verses, which are phrases of their own, from running into one another.
+        let whole = text.replace("\n", " ").replace("，", "、").replace("．", "。")
         let said = translator.translate(whole)?
         if loops(said) && !loops(whole) { return .None }
         .Some(move said)

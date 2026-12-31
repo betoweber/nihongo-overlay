@@ -3,9 +3,14 @@ namespace yomibento.reader
 
 pub struct Group { pub toks: Vec<Tok> }
 
+/// Whether a token is nothing but the small っ.
+pub fn cut_short(t: Tok) -> bool { t.surface == "っ" || t.surface == "ッ" }
+
 priv fn attaches(group: [Tok], t: Tok) -> bool {
     let head = group[0]
     let last = group[group.len() - 1]
+    // A っ on its own is speech breaking off, never a word: it stays with what is said before it.
+    if cut_short(t) { return is_japanese(last.surface) }
     // A counter stays apart from its number: 七 時, １００ 円.
     if head.sub == "数" && group.len() == 1 { return false }
     if t.pos == "接尾辞" { return !(head.pos == "助詞" || head.pos == "助動詞" || head.pos == "補助記号" || head.pos == "空白") }

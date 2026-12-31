@@ -1,12 +1,16 @@
 import ast
 import base64
+import hashlib
+import http.server
 import json
 import os
 import re
+import shutil
 import socket
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import unittest
 from unittest import mock
@@ -16,7 +20,7 @@ import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from yomibento import config, dictionary, sync
+from yomibento import config, dictionary, sync, update
 from yomibento.kana import from_romaji, romaji
 from yomibento.store import Store
 
@@ -61,8 +65,8 @@ class Server:
             port = s.getsockname()[1]
         self.url = f"http://127.0.0.1:{port}"
         self.env = os.environ | {"YOMIBENTO_DATA": str(folder), "YOMIBENTO_DICTIONARY": str(Path(folder) / "dictionary.sqlite"),
-                                 "YOMIBENTO_PORT": str(port), "YOMIBENTO_FOLLOW": "1"} | env
-        self.process = subprocess.Popen([sys.executable, "-m", "yomibento", command], cwd=ROOT, env=self.env,
+                                 "YOMIBENTO_PORT": str(port), "YOMIBENTO_FOLLOW": "1", "YOMIBENTO_UPDATES": "off"} | env
+        self.process = subprocess.Popen([sys.executable, "-m", "yomibento", command], cwd=env.get("FROM", ROOT), env=self.env,
                                         stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
         for _ in range(100):
             if self.process.poll() is not None:
@@ -322,7 +326,7 @@ class Local(unittest.TestCase):
     def test_settings_and_state(self):
         server = self.start()
         settings = server.get("/api/settings")
-        self.assertEqual(settings, {"level": "", "theme": "grape", "language": "en", "sync_url": "", "sync_password": False})
+        self.assertEqual(settings, {"level": "", "theme": "grape", "language": "en", "updates": "ask", "sync_url": "", "sync_password": False})
         for level in config.LEVELS:
             self.assertEqual(server.get("/api/settings", {"level": level}, "PATCH")["level"], level)
         server.get("/api/settings", {"reading": "kana", "freeze": True, "sync_password": "a-long-password"}, "PATCH")
@@ -335,7 +339,7 @@ class Local(unittest.TestCase):
         self.assertIn(json.loads(self.read("config.json"))["level"], ("fluent", "beginner"))
         self.assertIs(server.get("/api/settings", {"level": "fluent", "sync_url": ""}, "PATCH")["sync_password"], True)
         state = server.get("/api/state")
-        self.assertEqual(sorted(state), ["hosted", "language", "level", "overlay", "progress", "speech", "sync", "theme"])
+        self.assertEqual(sorted(state), ["hosted", "language", "level", "overlay", "progress", "speech", "sync", "theme", "update", "version"])
         self.assertEqual(state["level"], "fluent")
 
     def test_theme(self):
@@ -393,6 +397,99 @@ class Local(unittest.TestCase):
         code = "import sys, yomibento.__main__, yomibento.server; print(*sys.modules)"
         loaded = subprocess.run([sys.executable, "-c", code], cwd=ROOT, capture_output=True, text=True, check=True).stdout.split()
         self.assertEqual([m for m in loaded if m.split(".")[0] in ("legacy", "fsrs", "urllib3", "PySide6", "numpy")], [])
+
+
+class Releases:
+    """What GitHub answers about the newest version, and its files."""
+
+    def __init__(self, version, name="", content=b"", digest=None):
+        class Handler(http.server.BaseHTTPRequestHandler):
+            def do_GET(self):
+                body = content if self.path == "/file" else json.dumps({"tag_name": "v" + version, "assets": [{
+                    "name": name, "size": len(content), "digest": "sha256:" + (digest or hashlib.sha256(content).hexdigest()),
+                    "browser_download_url": f"http://127.0.0.1:{self.server.server_port}/file"}]}).encode()
+                self.send_response(200)
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+            def log_message(self, *args):
+                pass
+        self.server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        self.url = f"http://127.0.0.1:{self.server.server_port}/latest"
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+
+    def close(self):
+        self.server.shutdown()
+        self.server.server_close()
+
+
+class Update(unittest.TestCase):
+    def setUp(self):
+        self.folder = tempfile.TemporaryDirectory()
+        self.data = Path(self.folder.name)
+        tiny_dictionary(self.data)
+        self.addCleanup(self.folder.cleanup)
+
+    def start(self, releases, **env):
+        self.addCleanup(releases.close)
+        server = Server(self.data, YOMIBENTO_UPDATES=releases.url, **env)
+        self.addCleanup(server.stop)
+        return server
+
+    def until(self, server, check):
+        facts = None
+        for _ in range(200):
+            try:
+                facts = server.get("/api/update")
+                if check(facts):
+                    return facts
+            except OSError:  # between the old one and the new one
+                pass
+            time.sleep(0.1)
+        self.fail(f"it did not happen: {facts}")
+
+    def test_versions(self):
+        self.assertTrue(update.newer("0.1.1", "0.1.0") and update.newer("0.10.0", "0.9.9") and update.newer("1.0", "0.9.9"))
+        self.assertFalse(update.newer("0.1.0", "0.1.0") or update.newer("0.0.9", "0.1.0") or update.newer("", "0.1.0"))
+
+    def test_a_source_only_says_so(self):
+        server = self.start(Releases("99.0.0"))
+        found = self.until(server, lambda f: f["checked"])  # by itself, soon after the start
+        self.assertEqual((found["latest"], found["by_itself"], found["state"]), ("99.0.0", False, "idle"))
+        self.assertEqual(server.get("/api/state")["update"], "99.0.0")
+        self.assertEqual(server.get("/api/update", {"do": "install"})["state"], "idle")
+        self.assertEqual(server.status("/api/update", {"do": "dance"}), 400)
+
+    def test_off_asks_nobody(self):
+        (self.data / "config.json").write_text('{"updates": "off"}')
+        server = self.start(Releases("99.0.0"))
+        time.sleep(4)
+        self.assertEqual(server.get("/api/update")["checked"], 0)
+        self.assertEqual(server.get("/api/update", {"do": "check"})["latest"], "99.0.0")
+        self.assertEqual(server.status("/api/settings", {"updates": "often"}, "PATCH"), 400)
+
+    @unittest.skipUnless(sys.platform == "linux", "the packages of the others are tried in tests/package.py")
+    def test_installs_and_comes_back(self):
+        app = self.data / "app"
+        shutil.copytree(ROOT / "yomibento", app / "yomibento", ignore=shutil.ignore_patterns("__pycache__"))
+        (app / "build.txt").write_text("0.0.1 old\n")
+        (self.data / "venv/bin").mkdir(parents=True)
+        (self.data / "venv/bin/python").write_text(f'#!/bin/sh\nexec "{sys.executable}" "$@"\n')
+        (self.data / "venv/bin/python").chmod(0o755)
+        package = f'#!/bin/sh\necho "$@" >"{self.data}/asked"\necho "99.0.0 new" >"{app}/build.txt"\n'.encode()
+        env = {"PYTHONPATH": str(app), "XDG_RUNTIME_DIR": self.folder.name, "FROM": str(app)}
+        broken = self.start(Releases("99.0.0", update.PACKAGE, package, "0" * 64), **env)
+        self.until(broken, lambda f: f["latest"])
+        broken.get("/api/update", {"do": "install"})
+        self.assertIn("downloaded", self.until(broken, lambda f: f["state"] == "failed")["error"])
+        self.assertFalse((self.data / "asked").exists())
+        server = self.start(Releases("99.0.0", update.PACKAGE, package), **env)
+        self.assertEqual(self.until(server, lambda f: f["latest"])["version"], "0.0.1")
+        server.get("/api/update", {"do": "install"})
+        found = self.until(server, lambda f: f["version"] == "99.0.0" and f["checked"])
+        self.assertEqual((found["latest"], found["state"]), ("", "idle"))
+        self.assertEqual((self.data / "asked").read_text().split(), ["--install", "--no-translation"])
 
 
 class Online(unittest.TestCase):
@@ -595,10 +692,12 @@ class Portuguese(unittest.TestCase):
                 return text(node.body) + text(node.orelse)
             return []
         said = []
-        for name in ("server.py", "sync.py", "__main__.py"):
+        for name in ("server.py", "sync.py", "update.py", "__main__.py"):
             for node in ast.walk(ast.parse((ROOT / "yomibento" / name).read_text("utf-8"))):
                 if isinstance(node, ast.Call) and getattr(node.func, "id", "") in ("Problem", "say"):
                     said += text(node.args[1 if node.func.id == "Problem" else 0])
+                if isinstance(node, ast.Call):
+                    said += [t for k in node.keywords if k.arg == "error" for t in text(k.value)]
                 if isinstance(node, ast.Dict):
                     said += [t for k, v in zip(node.keys, node.values) if getattr(k, "value", "") == "error" for t in text(v)]
         return said

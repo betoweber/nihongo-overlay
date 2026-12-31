@@ -154,6 +154,23 @@ def remove_launchers():
             OVERLAY_LINK.unlink()
 
 
+def stop_starting():
+    """The overlay's "Start with the computer"."""
+    if sys.platform == "win32":
+        import winreg
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\Microsoft\Windows\CurrentVersion\Run", 0, winreg.KEY_SET_VALUE) as run:
+            try:
+                winreg.DeleteValue(run, "Yomibento")
+            except FileNotFoundError:
+                pass
+    elif sys.platform == "darwin":
+        (Path.home() / f"Library/LaunchAgents/{BUNDLE}.plist").unlink(missing_ok=True)
+    else:
+        entry = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "autostart/yomibento.desktop"
+        if our_entry(entry):
+            entry.unlink()
+
+
 def gnome_shortcuts(wanted):
     """GNOME keeps shortcuts in a list of its own. A key you changed there stays."""
     keys = "org.gnome.settings-daemon.plugins.media-keys"
@@ -316,6 +333,7 @@ def remove(downloads=True):
         (DATA / "bin" / name).unlink(missing_ok=True)
     if not downloads:
         return print("Removed. The downloads, your words and your settings are still in", DATA)
+    stop_starting()
     for folder in ("models/sugoi", "models/ocr", "models/tts"):
         shutil.rmtree(DATA / folder, ignore_errors=True)
     libraries = [*models.RUNTIME[sys.platform][2].values(), *models.LIBRARY[sys.platform][2].values()] if sys.platform in models.RUNTIME else []

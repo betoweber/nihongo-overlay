@@ -73,7 +73,8 @@ brew tap betoweber/yomibento https://github.com/betoweber/yomibento
 brew install --cask yomibento
 ```
 
-To update, install the newer version the same way (on a Mac, `brew upgrade`). To remove it, use Windows' Settings, open the AppImage again or
+Study looks for a new version once a day and can install it for you, right away or whenever you close it: **Settings → 更新 New versions**,
+where you can also turn that off. To remove Yomibento, use Windows' Settings, open the AppImage again or
 run `brew uninstall --cask yomibento`. Your words stay on the computer.
 
 Linux has to be recent: Ubuntu 24.04, Debian 13, Fedora 39, current SteamOS or newer.
@@ -116,8 +117,8 @@ window on top. Pausing the game is optional, off at first, and also only for off
 
 You choose:
 
-- **Only on your computer** (the default). Everything is in one local file. There is no account and nothing is sent anywhere. Backup and
-  export to Anki are in the settings.
+- **Only on your computer** (the default). Everything is in one local file. There is no account and nothing about you is sent anywhere. Backup and
+  export to Anki are in the settings. Once a day Study asks GitHub for the number of the newest version; you can turn that off.
 - **Also on your own server**, to practise on your phone. You need Docker and an address with HTTPS:
 
   ```sh

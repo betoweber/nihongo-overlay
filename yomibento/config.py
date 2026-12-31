@@ -24,9 +24,10 @@ OVERLAY = {"win32": DATA / "bin/yomibento.exe",
 PORT = int(os.environ.get("YOMIBENTO_PORT", "8777"))
 WEB = Path(__file__).parent / "web"
 
-DEFAULTS = {"level": "", "sync_url": "", "sync_password": "", "theme": "grape", "language": "en"}
+DEFAULTS = {"level": "", "sync_url": "", "sync_password": "", "theme": "grape", "language": "en", "updates": "ask"}
 LEVELS = ("beginner", "intermediate", "advanced", "fluent")
 THEMES = ("grape", "tako", "matcha", "milk", "plain")  # their colours are in web/app.css
+UPDATES = ("auto", "ask", "off")  # new versions: install them, say so, do not look
 LANGUAGES = ("en", "pt")  # what the app speaks; Portuguese is in web/pt.js
 
 

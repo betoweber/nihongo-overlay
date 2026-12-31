@@ -2,9 +2,13 @@
 
 python tests/package.py [--remove]   --remove also takes it away afterwards and looks at what stays
 """
+import hashlib
+import http.server
+import json
 import os
 import subprocess
 import sys
+import threading
 import time
 import urllib.request
 from pathlib import Path
@@ -70,6 +74,54 @@ def remove(folder):
         sh(DIST / "Yomibento-x86_64.AppImage", "--remove", env=os.environ | {"APPIMAGE_EXTRACT_AND_RUN": "1"})
 
 
+def update(python):
+    """Study installs a newer version from its own page: here the same package, called 99.0.0."""
+    packed = DIST / ("Yomibento-Setup-x86_64.exe" if sys.platform == "win32" else "Yomibento-x86_64.AppImage")
+
+    class Releases(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):
+            body = packed.read_bytes() if self.path == "/file" else json.dumps({"tag_name": "v99.0.0", "assets": [{
+                "name": packed.name, "size": packed.stat().st_size, "digest": "sha256:" + hashlib.sha256(packed.read_bytes()).hexdigest(),
+                "browser_download_url": f"http://127.0.0.1:{self.server.server_port}/file"}]}).encode()
+            self.send_response(200)
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+    def ask(what=None):
+        request = urllib.request.Request(f"http://127.0.0.1:{config.PORT}/api/update", what and json.dumps({"do": what}).encode(), {"X-Yomibento": "1"})
+        with urllib.request.urlopen(request, timeout=30) as answer:
+            return json.load(answer)
+
+    releases = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Releases)
+    threading.Thread(target=releases.serve_forever, daemon=True).start()
+    study = subprocess.Popen([python, "-m", "yomibento", "serve"], cwd=config.DATA,
+                             env=os.environ | {"YOMIBENTO_UPDATES": f"http://127.0.0.1:{releases.server_port}/latest"})
+    began, seen = 0, ""
+    for _ in range(1200):
+        try:
+            facts = ask()
+            if not began and facts["latest"]:
+                assert facts["by_itself"], facts
+                began = time.monotonic()
+                facts = ask("install")
+            assert facts["state"] != "failed", facts
+            if seen in ("installing", "restarting") and facts["state"] == "idle":
+                break
+            seen = facts["state"]
+        except OSError:
+            seen = seen and "restarting"
+        time.sleep(0.25)
+    else:
+        raise AssertionError(f"the update did not end: {seen}")
+    print(f"ok     updated from its own page in {time.monotonic() - began:.0f} s")
+    if sys.platform == "win32":  # opened again by the installer, so not our child
+        subprocess.run(["taskkill", "/F", "/IM", "pythonw.exe"], check=False)
+    study.kill()
+    study.wait()
+    releases.shutdown()
+
+
 def main():
     folder = install()
     python = VENV / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
@@ -93,6 +145,8 @@ def main():
         study.kill()
         study.wait()
     print("ok     Study opens with the package's own Python")
+    if sys.platform != "darwin":  # there Homebrew does it, from what is published
+        update(python)
     if "--remove" in sys.argv:
         remove(folder)
         assert not folder.exists() and not config.OVERLAY.exists() and not VENV.exists()

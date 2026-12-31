@@ -1,9 +1,10 @@
-"""yomibento [study] | say WORD | serve | host
+"""yomibento [study] | say WORD | serve | host | reopen
 
 study  open the app; everything ends when its window closes (the default)
 say    pronounce a Japanese word and end; the overlay's loudspeaker does this
 serve  only the server, for this computer
 host   the online copy, behind YOMIBENTO_PASSWORD
+reopen study again after an update, in the page that is still open if there is one
 """
 import os
 import shutil
@@ -87,7 +88,8 @@ def raise_window():
 class Window:
     """The window that belongs to a running server."""
 
-    def __init__(self):
+    def __init__(self, page_stays=False):
+        self.page_stays = page_stays  # a browser's page from before an update is about to come back
         self.view, self.lock, self.closed = None, threading.Lock(), False
 
     def show(self):
@@ -100,7 +102,11 @@ class Window:
     def run(self, app, server):
         app.show = self.show
         app.seen = time.monotonic()
-        self.show()
+        for _ in range(40 if self.page_stays else 0):
+            if app.listeners or app.stop.wait(0.25):
+                break
+        if not app.listeners:
+            self.show()
         while not app.stop.wait(0.5):
             if self.view:
                 if self.view.poll() is not None:
@@ -139,30 +145,41 @@ def running():
             view.wait()
 
 
-def study():
+def study(again=False):
     if not config.DICTIONARY.exists():
         say("The dictionary is missing. Run the installer first.")
         raise SystemExit(1)
     from .server import serve
-    window = Window()
+    window, app = Window(again), None
     try:
-        serve(window=window.run)
-    except OSError:
-        running()
+        for left in range(30 if again else 0, -1, -1):  # after an update the old one may still hold the port
+            try:
+                app = serve(window=window.run)
+                break
+            except OSError:
+                if not left:
+                    running()
+                    break
+                time.sleep(0.5)
     finally:
+        followed = window.view is not None
         window.close()
+    if app:
+        app.updates.finish(page_stays=not followed)
 
 
 def main():
     command = sys.argv[1] if len(sys.argv) > 1 else "study"
-    if command == "study":
-        study()
+    if command in ("study", "reopen"):
+        study(again=command == "reopen")
     elif command == "say" and len(sys.argv) == 3:
         from . import speech
         speech.say(sys.argv[2])
     elif command in ("serve", "host"):
         from .server import serve
-        serve(hosted=command == "host")
+        app = serve(hosted=command == "host")
+        if app.updates:
+            app.updates.finish(page_stays=True)
     else:
         raise SystemExit(__doc__)
 

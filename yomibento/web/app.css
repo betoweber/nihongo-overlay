@@ -407,7 +407,9 @@ progress::-moz-progress-bar{background:var(--mint);border-radius:7px}
 @media (min-width:1080px){.add-page{grid-template-columns:minmax(380px,460px) minmax(0,1fr);grid-template-areas:"search found" "own found";grid-template-rows:auto 1fr;gap:20px 44px}}
 
 /* Lines */
-.lines-page{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;max-width:980px}
+.lines-page{display:grid;grid-template-columns:minmax(0,1fr);gap:10px}
+/* One column in the middle of the page, its title too. */
+.page:has(>.lines-page){max-width:980px}
 .lines-page .toolbar{display:flex;flex-wrap:wrap;gap:8px 24px;align-items:flex-start}
 .lines-page .toolbar>.kana-field{flex:0 1 560px}
 .lines{display:grid;grid-template-columns:minmax(0,1fr);gap:16px}

@@ -10,7 +10,8 @@ pub fn translation(mut held: Option<yomibento.translate.Translator>, places: Pla
         let .Some(translator) = held else { return .None }
         // A sentence wraps over lines on screen; the model should see it whole. The space between them
         // keeps verses, which are phrases of their own, from running into one another.
-        let whole = text.replace("\n", " ").replace("，", "、").replace("．", "。")
+        // Who speaks is no part of what is said: カイン「いくか makes the model take the name for the one spoken to.
+        let whole = without_name(text).replace("\n", " ").replace("，", "、").replace("．", "。")
         let said = translator.translate(whole)?
         if loops(said) && !loops(whole) { return .None }
         .Some(move said)

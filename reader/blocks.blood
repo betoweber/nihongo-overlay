@@ -34,6 +34,10 @@ priv fn follows(l: Rect, last: Rect) -> bool {
         && (far(l.left, last.left) < height || far(l.left + l.right, last.left + last.right) < height)
 }
 
+/// Whether a line starts with the mark that some games put before what is said or done. The lines under it stand
+/// as far in as the text after the mark.
+priv fn marked(line: str) -> bool { line.starts_with("＊") || line.starts_with("*") || line.starts_with("※") || line.starts_with("・") }
+
 /// A column of vertical text: as wide, level at the top, and just to the left.
 priv fn beside(l: Rect, last: Rect) -> bool {
     let width = l.right - l.left
@@ -108,31 +112,80 @@ priv fn ends(line: str) -> bool {
     last == '。' || last == '！' || last == '？' || last == '!' || last == '?' || last == '…'
 }
 
+/// The letters of a line that may be a name: ten or fewer, and no sentence.
+priv fn name_in(line: str) -> bool {
+    let letters: u64 = 0
+    let last: u32 = 0
+    for c: u32 in line.chars() { if c != ' ' && c != 0x3000 { letters += 1; last = c } }
+    letters > 0 && letters <= 10 && !ends(line) && last != '、' && last != ',' && last != '」' && last != '』' && !marked(line)
+}
+
+/// Whether a line is written as names are, without hiragana: in katakana alone, or with kanji, as 女の子 is.
+priv fn katakana(line: str) -> bool {
+    for c: u32 in line.chars() { if !(c >= 0x30A1 && c <= 0x30FC) && c != ' ' && c != 0x3000 { return false } }
+    true
+}
+
+priv fn no_hiragana(line: str) -> bool {
+    for c: u32 in line.chars() { if c >= 0x3041 && c <= 0x309F && c != 'の' { return false } }
+    true
+}
+
 /// Whether the first line only says who speaks, as a visual novel or a role-playing game writes it over the text:
 /// in brackets, or a few letters that end no sentence, with the speech in quotes under them, or set apart by their
-/// size, by a wider gap or by how much shorter they are than a line that was broken at the edge of its box.
+/// size, by a wider gap, by how much shorter they are than the lines of the text, or by a sentence that starts and
+/// ends in the line under them.
 pub fn names_speaker(lines: [str], places: [Rect]) -> bool {
-    if lines.len < 2 || upright(places[0]) { return false }
-    let letters: u64 = 0
-    let first: u32 = 0
-    let last: u32 = 0
-    for c: u32 in lines[0].chars() {
-        if c == ' ' || c == 0x3000 { continue }
-        if letters == 0 { first = c }
-        letters += 1
-        last = c
-    }
-    if letters > 10 { return false }
-    if (first == '【' && last == '】') || (first == '［' && last == '］') || (first == '[' && last == ']') || (first == '〈' && last == '〉') { return true }
-    if ends(lines[0]) || last == '、' || last == ',' || last == '」' || last == '』' { return false }
+    if lines.len < 2 || upright(places[0]) || !name_in(lines[0]) { return false }
+    let name = lines[0].trim()
+    for (open, shut) in [("【", "】"), ("［", "］"), ("[", "]"), ("〈", "〉")] { if name.starts_with(open) && name.ends_with(shut) { return true } }
     if lines[1].starts_with("「") || lines[1].starts_with("『") || lines[1].starts_with("（") { return true }
-    let (name, text) = (places[0], places[1])
-    let (high, height) = (name.bottom - name.top, text.bottom - text.top)
-    let (wide, width) = (name.right - name.left, text.right - text.left)
+    let high = places[0].bottom - places[0].top
+    let height = places[1].bottom - places[1].top
+    if no_hiragana(name) && ends(lines[1]) && (katakana(name) || high * 20 <= height * 19) { return true }
+    let wide = places[0].right - places[0].left
+    let width: i64 = 0
+    for p in places[1..places.len] { width = std.num.max(width, p.right - p.left) }
     if wide * 2 > width { return false }
-    if high * 4 < height * 3 || (text.top - name.bottom) * 2 > height { return true }
+    if high * 4 < height * 3 || (places[1].top - places[0].bottom) * 2 > height { return true }
     // Words such as でも stand alone in a line too. They end in hiragana, and few names do.
+    let last: u32 = 0
+    for c: u32 in name.chars() { last = c }
     wide * 3 <= width && !(last >= 0x3041 && last <= 0x309F)
+}
+
+/// Whether the last line only says who spoke: a name in smaller letters under a sentence that has ended.
+pub fn signed(lines: [str], places: [Rect]) -> bool {
+    if lines.len < 2 || upright(places[0]) { return false }
+    let n = lines.len - 1
+    name_in(lines[n]) && no_hiragana(lines[n]) && ends(lines[n - 1])
+        && (places[n].bottom - places[n].top) * 4 < (places[n - 1].bottom - places[n - 1].top) * 3
+}
+
+/// Where the speech starts in a line such as カイン「いくか, as older games write it: how long the name and the quote
+/// mark are. 0 without a name, and in a sentence that only quotes: 彼は「はい」と言った.
+pub fn after_name(line: str) -> u64 {
+    let at = line.find("「") ?? line.len
+    if at == line.len { return 0 }
+    let name = line[0..at].trim()
+    if !name_in(name) || !is_japanese(name) || marked(name) { return 0 }
+    for c in ["は", "が", "の", "を", "に", "で", "と", "も", "へ", "や", "、", "。", "　"] { if name.ends_with(c) { return 0 } }
+    let from = at + "「".len
+    let rest = line[from..line.len]
+    let shut = rest.find("」") ?? rest.len
+    if shut + "」".len < rest.len { 0 } else { from }
+}
+
+/// Whether someone else starts to speak in a line: after a name, or in quotes once a sentence has ended.
+priv fn answers(line: str, before: str) -> bool {
+    after_name(line) > 0 || ((line.starts_with("「") || line.starts_with("『")) && ends(before))
+}
+
+/// What is said, without the name before it and the mark that closes it.
+pub fn without_name(text: str) -> str {
+    let from = after_name(text)
+    let to = if from > 0 && text.ends_with("」") { text.len - "」".len } else { text.len }
+    text[from..to].clone()
 }
 
 /// Where a long text is cut: `n` lines or fewer in a piece, as even as can be, but rather after the end
@@ -165,7 +218,8 @@ pub fn blocks(move seen: Vec<Seen>) -> Vec<Found> {
         let home: Option<u64> = .None
         for i in 0..whole.len() {
             let last = whole[i].places[whole[i].places.len() - 1]
-            let joins = if upright(line.at) { upright(last) && beside(line.at, last) } else { follows(line.at, last) }
+            let hung = marked(whole[i].lines[whole[i].lines.len() - 1]) && !marked(text) && follows(line.at, Rect { left: last.left + last.bottom - last.top, ..last })
+            let joins = if upright(line.at) { upright(last) && beside(line.at, last) } else { hung || follows(line.at, last) }
             if joins { home = .Some(i); break }
         }
         if home is .Some(i) {
@@ -177,9 +231,22 @@ pub fn blocks(move seen: Vec<Seen>) -> Vec<Found> {
     for b in move whole {
         // A name read as part of the line leads the translation astray.
         let name: u64 = if names_speaker(b.lines.view_of(), b.places.view_of()) { 1 } else { 0 }
-        // The columns of a speech bubble are short, and stay together.
+        let under: u64 = if name == 0 && signed(b.lines.view_of(), b.places.view_of()) { 1 } else { 0 }
         let sizes: Vec<u64> = if name > 0 { [name] } else { [] }
-        if upright(b.places[0]) { sizes.push(b.lines.len()) } else { for n in portions(b.lines.view_of()[name..b.lines.len()], AT_ONCE) { sizes.push(n) } }
+        if upright(b.places[0]) {
+            // The columns of a speech bubble are short, and stay together.
+            sizes.push(b.lines.len())
+        } else {
+            // What each one says is a text of its own.
+            let to = b.lines.len() - under
+            let start = name
+            for i in name + 1..to + 1 {
+                if i < to && !answers(b.lines[i], b.lines[i - 1]) { continue }
+                for n in portions(b.lines.view_of()[start..i], AT_ONCE) { sizes.push(n) }
+                start = i
+            }
+            if under > 0 { sizes.push(under) }
+        }
         let from: u64 = 0
         for n in sizes {
             let lines = b.lines.view_of()[from..from + n].to_vec()

@@ -86,7 +86,7 @@ button:disabled{opacity:.45;cursor:default;border-color:var(--line)}
 .primary:active:not(:disabled){translate:0 2px;box-shadow:0 1px 0 var(--primary-deep)}
 button.quiet{min-height:40px;min-width:40px;background:none;border-color:transparent;color:var(--accent);padding-inline:10px}
 button.quiet:hover:not(:disabled){border-color:var(--line)}
-button.danger{color:var(--shu)}
+button.danger.danger{color:var(--shu)}
 button[aria-pressed=true]{border-color:var(--mint);background:var(--t-mint)}
 input:not([type=checkbox],[type=radio]),select,textarea{width:100%;min-height:var(--tap);padding:8px 16px;background:var(--surface);border:2px solid var(--line);border-radius:16px;transition:border-color .18s ease,background-color .18s ease,box-shadow .18s ease}
 select{appearance:none;border-radius:999px;font-family:var(--round);padding-right:40px;text-overflow:ellipsis;background:linear-gradient(45deg,transparent 50%,var(--accent) 50%) right 22px center/7px 7px no-repeat,linear-gradient(-45deg,transparent 50%,var(--accent) 50%) right 16px center/7px 7px no-repeat,var(--surface)}
@@ -111,7 +111,10 @@ kbd{display:inline-block;min-width:1.7em;padding:0 6px;border:1px solid;border-r
 .segmented button[aria-pressed=true]{background:var(--accent);color:var(--on-accent)}
 .actions{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
 .tag{font:600 12px/1.7 var(--round);background:var(--t-mint);border-radius:999px;padding:0 10px 2px}
-.speak{min-width:38px;min-height:38px;width:38px;height:38px;padding:0;border-radius:50%;color:var(--accent);background:var(--surface);border-color:var(--line)}
+.speak,.round{min-width:38px;min-height:38px;width:38px;height:38px;padding:0;border-radius:50%;color:var(--accent);background:var(--surface);border-color:var(--line)}
+.round.round{padding:0}
+.actions .round,.button.round{width:var(--tap);height:var(--tap)}
+.speak:hover,.round:hover:not(:disabled){border-color:var(--accent);background:var(--wash)}
 /* The sheets shrink away while the tick is drawn, and the other way round. */
 .copy{display:inline-grid;place-items:center}
 .copy .icon{grid-area:1/1;transition:scale .22s var(--ease),opacity .18s ease}
@@ -119,7 +122,18 @@ kbd{display:inline-block;min-width:1.7em;padding:0 6px;border:1px solid;border-r
 .copy.done .icon:first-child{scale:.3;opacity:0}
 .copy.done .icon:last-child{stroke-dashoffset:0;opacity:1;stroke-width:2.4;transition:stroke-dashoffset .26s .1s var(--ease),opacity .05s .1s}
 .copy.done{border-color:var(--accent)}
-.speak:hover{border-color:var(--accent);background:var(--wash)}
+/* Each picture moves a little the way of what it does. */
+.round:not(.copy) .icon,[data-icon=remove] path{transition:rotate .25s var(--ease),translate .25s var(--ease),scale .25s var(--ease)}
+[data-icon=remove] path+path{transform-origin:18px 7px}
+.round:is(:hover,:focus-visible):not(:disabled) [data-icon=remove] path+path{rotate:14deg;translate:0 -1.5px}
+.round:is(:hover,:focus-visible):not(:disabled) [data-icon=edit]{rotate:-14deg}
+.round:is(:hover,:focus-visible):not(:disabled) [data-icon=undo]{rotate:-35deg}
+.round:is(:hover,:focus-visible) [data-icon=add]{rotate:90deg}
+.round:is(:hover,:focus-visible):not(:disabled) [data-icon=back]{translate:-3px 0}
+.round:is(:hover,:focus-visible):not(:disabled) [data-icon=translate],.ask[aria-expanded=true] [data-icon=translate]{scale:1.14}
+.round:not(.copy):active:not(:disabled) .icon.icon{scale:.8}
+.button.just-saved{animation:saved-in .35s var(--ease)}
+@keyframes saved-in{from{scale:.85;opacity:.3}}
 .speak.speaking,.voices button.speaking,.reading-chip.speaking,.group td.genko.speaking{border-color:var(--accent);background:var(--t-lilac);color:var(--accent);animation:speak-pulse .85s ease-in-out infinite}
 @keyframes speak-pulse{0%,100%{scale:1}50%{scale:1.08}}
 .answer-hear{display:flex;align-items:center;justify-content:center;gap:10px;flex-wrap:wrap}
@@ -481,17 +495,12 @@ progress::-moz-progress-bar{background:var(--mint);border-radius:7px}
 .card-body summary::before,.less summary::before{content:"›";margin-right:8px;transition:rotate .18s ease}
 .card-body details[open] summary::before,.less[open] summary::before{rotate:90deg}
 .translation{margin-top:12px;white-space:pre-line}
-button.translation{display:flex;justify-content:flex-start;width:fit-content;max-width:100%;min-height:44px;text-align:left;font-family:inherit;font-weight:400;line-height:1.5;background:none;border-color:transparent;border-radius:16px;padding:6px 14px;margin-left:-14px}
-.translation .ask{display:none}
-.covered .translation:not(.shown){margin-left:0;background:var(--t-lilac);font-family:var(--round);font-weight:600}
-.covered .translation:not(.shown):hover{border-color:var(--lilac)}
-p.translation.translation.translation{background:none;font-family:inherit;font-weight:400}
-.covered .translation:not(.shown) .ask{display:inline}
-.covered .translation:not(.shown) .said{display:none}
+.covered .translation:not(.shown){display:none}
+.lines:not(.covered) .ask{display:none}
+.ask[aria-expanded=true]{border-color:var(--accent);background:var(--t-lilac)}
 .line-actions{display:flex;flex-wrap:wrap;align-items:flex-start;gap:8px;margin-top:12px}
-.line-actions .translation.translation.translation{margin:0}
-.line-actions p.translation{min-height:44px;display:flex;align-items:center}
-.line-actions .speak{width:44px;height:44px}
+.line-actions .untranslated{min-height:44px;display:flex;align-items:center}
+.line-actions button{width:44px;height:44px}
 .meta{display:flex;justify-content:space-between;gap:12px;align-items:center;font-size:13px;margin-top:4px}
 .meta span{min-width:0}
 .meta button{flex:none;margin-right:-10px}
@@ -642,7 +651,7 @@ p.translation.translation.translation{background:none;font-family:inherit;font-w
   .page-head>a[href="#add"]{display:none}
   main{padding:16px 16px calc(92px + env(safe-area-inset-bottom))}
   main:has(.page-words){padding-bottom:calc(152px + env(safe-area-inset-bottom))}
-  button.quiet,button.translation,.sitting a{min-height:44px;min-width:44px}
+  button.quiet,.sitting a{min-height:44px;min-width:44px}
   /* The chosen one keeps air around it; the touch reaches past it, to the edge of the row. */
   .segmented button{padding-inline:12px}
   .segmented button::after{content:"";position:absolute;inset:-5px -1px}

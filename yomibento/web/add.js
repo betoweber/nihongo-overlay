@@ -25,7 +25,7 @@ export default async function add(box, app) {
         try {
           await api("words", { entry: entry.id });
           entry.saved = true;
-          button.replaceWith(el("a", { class: "button saved", href: "#words/" + entry.id }, t("Saved. Open")));
+          button.replaceWith(el("a", { class: "button saved just-saved", href: "#words/" + entry.id }, t("Saved. Open")));
           toast(t("Saved {word}", { word }));
           app.refresh();
         } catch (e) { button.disabled = false; toast(e.message); }

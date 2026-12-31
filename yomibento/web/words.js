@@ -1,5 +1,5 @@
 // The word list and one word in detail, side by side when there is room.
-import { api, art, day, debounce, el, failed, heading, ja, memory, msg, onReach, origin, pair, plural, reconcile, remove, ruby, segmented, speakButton, t, toast, upTo } from "./common.js";
+import { api, art, day, debounce, el, failed, heading, icon, iconButton, ja, memory, msg, onReach, origin, pair, plural, reconcile, remove, ruby, segmented, speakButton, t, toast, upTo } from "./common.js";
 import { kanaField } from "./kana-input.js";
 import { kanjiBlock, senses } from "./entry.js";
 
@@ -25,7 +25,7 @@ export default async function words(box, app, wanted) {
       el("div", { class: "filters" }, segmented(t("Show"), [["all", t("All")], ["learning", t("Learning")], ["known", t("Known")]], keep.show, v => { keep.show = v; load(true); }), sorter)),
     count, list, end);
   const layout = el("div", { class: "words-page" }, browser, detail);
-  box.replaceChildren(heading("言葉", t("Words"), el("a", { class: "button", href: "#add" }, t("Add a word"))), layout);
+  box.replaceChildren(heading("言葉", t("Words"), el("a", { class: "button round", href: "#add", "aria-label": t("Add a word"), title: t("Add a word") }, icon("add"))), layout);
 
   const params = () => ({ q: keep.q, show: keep.show, sort });
   async function load(fresh) {
@@ -103,15 +103,15 @@ export default async function words(box, app, wanted) {
     const note = el("textarea", { id: "note", rows: 2, maxlength: 2000, placeholder: t("A memory hook, where you saw it…"), onchange: async e => { if (await change(w, { note: e.target.value })) toast(t("Note saved")); } });
     note.value = w.note || "";
     return [
-      el("button", { class: "quiet back", onclick: close }, "← ", t("All words")),
+      iconButton("back", t("All words"), { class: "quiet back", onclick: close }),
       el("div", { class: "word-head" },
         el("div", { class: "word-head-row" }, el("h2", { tabindex: -1 }, ruby(w.word, w.kana, "headword" + (w.word.length > 8 ? " long" : ""))), speakButton(w.kana || w.word, t("Listen"))),
         app.romaji() && w.romaji ? el("p", { class: "romaji" }, w.romaji) : "",
         el("p", { class: "meaning" + (w.meaning.length > 120 ? " long" : "") }, w.meaning)),
       el("div", { class: "actions" },
         el("button", { "aria-pressed": String(!!w.known), title: t("Known words are not reviewed"), onclick: async () => { if (await change(w, { known: !w.known })) { open(w); app.refresh(); } } }, w.known ? t("Learn again") : t("I know this")),
-        el("button", { onclick: () => edit(w) }, t("Edit")),
-        el("button", { class: "danger", onclick: () => drop(w) }, t("Remove"))),
+        iconButton("edit", t("Edit"), { onclick: () => edit(w) }),
+        iconButton("remove", t("Remove"), { class: "danger", onclick: () => drop(w) })),
       w.sentence ? el("figure", { class: "met" }, el("h3", {}, t("Where you met it")), el("blockquote", { lang: "ja" }, w.sentence),
         w.translation ? el("p", {}, w.translation) : "", el("figcaption", { class: "soft" }, origin(w))) : "",
       el("label", { class: "note-field", for: "note" }, el("h3", {}, pair("メモ", t("Your note")))), note,

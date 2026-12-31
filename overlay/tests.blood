@@ -1101,3 +1101,12 @@ test "the button to copy turns into a tick, stays so for a moment and turns back
     assert tick_at(TICK_STAYS - 1) == 100
     assert tick_at(TICK_STAYS + TICK_NS / 2) < 60 && tick_at(TICK_STAYS + TICK_NS) == 0
 }
+
+test "only the loudspeaker that was pressed moves its waves" {
+    let v = View.new()
+    v.line = .Some(Line { text: "村", words: [Word { surface: "村", kana: "むら", r#type: "名詞" }] })
+    let _ = v.act(.SayLine)
+    assert v.waves_of(.SayLine) == 0 && v.waves_of(.Say) == 2
+    let _ = v.act(.Word(0))
+    assert v.waves_of(.SayLine) == 2
+}

@@ -1,5 +1,5 @@
 // What was read in games, newest first. The words of a line open their meaning, as in the overlay.
-import { api, art, copyButton, day, debounce, el, failed, heading, ja, locale, memory, onReach, pair, plural, reconcile, remove, ruby, segmented, speakButton, t, toast, upTo } from "./common.js";
+import { api, art, copyButton, day, debounce, el, failed, heading, iconButton, ja, locale, memory, onReach, pair, plural, reconcile, remove, ruby, segmented, speakButton, t, toast, upTo } from "./common.js";
 import { kanjiBlock, senses } from "./entry.js";
 import { kanaField } from "./kana-input.js";
 
@@ -14,9 +14,9 @@ let kept = "";
 // The text of a piece of this page without readings, buttons and hidden translations, each paragraph on a line of its own.
 function selected(piece, covered) {
   if (covered) for (const hidden of piece.querySelectorAll(".translation:not(.shown)")) hidden.remove();
-  for (const extra of piece.querySelectorAll("rt, .over, .speak, .ask, .untranslated, .meta, .pages, .card-save, .close")) extra.remove();
+  for (const extra of piece.querySelectorAll("rt, .over, .untranslated, .meta, .pages, .card-save, .close")) extra.remove();
   for (const space of piece.querySelectorAll("[data-text]")) space.textContent = space.dataset.text;
-  for (const block of piece.querySelectorAll("p, li, .said, .card-head")) block.append("\n");
+  for (const block of piece.querySelectorAll("p, li, .card-head")) block.append("\n");
   return piece.textContent.replace(/\n{2,}/g, "\n").trim();
 }
 
@@ -30,7 +30,10 @@ export default async function lines(box, app) {
   // Hidden at every visit: trying first is the exercise.
   const cover = el("label", { class: "check" }, el("input", { type: "checkbox", checked: true, onchange: e => {
     list.classList.toggle("covered", e.target.checked);
-    if (e.target.checked) for (const shown of list.querySelectorAll(".translation.shown")) shown.classList.remove("shown");
+    if (e.target.checked) {
+      for (const shown of list.querySelectorAll(".translation.shown")) shown.classList.remove("shown");
+      for (const ask of list.querySelectorAll(".ask")) ask.setAttribute("aria-expanded", "false");
+    }
   } }), t("Hide translations until clicked"));
 
   // From the form that was read down to the dictionary's, with the rule that leads from each to the next.
@@ -47,7 +50,7 @@ export default async function lines(box, app) {
     const box = el("div", { class: "line-word", "data-kind": KINDS[w.type] || "other", role: "group", "aria-label": w.surface });
     const save = el("span", { class: "card-save" });
     let at = 0;
-    const saved = id => el("a", { class: "button saved", href: "#words/" + id }, t("Saved. Open"));
+    const saved = (id, fresh = "") => el("a", { class: "button saved " + fresh, href: "#words/" + id }, t("Saved. Open"));
     async function show(index) {
       at = index;
       pages.replaceChildren(...(ids.length > 1 ? [
@@ -66,7 +69,7 @@ export default async function lines(box, app) {
           button.disabled = true;
           try {
             await api("words", { entry: entry.id, word: w.base || w.surface, sentence: s.text, translation: s.translation });
-            button.replaceWith(saved(entry.id));
+            button.replaceWith(saved(entry.id, "just-saved"));
             toast(t("Saved {word}", { word: spelled }));
             app.refresh();
           } catch (e) { button.disabled = false; toast(e.message); }
@@ -123,13 +126,16 @@ export default async function lines(box, app) {
   // All of the line at once; only where its words are there to give the readings.
   const listen = s => s.words && speakButton(s.words.map(spoken).join(""));
 
-  const row = s => el("li", {}, ...text(s),
-    el("div", { class: "line-actions" }, listen(s), copyButton(s.text),
-      s.translation ? el("button", { class: "translation", onclick: e => e.currentTarget.classList.toggle("shown") },
-        el("span", { class: "ask" }, ja("訳"), " ", t("Show translation")), el("span", { class: "said" }, s.translation))
-        : el("p", { class: "soft translation untranslated" }, t("No translation."))),
-    el("p", { class: "soft meta" }, el("span", {}, [day(s.at), s.seen > 1 && plural(s.seen, "read {n} time", "read {n} times")].filter(Boolean).join(" · ")),
-      el("button", { class: "quiet danger", "aria-label": t("Remove this line"), onclick: () => remove("sentences/" + encodeURIComponent(s.id), t("Line removed"), refresh) }, t("Remove"))));
+  const row = s => {
+    const said = s.translation && el("p", { class: "translation" }, s.translation);
+    return el("li", {}, ...text(s),
+      el("div", { class: "line-actions" }, listen(s), copyButton(s.text),
+        said ? iconButton("translate", t("Show translation"), { class: "ask", "aria-expanded": "false", onclick: e => e.currentTarget.setAttribute("aria-expanded", String(said.classList.toggle("shown"))) })
+          : el("p", { class: "soft untranslated" }, t("No translation."))),
+      said || "",
+      el("p", { class: "soft meta" }, el("span", {}, [day(s.at), s.seen > 1 && plural(s.seen, "read {n} time", "read {n} times")].filter(Boolean).join(" · ")),
+        iconButton("remove", t("Remove this line"), { class: "quiet danger", onclick: () => remove("sentences/" + encodeURIComponent(s.id), t("Line removed"), refresh) })));
+  };
 
   // What was selected with the mouse, as it was on the screen: the page has a box for each word and its reading above.
   const copying = e => {

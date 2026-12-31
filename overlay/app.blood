@@ -73,6 +73,8 @@ pub struct App {
     pub anim_canvas: Option<Canvas>
     /// When the text was copied, while the button shows it; 0 otherwise.
     pub copied_at: u64 = 0
+    /// When a loudspeaker was pressed, while its waves come and go; 0 otherwise.
+    pub said_at: u64 = 0
 }
 
 priv const SECOND: u64 = 1_000_000_000
@@ -574,7 +576,11 @@ priv fn App.click(mut a: App, x: i64, y: i64) needs { Host } {
             a.view.starts = starts_by_itself()
             a.draw()
         }
-        .Say(text) => a.say(text)
+        .Say(text) => {
+            a.say(text)
+            a.said_at = std.sys.Clock.now()
+            a.draw()
+        }
         .Copy(text) => {
             let given = a.stage.give(text)
             a.copied_at = if given { std.sys.Clock.now() } else { 0 }
@@ -764,6 +770,7 @@ pub fn App.happened(mut a: App, what: Happening) needs { Host } {
 /// How long the loop may sleep: forever, unless something is timed or animating.
 pub fn App.patience(a: App) -> i32 needs { Host } {
     if a.anim_start != 0 { return 16 }
+    if a.said_at != 0 { return 40 }
     if a.copied_at != 0 {
         let past = std.sys.Clock.now() - a.copied_at
         return if past < TICK_NS || past >= TICK_STAYS { 16 } else { std.num.min((TICK_STAYS - past) / 1_000_000 + 1, 1000).to_i64().to_i32() }
@@ -813,6 +820,20 @@ pub fn tick_at(past: u64) -> u64 {
     0
 }
 
+/// How long each step of a loudspeaker's waves lasts: none, one, two, three times over.
+pub const WAVE_NS: u64 = 160_000_000
+
+priv fn App.step_waves(mut a: App, now: u64) needs { Host } {
+    let step = (now - a.said_at) / WAVE_NS
+    let over = step >= 9 || a.view.sounding.is_none() || !a.stage.is_shown()
+    if over { a.said_at = 0 }
+    let next = if over { 2 } else { step % 3 }
+    if next != a.view.waves {
+        a.view.waves = next
+        if a.stage.is_shown() { a.draw() }
+    }
+}
+
 priv fn App.step_tick(mut a: App, now: u64) needs { Host } {
     // Something else was done, or the strip is gone.
     if a.view.copied == 0 || !a.stage.is_shown() {
@@ -830,6 +851,7 @@ priv fn App.step_tick(mut a: App, now: u64) needs { Host } {
 
 pub fn App.tick(mut a: App) needs { Host } {
     let now = std.sys.Clock.now()
+    if a.said_at != 0 && a.anim_start == 0 { a.step_waves(now) }
     if a.copied_at != 0 && a.anim_start == 0 { a.step_tick(now) }
     if a.anim_start != 0 { a.step_anim(now) }
     a.game.check()

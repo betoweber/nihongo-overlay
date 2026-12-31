@@ -937,7 +937,6 @@ test "a notice and an open strip offer Study" {
             }
         }
         let open = shown()
-        open.menu = true
         assert offers(layout(open, mut fonts, 1.0, 1400, .Some(true)).bar_hits, .Study)
     }
 }

@@ -91,8 +91,8 @@ pub fn Page.button(mut g: Page, mut fonts: Fonts, x: i64, y: i64, label: str, fi
     w
 }
 
-/// Room the corner buttons take on the right (close, menu, recapture).
-priv const CORNER: i64 = 132
+/// Room the corner buttons take on the right (close, menu, Study, recapture).
+priv const CORNER: i64 = 172
 
 /// The width of the number between the counter's arrows, the same whatever it says.
 priv fn counted(v: View, mut fonts: Fonts, scale: f64) -> i64 needs { Letters } {
@@ -428,17 +428,19 @@ priv fn Page.left(mut g: Page, v: View, mut fonts: Fonts, x: i64, y: i64) -> i64
     std.num.max(at - x - g.p(8), 0)
 }
 
-/// Close, the menu, another picture and, with several texts, their counter, up to `right`; answers how wide they are.
+/// Close, the menu, Study, another picture and, with several texts, their counter, up to `right`; answers how wide they are.
 priv fn Page.tools(mut g: Page, v: View, mut fonts: Fonts, right: i64, y: i64) -> i64 needs { Letters } {
     let size = g.p(32)
     let close = right - size
     let menu = close - size - g.p(8)
-    let recapture = menu - size - g.p(8)
+    let study = menu - size - g.p(8)
+    let recapture = study - size - g.p(8)
     g.close(close, y)
     // Read the screen again: a round arrow, as for doing a thing over.
     g.scene.fixed.push(.Box { x: recapture, y, w: size, h: size, r: size / 2, color: g.c.card, alpha: 255 })
     for s in round_arrow(recapture + size / 2, y + size / 2 + g.p(1), g.p(8), g.p(4), std.num.max(g.p(2), 2), g.c.ink, g.c.card) { g.scene.fixed.push(s.clone()) }
     g.scene.fixed_hits.push(Hit { x: recapture, y, w: size, h: size, act: .Recapture })
+    g.book(study, y, size)
     g.scene.fixed.push(.Box { x: menu, y, w: size, h: size, r: size / 2, color: if v.menu { g.c.line } else { g.c.card }, alpha: 255 })
     let dot = std.num.max(g.p(4), 3)
     for i in 0..3 {
@@ -452,10 +454,27 @@ priv fn Page.tools(mut g: Page, v: View, mut fonts: Fonts, right: i64, y: i64) -
     right - counter
 }
 
+/// An open book on a round button: Study.
+priv fn Page.book(mut g: Page, x: i64, y: i64, size: i64) {
+    g.scene.fixed.push(.Box { x, y, w: size, h: size, r: size / 2, color: g.c.card, alpha: 255 })
+    let thick = std.num.max(g.p(2), 2)
+    // The outline of the left page from the spine's top to its foot, in parts of 32; the right one mirrors it.
+    let page: [(i64, i64); 6] = [(16, 12), (13, 10), (8, 10), (8, 21), (13, 21), (16, 23)]
+    for side in 0..2 {
+        for i in 0..5 {
+            let ax = if side == 0 { page[i].0 } else { 32 - page[i].0 }
+            let bx = if side == 0 { page[i + 1].0 } else { 32 - page[i + 1].0 }
+            g.scene.fixed.push(.Stroke { x0: x + size * ax / 32, y0: y + size * page[i].1 / 32, x1: x + size * bx / 32, y1: y + size * page[i + 1].1 / 32, width: thick, color: g.c.ink })
+        }
+    }
+    g.scene.fixed.push(.Stroke { x0: x + size / 2, y0: y + size * 12 / 32, x1: x + size / 2, y1: y + size * 23 / 32, width: thick, color: g.c.ink })
+    g.scene.fixed_hits.push(Hit { x, y, w: size, h: size, act: .Study })
+}
+
 priv const MENU_ROW: i64 = 40
 
 priv fn menu_entries(v: View, c: Colors) -> Vec<(str, Act, u32)> {
-    let entries: Vec<(str, Act, u32)> = [("Open Study  勉強", .Study, c.good), ("Settings  設定", .Settings, c.noun)]
+    let entries: Vec<(str, Act, u32)> = [("Settings  設定", .Settings, c.noun)]
     if !v.prefs.place.is_empty() { entries.push(("Reset position  位置", .Unplace, c.particle)) }
     entries.push(("Quit Yomibento  終了", .Off, c.verb))
     move entries

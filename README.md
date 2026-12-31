@@ -107,7 +107,7 @@ less) and `--remove` (removes the programs and keeps your data). On an Intel Mac
 2. In the game, in a borderless window or full screen, with the whole line on screen, press **Ctrl + Alt + J** to capture the text (press it
    again to close the strip, or click the refresh button on the strip to capture again). Another key is one click away in the Overlay's
    settings. On a Mac, **Alt** is the **Option** key.
-3. Open **Yomibento Study** when you want to practise, from the menu of your system or from **…** on the strip. The words you saved in the game are already there.
+3. Open **Yomibento Study** when you want to practise, from the menu of your system or with the book on the strip, which closes the strip. The words you saved in the game are already there.
 
 In the strip, click a word for its meaning, a loudspeaker to hear the line or the word, the two sheets to copy the line and **保存 Save** to keep it. Drag the strip anywhere, also
 to another monitor; **⋯ → Reset position** sends it back.

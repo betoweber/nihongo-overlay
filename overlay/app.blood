@@ -568,9 +568,8 @@ priv fn App.click(mut a: App, x: i64, y: i64) needs { Host } {
         .Recapture => a.read(true)
         .Off => a.quit = true
         .Study => {
-            a.open_study()
-            // A notice has said what it had to.
-            if a.view.phase == .Notice && !a.view.settings { a.close() } else { a.draw() }
+            // The strip would lie over Study's window.
+            if a.open_study() { a.close() } else { a.draw() }
         }
         .Startup => {
             a.view.problem = if start_by_itself(!a.view.starts) { "" } else { "That could not be changed." }
@@ -699,13 +698,16 @@ priv fn App.new_shortcut(mut a: App, mods: u32, name: str) needs { Host } {
 }
 
 /// `yomibento-study study` from `PATH`, from ~/.local/bin or from beside this program; elsewhere the app from the menu.
-priv fn App.open_study(mut a: App) needs { Host } {
-    if !(std.os.target() is .Linux) {
-        if Native.open_study() == 0 { a.view.show_message(.Failed, "Yomibento Study is not installed.") }
-        return
+/// False, with a message, when there is no Study to open.
+priv fn App.open_study(mut a: App) -> bool needs { Host } {
+    if !(std.os.target() is .Linux) { if Native.open_study() != 0 { return true } }
+    else if study_program() is .Some(path) {
+        start_apart(path, "study")
+        return true
     }
-    if study_program() is .Some(path) { start_apart(path, "study") }
-    else { a.view.show_message(.Failed, "Yomibento Study is not installed.") }
+    a.view.settings = false
+    a.view.show_message(.Failed, "Yomibento Study is not installed.")
+    false
 }
 
 /// Study has the voice; it says the word and ends.

@@ -1,5 +1,5 @@
 <p align="center">
-  <picture><source media="(prefers-color-scheme: dark)" srcset="docs/pictures/hero-dark.webp"><img src="docs/pictures/hero-light.webp" alt="Yomibento: read your games, pack the words. A strip over a game explains the word 救って, and a phone shows the same line in Study." width="860"></picture>
+  <picture><source media="(prefers-color-scheme: dark)" srcset="docs/pictures/hero-dark.webp"><img src="docs/pictures/hero-light.webp" alt="Yomibento: read your games, pack the words. A strip over a game explains the word 救ってくれない, and a phone shows the same line in Study." width="860"></picture>
 </p>
 
 <p align="center">
@@ -22,16 +22,19 @@ the words, and enjoy them later. It is two programs that work alone and better t
 
 <table>
   <tr>
-    <td align="center" width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/pictures/lines-dark.webp"><img src="docs/pictures/lines-light.webp" alt="The Lines page, with the meaning of a word open under the line" width="100%"></picture><br><sub><b>台詞 Lines</b> · what you read, every word a click away</sub></td>
-    <td align="center" width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/pictures/kana-dark.webp"><img src="docs/pictures/kana-light.webp" alt="Kana practice with a hint open" width="100%"></picture><br><sub><b>かな Kana</b> · one letter at a time, with sound and hints</sub></td>
+    <td align="center" colspan="2"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/pictures/game-dark.webp"><img src="docs/pictures/game-light.webp" alt="The strip over a visual novel: two lines with their readings and the translation, and the card of the word 行きません" width="100%"></picture><br><sub><b>画面 In the game</b> · click a word for its meaning, and for the steps from its form to the dictionary's</sub></td>
+  </tr>
+  <tr>
+    <td align="center" width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/pictures/practice-dark.webp"><img src="docs/pictures/practice-light.webp" alt="A word to remember, with the line where it was met, beside the numbers of the day" width="100%"></picture><br><sub><b>練習 Practice</b> · your words come back just before you forget them</sub></td>
+    <td align="center" width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/pictures/lines-dark.webp"><img src="docs/pictures/lines-light.webp" alt="The Lines page, with the steps and the meaning of a word open under the line" width="100%"></picture><br><sub><b>台詞 Lines</b> · what you read, every word a click away</sub></td>
   </tr>
   <tr>
     <td align="center" width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/pictures/words-dark.webp"><img src="docs/pictures/words-light.webp" alt="The list of words beside the page of one word" width="100%"></picture><br><sub><b>言葉 Words</b> · each with the line where you met it</sub></td>
-    <td align="center" width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/pictures/add-dark.webp"><img src="docs/pictures/add-light.webp" alt="Search results for neko" width="100%"></picture><br><sub><b>追加 Add</b> · search in Japanese, romaji or English</sub></td>
+    <td align="center" width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/pictures/kana-dark.webp"><img src="docs/pictures/kana-light.webp" alt="Kana practice with a hint open" width="100%"></picture><br><sub><b>かな Kana</b> · one letter at a time, with sound and hints</sub></td>
   </tr>
 </table>
 
-<sub>The game in the picture is a drawing made for this page.</sub>
+<sub>The games in the pictures do not exist: their art was generated for this page. The strip over them is the real one.</sub>
 
 ## Features
 

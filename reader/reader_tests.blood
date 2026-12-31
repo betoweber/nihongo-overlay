@@ -146,6 +146,15 @@ test "repeated steps are one character, and unsure lines score low" {
     assert least == 0.7
 }
 
+test "the second recognizer's marks are written like the first one's" {
+    assert as_written("* おどす!?") == "*おどす！？" && as_written("たたえていた････") == "たたえていた……"
+}
+
+test "a reading that lost a kanji is not taken, one without a stroke too many is" {
+    assert loses_kanji("以前の定って", "以前の否定って")
+    assert !loses_kanji("オプションサウンド", "オプションーサウンド") && !loses_kanji("アイテム", "アイ行ム")
+}
+
 test "an icon that looks like a kanji is not text" {
     // As measured on real screens: a bell, a window, a face beside a time; and real lone words.
     assert !surely("么", 0.957, 0.957) && !surely("口", 0.997, 0.997) && !surely("白26 minutes ago", 0.974, 0.964)

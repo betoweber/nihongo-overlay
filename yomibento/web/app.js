@@ -96,7 +96,13 @@ async function show() {
 
 function listen() {
   live = new EventSource("/api/events");
-  for (const name of ["sync", "settings"]) live.addEventListener(name, () => app.refresh().catch(() => {}));
+  live.addEventListener("sync", () => app.refresh().catch(() => {}));
+  // Perhaps chosen in the overlay or in the online copy: the settings page shows it too.
+  live.addEventListener("settings", async () => {
+    const chosen = () => app.state.theme + app.state.level, before = chosen();
+    await app.refresh().catch(() => {});
+    if (current === "settings" && chosen() !== before) await view?.redraw?.()?.catch(() => {});
+  });
   live.addEventListener("update", e => {
     const facts = JSON.parse(e.data);
     if (app.state.update !== facts.latest) {

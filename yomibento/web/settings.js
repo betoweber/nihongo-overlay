@@ -2,7 +2,7 @@
 import { api, el, heading, msg, pair, plural, segmented, t, toast, told } from "./common.js";
 import { levelChoice } from "./levels.js";
 
-// The overlay has the same themes under the same names; each program keeps its own choice.
+// The overlay has the same themes under the same names. One choice counts everywhere: here, there and in the online copy.
 const THEMES = [
   ["grape", msg("Grape"), msg("Deep grape and candy colours. Light or dark, like your system.")],
   ["tako", msg("Tako"), msg("Lunch-box red, like an octopus sausage. Light or dark, like your system.")],

@@ -35,7 +35,7 @@ Writers replace a file (write to a temporary name, then rename) or append one wh
 - `saved.txt`: Study writes, the overlay reads. One dictionary id a line, with ` known` after it for words marked as known. The overlay adds its
   own fresh saves in memory until Study catches up.
 - `overlay.json`: settings of the overlay, which alone reads it (at every reading) and writes it (its settings page). Missing file or key = default:
-  `{"reading":"romaji","translation":"show","monitor":"","freeze":false,"read_key":"Ctrl+Alt+J","toggle_key":"Ctrl+Alt+Shift+J","theme":"grape","size":"normal","place":"","language":"en"}` (`theme`: `grape`, `tako`, `matcha`, `milk` or `plain`; `size`: `small`, `normal` or `large`)
+  `{"reading":"romaji","translation":"show","monitor":"","freeze":false,"read_key":"Ctrl+Alt+J","toggle_key":"Ctrl+Alt+Shift+J","size":"normal","place":""}` (`size`: `small`, `normal` or `large`)
   - `reading`: what stands with the words. `romaji` = kana and romaji, `kana` = kana above kanji, `unknown` = kana above kanji of words not
     marked known, `none` = nothing (still shown for the word that is picked).
   - `translation`: `show`, `tap` (hidden until asked for) or `off` (not even computed).
@@ -43,7 +43,11 @@ Writers replace a file (write to a temporary name, then rename) or append one wh
   - `place`: where the strip was dragged to: `up` or `down` (the way it grows), its centre and the edge that stays put, in thousandths of the
     monitor. Empty while it places itself, next to the text it reads.
   - `freeze`: stop the game while the strip is open. Off by default.
-  - `language`: what the overlay is written in, `en` or `pt` (Brazilian Portuguese); missing or unknown means `en`. The worker and the
+- `shared.json`: the theme and the language, which are one choice for the overlay, Study and the online copy. Both programs read and replace it:
+  `{"theme":"grape","theme_at":0,"language":"en","language_at":0}`. `_at` is when it was chosen (ms); syncing sends both, and Study's level, and
+  the latest choice wins. Study sees a change within a second, the overlay at its next reading. Missing (before 0.1.1): each program's old choice.
+  - `theme`: `grape`, `tako`, `matcha`, `milk` or `plain`.
+  - `language`: `en` or `pt` (Brazilian Portuguese); missing or unknown means `en`. The worker and the
     programs under it write English; the overlay translates where it shows (`overlay/words.blood`). Meanings and line translations stay English.
 - `models/sugoi/`: the optional translation model (`model.bin` in 8 bits, see `yomibento/shrink.py`). `models/ocr/`: `det.onnx`, `rec.onnx`,
   `dict.txt` (PP-OCRv6 small). `models/ipadic.bin`. `lib/`: ONNX Runtime and CTranslate2.

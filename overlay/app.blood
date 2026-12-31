@@ -65,7 +65,7 @@ priv const ANIM_NS: u64 = 160_000_000
 
 /// Reads the settings again and moves the grabs when the shortcuts changed.
 pub fn App.load_settings(mut a: App) needs { Host } {
-    a.settings = settings_from(read_or_empty("${a.data}/overlay.json"))
+    a.settings = load_settings(a.data)
     a.scale = a.usual * size_factor(a.settings.size)
     a.grab_keys()
     a.view.voice = (std.sys.Fs.exists("${a.data}/models/tts/kokoro.onnx") ?? false)
@@ -223,7 +223,7 @@ priv fn App.drop(mut a: App) needs { Host } {
     if a.view.settings || a.view.line.is_none() && a.view.phase != .Reading { return }
     a.settings.place = place.clone()
     a.view.prefs.place = move place
-    let _ = save_settings(a.data, a.settings)
+    let _ = save_settings(a.data, a.settings, a.settings, now_ms())
     a.draw()
 }
 
@@ -298,6 +298,8 @@ priv fn App.log_line(mut a: App) needs { Host } {
         a.logged = line.text.clone()
     } else { a.view.note = "Could not save: the line was not added to the inbox. Is the disk full?" }
 }
+
+priv fn now_ms() -> i64 needs { Host } { std.sys.Clock.wall().ns / 1_000_000 }
 
 priv fn now_seconds() -> i64 needs { Host } { std.sys.Clock.wall().ns / 1_000_000_000 }
 
@@ -492,7 +494,7 @@ priv fn App.open_settings(mut a: App) needs { Host } {
 
 /// Uses and saves what the settings page says now.
 priv fn App.keep_settings(mut a: App) needs { Host } {
-    a.view.problem = if save_settings(a.data, a.view.prefs) { "" } else { "The settings could not be saved. Is the disk full?" }
+    a.view.problem = if save_settings(a.data, a.settings, a.view.prefs, now_ms()) { "" } else { "The settings could not be saved. Is the disk full?" }
     // Nobody who just turned it off expects the game to stay still.
     if a.settings.freeze && !a.view.prefs.freeze { a.game.resume() }
     let before = a.settings.clone()

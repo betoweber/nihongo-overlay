@@ -308,12 +308,12 @@ test "settings are written as they are read" {
                 let scratch = std.r#test.TempDir.with_prefix("yomibento-settings")?
                 defer scratch.close()?
                 let dir = "${scratch.path()}/new"
-                assert save_settings(dir, Settings { reading: "none", freeze: true })
-                assert save_settings(dir, Settings { reading: "kana", freeze: true })
+                assert save_settings(dir, Settings {}, Settings { reading: "none", freeze: true }, 10)
+                assert save_settings(dir, Settings {}, Settings { reading: "kana", freeze: true }, 11)
                 let s = settings_from(read_or_empty("$dir/overlay.json"))
                 assert s.reading == "kana" && s.freeze && s.toggle_key == "Ctrl+Alt+Shift+J"
                 // A file where the folder should be.
-                assert !save_settings("$dir/overlay.json", s)
+                assert !save_settings("$dir/overlay.json", s, s, 12)
             } catch { std.sys.IoError { .. } => assert false }
         }
     }
@@ -431,8 +431,23 @@ test "a chosen theme is kept, saved and read back" {
             try {
                 let scratch = std.r#test.TempDir.with_prefix("yomibento-theme")?
                 defer scratch.close()?
-                assert save_settings(scratch.path(), v.prefs)
-                assert settings_from(read_or_empty("${scratch.path()}/overlay.json")).theme == "matcha"
+                let dir = scratch.path()
+                assert save_settings(dir, Settings {}, v.prefs, 1000)
+                assert load_settings(dir).theme == "matcha"
+                assert !read_or_empty("$dir/overlay.json").contains("matcha")
+                // Study chose another one meanwhile: what the overlay did not change stays Study's.
+                assert append_line("$dir/new", r#"{"theme":"plain","theme_at":2000,"language":"pt","language_at":2000}"#)
+                std.sys.Fs.rename("$dir/new", "$dir/shared.json")?
+                let bigger = v.prefs.clone()
+                bigger.size = "large"
+                assert save_settings(dir, v.prefs, bigger, 3000)
+                let now = load_settings(dir)
+                assert now.theme == "plain" && now.language == "pt" && now.size == "large"
+                // Chosen here: newer than Study's, also when the clock went back.
+                let milk = now.clone()
+                milk.theme = "milk"
+                assert save_settings(dir, now, milk, 5)
+                assert load_settings(dir).theme == "milk" && read_or_empty("$dir/shared.json").contains("2001")
             } catch { std.sys.IoError { .. } => assert false }
         }
     }

@@ -5,14 +5,13 @@ namespace yomibento.overlay
 pub struct Settings {
     pub reading: str = "romaji"
     pub translation: str = "show"
-    pub monitor: str = ""
     pub freeze: bool = false
     pub read_key: str = "Ctrl+Alt+J"
     pub toggle_key: str = "Ctrl+Alt+Shift+J"
     pub theme: str = "grape"
     /// How big the strip is drawn: `size_factor` says by how much.
     pub size: str = "normal"
-    /// Where the strip was dragged to; empty while it places itself.
+    /// Where the strip was dragged to (place.blood); empty while it places itself.
     pub place: str = ""
     /// What the overlay is written in: `en` or `pt` (words.blood).
     pub language: str = "en"

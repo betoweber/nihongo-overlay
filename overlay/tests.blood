@@ -263,18 +263,6 @@ test "a choice on the settings page is kept, and Done goes back to the line" {
     assert away is .Close
 }
 
-test "an unplugged monitor stays in the list while it is chosen" {
-    let v = View.new()
-    v.monitors = sockets(["DP-1", "DP-2"])
-    assert monitor_choices(v).len() == 3
-    v.prefs.monitor = "HDMI-1"
-    assert monitor_choices(v).len() == 4
-    let _ = v.act(.Monitor(2))
-    assert v.prefs.monitor == "DP-2" && monitor_choices(v).len() == 3
-    let _ = v.act(.Monitor(0))
-    assert v.prefs.monitor.is_empty()
-}
-
 test "a new shortcut is a whole one that can be read back" {
     assert shortcut_text(CTRL | ALT | SHIFT | NUM, "j") == "Ctrl+Alt+Shift+J"
     assert shortcut_text(0, "F9") == "F9"
@@ -289,13 +277,12 @@ test "the settings page stays inside the strip, with every choice in reach" {
         let fonts = Fonts.fake()
         let v = View.new()
         v.settings = true
-        v.monitors = sockets(["DP-1", "HDMI-A-1"])
         let widths: Vec<i64> = [1400, 420]
         for widest in widths {
             let s = layout(v, mut fonts, 1.0, widest, .Some(true))
             assert s.width <= widest
-            // Languages 2, readings 4, translation 3, monitors 3, themes 5, sizes 3, pause, one shortcut, startup, Done and Study.
-            assert s.hits.len() == 25
+            // Languages 2, readings 4, translation 3, themes 5, sizes 3, pause, one shortcut, startup, Done and Study.
+            assert s.hits.len() == 22
             for h in s.hits { assert h.x >= 0 && h.y >= 0 && h.y + h.h <= s.height }
         }
     }
@@ -344,6 +331,7 @@ test "a strip put somewhere by hand comes back there" {
     // On another monitor it is the same part of the screen, and nonsense is no place.
     let .Some((middle, u)) = put_back(low, Area { x: 0, y: 0, w: 1920, h: 1080 }) else { assert false; return }
     assert u.up && middle > 800 && middle < 880 && u.edge <= 1080
+    assert inside(m, 1920, 100) && !inside(m, 1919, 100) && !inside(m, 3000, 100)
     for text in ["", "up", "up a b", "left 10 10"] { assert put_back(text, m).is_none() }
 }
 
@@ -485,7 +473,6 @@ test "on a short screen the settings scroll between their title and Done, which 
         let fonts = Fonts.fake()
         let v = View.new()
         v.settings = true
-        v.monitors = sockets(["DP-1", "HDMI-A-1"])
         v.problem = "Another program already uses Meta+E."
         let s = layout(v, mut fonts, 1.0, 1232, .Some(true))
         let room = 672
@@ -862,27 +849,6 @@ test "stepping through the meanings keeps the strip as tall and the arrows in si
             for h in first.hits { if h.act is .Page(_) { assert h.y >= at } }
         }
     }
-}
-
-fn sockets(names: Vec<str>) -> Vec<Monitor> { [Monitor { name: n.clone(), area: Area { x: 0, y: 0, w: 1920, h: 1080 } } for n in names] }
-
-test "monitors are called what is written on them, and told apart by their socket" {
-    let v = View.new()
-    v.monitors = sockets(["DP-3", "DP-2", "HDMI-1"])
-    v.monitors[0].title = "VG279"
-    v.monitors[1].title = "VG279"
-    let all = monitor_choices(v)
-    assert all[1].name == "VG279 (DP-3)" && all[2].name == "VG279 (DP-2)" && all[3].name == "HDMI-1"
-    v.monitors[1].title = "LG FULL HD"
-    let other = monitor_choices(v)
-    assert other[1].name == "VG279" && other[2].name == "LG FULL HD" && other[2].value == "DP-2"
-    let edid = Vec.filled<u8>(128, 0)
-    edid[54] = 2
-    edid[75] = 0xFC
-    let name = std.bytes.of_str("LG FULL HD\n  ")
-    for i in 0..name.len() { edid[77 + i] = name[i] }
-    assert edid_name(edid.view_of()) == "LG FULL HD"
-    assert edid_name([]).is_empty() && edid_name(Vec.filled<u8>(128, 0).view_of()).is_empty()
 }
 
 test "a shortcut is the same one in the words of KDE and GNOME" {

@@ -8,7 +8,7 @@
 int32_t yomibento_shell_tell(const char *command);
 /* Becomes the program that runs: 0 when another one was faster or there is no desktop. */
 int32_t yomibento_shell_open(void);
-/* One line for each monitor: name, x, y, width, height, scale in percent, what people call it, tabs between. */
+/* One line for each monitor: name, x, y, width, height, scale in percent, tabs between. */
 int64_t yomibento_shell_monitors(char *out, size_t size);
 /* The window in front: pid, monitor, 1 when it covers its monitor bare, name of its program; or nothing. */
 int64_t yomibento_shell_front(char *out, size_t size);
@@ -30,7 +30,7 @@ void yomibento_shell_ignore_keys(void);
 int32_t yomibento_shell_pointer_held(void);
 /* Waits up to `ms` (-1: for ever) and answers one line:
  * key WHICH | typed MODS NAME | button N X Y AX AY | move X Y AX AY | up | command WORD | worker.
- * X and Y count from the strip's corner, AX and AY from any fixed point. Empty after the wait. */
+ * X and Y count from the strip's corner, AX and AY are on the desktop, as the monitors' places are. Empty after the wait. */
 int64_t yomibento_shell_wait(int32_t ms, char *out, size_t size);
 /* Writes a monitor's pixels to `path` as RGBA. 0 with the reason in `why` after a failure. */
 int32_t yomibento_shell_capture(const char *monitor, const char *path, uint32_t *width, uint32_t *height, char *why, size_t size);

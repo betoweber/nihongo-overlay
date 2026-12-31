@@ -35,13 +35,12 @@ Writers replace a file (write to a temporary name, then rename) or append one wh
 - `saved.txt`: Study writes, the overlay reads. One dictionary id a line, with ` known` after it for words marked as known. The overlay adds its
   own fresh saves in memory until Study catches up.
 - `overlay.json`: settings of the overlay, which alone reads it (at every reading) and writes it (its settings page). Missing file or key = default:
-  `{"reading":"romaji","translation":"show","monitor":"","freeze":false,"read_key":"Ctrl+Alt+J","toggle_key":"Ctrl+Alt+Shift+J","size":"normal","place":""}` (`size`: `small`, `normal` or `large`)
+  `{"reading":"romaji","translation":"show","freeze":false,"read_key":"Ctrl+Alt+J","toggle_key":"Ctrl+Alt+Shift+J","size":"normal","place":""}` (`size`: `small`, `normal` or `large`)
   - `reading`: what stands with the words. `romaji` = kana and romaji, `kana` = kana above kanji, `unknown` = kana above kanji of words not
     marked known, `none` = nothing (still shown for the word that is picked).
   - `translation`: `show`, `tap` (hidden until asked for) or `off` (not even computed).
-  - `monitor`: a monitor's connector, such as `DP-3`, or empty for the one with the active window. The settings page shows what is written on it.
   - `place`: where the strip was dragged to: `up` or `down` (the way it grows), its centre and the edge that stays put, in thousandths of the
-    monitor. Empty while it places itself, next to the text it reads.
+    monitor being read. A strip dragged to another monitor stays there only while it is open. Empty while it places itself, next to the text it reads.
   - `freeze`: stop the game while the strip is open. Off by default.
 - `shared.json`: the theme and the language, which are one choice for the overlay, Study and the online copy. Both programs read and replace it:
   `{"theme":"grape","theme_at":0,"language":"en","language_at":0}`. `_at` is when it was chosen (ms); syncing sends both, and Study's level, and

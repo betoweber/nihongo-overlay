@@ -108,7 +108,7 @@ priv fn run() -> u8 needs { Host, std.sys.Stdio } {
     }
     fonts.free()
     if std.os.target() is .Linux { std.sys.Process.ignore_sigpipe() }
-    let app = App { stage: move stage, view: View.new(), fonts: move fonts, data: data_dir(), worker: Worker.new(), spot: .None, centre: .None, right: .None, grip: .None, marked: .None, scene: .None, anim_canvas: .None, debounce: Debounce.new(), game: Game.running() }
+    let app = App { stage: move stage, seen: Monitor { name: "", area: Area { x: 0, y: 0, w: 1280, h: 720 } }, view: View.new(), fonts: move fonts, data: data_dir(), worker: Worker.new(), spot: .None, away: .None, centre: .None, right: .None, grip: .None, marked: .None, scene: .None, anim_canvas: .None, debounce: Debounce.new(), game: Game.running() }
     let desktop = std.sys.Env.var("XDG_CURRENT_DESKTOP") ?? ""
     // The installer sets the shortcuts up in these two.
     app.keeper = keeper(desktop)

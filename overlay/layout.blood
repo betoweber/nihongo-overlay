@@ -1011,7 +1011,11 @@ priv fn Page.heading(mut g: Page, v: View, mut fonts: Fonts, w: Word, current: u
     // The kind of word, in the colour of its mark in the sentence.
     let (color, name) = kind(g.c, w.r#type)
     let at = x
-    if !name.is_empty() { at += g.chip(mut fonts, x, g.y + g.p(5), g.say(name), color, g.c.on_mark) + g.p(10) }
+    if !name.is_empty() {
+        // ナ形容詞 as learners know it; the reader's own name for it is 形状詞.
+        let own = if w.r#type == "形状詞" { "ナ形容詞" } else { w.r#type.clone() }
+        at += g.chip(mut fonts, x, g.y + g.p(5), "$own  ${g.say(name)}", color, g.c.on_mark) + g.p(10)
+    }
     let rare: str = if entry is .Some(e) && !e.common { g.say("Less common word") } else { "" }
     let small = g.size(14)
     if !rare.is_empty() && at + fonts.width(rare, small) <= end {

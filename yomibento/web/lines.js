@@ -1,12 +1,16 @@
 // What was read in games, newest first. The words of a line open their meaning, as in the overlay.
-import { api, art, copyButton, day, debounce, el, failed, heading, iconButton, ja, locale, memory, onReach, pair, plural, reconcile, remove, ruby, segmented, speakButton, t, toast, upTo } from "./common.js";
+import { api, art, copyButton, day, debounce, el, failed, heading, iconButton, ja, locale, memory, msg, onReach, pair, plural, reconcile, remove, ruby, segmented, speakButton, t, toast, upTo } from "./common.js";
 import { kanjiBlock, senses } from "./entry.js";
 import { kanaField } from "./kana-input.js";
 import { reportLine } from "./report.js";
 
 const PAGE = 50;
 // The reader's names for kinds of word, as the colours of the overlay group them.
-const KINDS = { "名詞": "noun", "代名詞": "noun", "接頭辞": "noun", "接尾辞": "noun", "動詞": "verb", "形容詞": "adjective", "形状詞": "adjective", "助詞": "particle", "助動詞": "particle" };
+const KINDS = { "名詞": ["noun", msg("noun")], "代名詞": ["noun", msg("pronoun")], "接頭辞": ["noun", msg("prefix")], "接尾辞": ["noun", msg("suffix")],
+  "動詞": ["verb", msg("verb")], "形容詞": ["adjective", msg("adjective")], "形状詞": ["adjective", msg("na-adjective"), "ナ形容詞"],
+  "助詞": ["particle", msg("particle")], "助動詞": ["particle", msg("auxiliary")],
+  "副詞": ["other", msg("adverb")], "連体詞": ["other", msg("pre-noun word")], "接続詞": ["other", msg("conjunction")], "感動詞": ["other", msg("interjection")] };
+const colour = w => KINDS[w.type]?.[0] || "other";
 const inMine = both => both[locale() === "pt-BR" ? 1 : 0];
 // The particles は and へ are written with one kana and said with another.
 const spoken = w => w.type === "助詞" ? w.surface.replace(/は$/, "わ").replace(/へ$/, "え") : w.kana || w.surface;
@@ -15,7 +19,7 @@ let kept = "";
 // The text of a piece of this page without readings, buttons and hidden translations, each paragraph on a line of its own.
 function selected(piece, covered) {
   if (covered) for (const hidden of piece.querySelectorAll(".translation:not(.shown)")) hidden.remove();
-  for (const extra of piece.querySelectorAll("rt, .over, .untranslated, .meta, .pages, .card-save, .close")) extra.remove();
+  for (const extra of piece.querySelectorAll("rt, .over, .kind, .untranslated, .meta, .pages, .card-save, .close")) extra.remove();
   for (const space of piece.querySelectorAll("[data-text]")) space.textContent = space.dataset.text;
   for (const block of piece.querySelectorAll("p, li, .card-head")) block.append("\n");
   return piece.textContent.replace(/\n{2,}/g, "\n").trim();
@@ -48,8 +52,9 @@ export default async function lines(box, app) {
   // The word under a line: its meanings one dictionary entry at a time, its sound, and saving it.
   function card(s, w, close) {
     const ids = w.entries || [], pages = el("div", { class: "pages" }), body = el("div", { class: "card-body" });
-    const box = el("div", { class: "line-word", "data-kind": KINDS[w.type] || "other", role: "group", "aria-label": w.surface });
+    const box = el("div", { class: "line-word", "data-kind": colour(w), role: "group", "aria-label": w.surface });
     const save = el("span", { class: "card-save" });
+    const [, kind, own = w.type] = KINDS[w.type] || [];
     let at = 0;
     const saved = (id, fresh = "") => el("a", { class: "button saved " + fresh, href: "#words/" + id }, t("Saved. Open"));
     async function show(index) {
@@ -83,7 +88,8 @@ export default async function lines(box, app) {
     const notes = [w.note && [w.surface, w.note], ...(steps ? [] : w.parts || [])].filter(Boolean);
     box.append(
       el("div", { class: "card-head" },
-        el("div", { class: "card-word" }, ruby(w.surface, w.kana, "headword"), app.romaji() && w.romaji ? el("span", { class: "romaji" }, w.romaji) : ""),
+        el("div", { class: "card-word" }, ruby(w.surface, w.kana, "headword"), app.romaji() && w.romaji ? el("span", { class: "romaji" }, w.romaji) : "",
+          kind ? el("span", { class: "kind" }, pair(own, t(kind))) : ""),
         speakButton(spoken(w), t("Listen")), pages, save,
         iconButton("close", t("Close"), { class: "quiet close", onclick: close })),
       notes.length ? el("ul", { class: "notes" }, notes.map(([text, note]) => el("li", {}, ja(text), " ", inMine(note)))) : "",
@@ -99,7 +105,7 @@ export default async function lines(box, app) {
     const place = el("div", { class: "word-place" });
     let open = null;
     const close = () => { open?.setAttribute("aria-expanded", "false"); open?.focus({ preventScroll: true }); open = null; place.replaceChildren(); };
-    const tile = w => !w.type ? el("span", { class: "plain" }, w.surface) : el("button", { class: "tile", "data-kind": KINDS[w.type] || "other", "aria-expanded": "false", onclick: e => {
+    const tile = w => !w.type ? el("span", { class: "plain" }, w.surface) : el("button", { class: "tile", "data-kind": colour(w), "aria-expanded": "false", onclick: e => {
       const pressed = e.currentTarget;
       if (open === pressed) return close();
       open?.setAttribute("aria-expanded", "false");

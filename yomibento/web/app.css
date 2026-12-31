@@ -38,6 +38,12 @@
   font-family:system-ui,"Segoe UI","Noto Sans",sans-serif;font-size:16px;line-height:1.55;color:var(--ink);background:var(--bg);font-variant-numeric:tabular-nums}
 
 *{box-sizing:border-box}
+/* Over the page, see scrollbar.js. */
+.scroll-probe{position:fixed;visibility:hidden;width:50px;height:50px;overflow:scroll}
+.own-scrollbar{scrollbar-width:none}
+#scrollbar{position:fixed;z-index:19;inset:4px 0 4px auto;width:12px;pointer-events:none}
+#scrollbar>div{width:12px;border:3px solid transparent;border-radius:6px;background:var(--edge) padding-box;pointer-events:auto;touch-action:none}
+#scrollbar>div:hover,#scrollbar>div:active{border-width:2px;background-color:var(--accent)}
 body{margin:0}
 [hidden]{display:none!important}
 :lang(ja){font-family:"Noto Sans CJK JP","Noto Sans JP","Hiragino Sans","Hiragino Kaku Gothic ProN","Yu Gothic","Meiryo",sans-serif;font-style:normal;line-break:strict}
@@ -111,9 +117,10 @@ kbd{display:inline-block;min-width:1.7em;padding:0 6px;border:1px solid;border-r
 .reading-chip:hover{border-color:var(--accent);background:var(--wash)}
 
 /* Frame */
-body{display:grid;grid-template-columns:216px minmax(0,1fr);min-height:100vh}
+body{--side:216px;display:grid;grid-template-columns:var(--side) minmax(0,1fr);min-height:100vh}
 body:has(>#nav[hidden]){grid-template-columns:minmax(0,1fr)}
-#nav{position:sticky;top:0;height:100vh;display:flex;flex-direction:column;gap:20px;padding:20px 12px;background:var(--nav);color:var(--nav-ink);border-right:2px solid var(--nav-hover);overflow-y:auto}
+/* Fixed: a sticky one goes along when something hangs below the page, like an open hint. */
+#nav{position:fixed;inset:0 auto 0 0;width:var(--side);display:flex;flex-direction:column;gap:20px;padding:20px 12px;background:var(--nav);color:var(--nav-ink);border-right:2px solid var(--nav-hover);overflow-y:auto}
 #nav :focus-visible{outline-color:color-mix(in srgb,var(--c) var(--nav-tint),var(--nav-ink))}
 .brand{display:grid;grid-template-columns:auto minmax(0,1fr);gap:0 10px;align-items:center;padding:0 6px;text-decoration:none;color:inherit}
 .brand .logo{grid-row:span 2;width:56px;height:56px}
@@ -141,6 +148,7 @@ body:has(>#nav[hidden]){grid-template-columns:minmax(0,1fr)}
 #nav li a[aria-current=page] .fresh{background:var(--nav)}
 #nav li a[aria-current=page] .due{background:var(--nav);color:var(--nav-ink)}
 .sync{margin-top:auto;padding:0 12px;font-size:13px;color:var(--nav-soft)}.sync.error{color:var(--nav-bad)}
+#nav:not([hidden])~main{grid-column:2}
 main{min-width:0;padding:30px clamp(20px,3vw,48px) 52px}
 .page{display:grid;grid-template-columns:minmax(0,1fr);gap:24px;align-content:start;width:100%;max-width:1460px;margin:0 auto}
 .page>:not(.page-head){animation:page-in .26s var(--ease) both}
@@ -564,7 +572,7 @@ p.translation.translation.translation{background:none;font-family:inherit;font-w
 
 /* Narrower */
 @media (max-width:999px){
-  body{grid-template-columns:104px minmax(0,1fr)}
+  body{--side:104px}
   #nav{padding:16px 6px;gap:14px}
   .brand{grid-template-columns:minmax(0,1fr);justify-items:center;padding:0;text-align:center}.brand .logo{grid-row:auto}.brand :lang(ja){font-size:14px}.brand span:last-child{display:none}
   #nav li a{position:relative;flex-direction:column;justify-content:center;gap:0;padding:6px 2px;min-height:60px;border-radius:20px;font-size:12px;line-height:1.3}
@@ -581,7 +589,8 @@ p.translation.translation.translation{background:none;font-family:inherit;font-w
 }
 @media (max-width:640px){
   body,body:has(>#nav[hidden]){display:block}
-  #nav{position:fixed;z-index:20;top:auto;bottom:0;left:0;right:0;height:auto;padding:4px 3px calc(4px + env(safe-area-inset-bottom));border-right:0;overflow:visible}
+  #scrollbar{bottom:calc(72px + env(safe-area-inset-bottom))}
+  #nav{position:fixed;z-index:20;top:auto;bottom:0;left:0;right:0;width:auto;padding:4px 3px calc(4px + env(safe-area-inset-bottom));border-right:0;overflow:visible}
   .brand,.sync{display:none}
   .sync.error{display:block;position:absolute;bottom:100%;left:0;right:0;background:var(--nav);padding:2px}
   #nav ul{display:flex;gap:2px}

@@ -7,6 +7,7 @@ import add from "./add.js";
 import kana from "./kana-page.js";
 import lines from "./lines.js";
 import settings from "./settings.js";
+import { scrollbar } from "./scrollbar.js";
 
 // To check light or dark without changing the system: localStorage.theme = "dark" or "light".
 if (memory.get("theme")) document.documentElement.dataset.theme = memory.get("theme");
@@ -172,4 +173,5 @@ addEventListener("hashchange", () => app.state?.level && show());
 addEventListener("keydown", e => {
   if (!e.defaultPrevented && !e.isComposing) view?.keys?.(e);
 });
+scrollbar(main);
 start();

@@ -38,6 +38,17 @@ priv fn follows(l: Rect, last: Rect) -> bool {
 /// as far in as the text after the mark.
 priv fn marked(line: str) -> bool { line.starts_with("＊") || line.starts_with("*") || line.starts_with("※") || line.starts_with("・") }
 
+/// Whether a line goes on under one that starts with a mark, a quote or カイン「. It stands as far in as the text
+/// after them, or less.
+priv fn hangs(l: Rect, last: Rect, above: str) -> bool {
+    let height = last.bottom - last.top
+    let named = after_name(above)
+    let room = if named > 0 { (last.right - last.left) * named.to_i64() / above.len.to_i64() + height / 2 }
+        else if marked(above) || above.starts_with("「") || above.starts_with("『") || above.starts_with("（") { height * 2 }
+        else { return false }
+    l.left > last.left && l.left < last.left + room && follows(l, Rect { left: l.left, ..last })
+}
+
 /// A column of vertical text: as wide, level at the top, and just to the left.
 priv fn beside(l: Rect, last: Rect) -> bool {
     let width = l.right - l.left
@@ -218,7 +229,7 @@ pub fn blocks(move seen: Vec<Seen>) -> Vec<Found> {
         let home: Option<u64> = .None
         for i in 0..whole.len() {
             let last = whole[i].places[whole[i].places.len() - 1]
-            let hung = marked(whole[i].lines[whole[i].lines.len() - 1]) && !marked(text) && follows(line.at, Rect { left: last.left + last.bottom - last.top, ..last })
+            let hung = !marked(text) && hangs(line.at, last, whole[i].lines[whole[i].lines.len() - 1])
             let joins = if upright(line.at) { upright(last) && beside(line.at, last) } else { hung || follows(line.at, last) }
             if joins { home = .Some(i); break }
         }

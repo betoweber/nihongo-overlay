@@ -170,6 +170,12 @@ test "a line under a marked one goes on, and is not taken for speech under a nam
     assert one.len() == 1 && one[0].text == "*オレは　いまから\n「悪モノ」に\nなってやるぜ！"
     let other = blocks([Seen { text: "*ここへは…", at: at(276, 740, 357, 79) }, Seen { text: "よく来るのか？", at: at(356, 802, 378, 76) }])
     assert other.len() == 1 && other[0].text == "*ここへは…\nよく来るのか？"
+    // Under a name in the line: a little in, or as far as what is said.
+    for left in [330i64, 370, 480] {
+        let said = blocks([Seen { text: "ハルト「どうした……", at: at(300, 60, 420, 44) }, Seen { text: "かねのためには　ともをも　うるのか", at: at(left, 104, 600, 44) }, Seen { text: "おそろしい　やつだ。", at: at(left, 148, 300, 44) }])
+        assert said.len() == 1 && said[0].lines.len() == 3
+    }
+    assert blocks([Seen { text: "ハルト「どうした……", at: at(300, 60, 420, 44) }, Seen { text: "つよさ　すばやさ", at: at(640, 104, 300, 44) }]).len() == 2
     let level = blocks([Seen { text: "＊きょうは　いい天気で、", at: at(276, 740, 800, 79) }, Seen { text: "鳥が鳴く。", at: at(276, 802, 378, 76) }])
     assert level.len() == 1
 }

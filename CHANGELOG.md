@@ -6,6 +6,25 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.2.2] - 2026-12-31
+
+### Added
+
+- **The keyboard of Study writes kanji.** Write in kana, on its keys or in romaji, and choose the word above them, as on a phone: ねこ gives 猫, たべました gives 食べました, and a short sentence comes out whole. It has 、。？！ too.
+- **The online copy updates itself.** When you update Yomibento, the copy on your own server gets the same version within a few minutes. This starts with the next version: to have 0.2.2 there, build it once more by hand.
+- **The kind of word on its card**, in the Overlay and on the Lines page: 名詞 noun, 動詞 verb and so on, in the color that underlines the word.
+
+### Changed
+
+- **The menu of Study is always the narrow one**, which leaves more room for the page.
+- **The keyboard button is filled in** while the keyboard is open.
+- **A missed letter in the kana chart** is marked by its red background alone.
+
+### Fixed
+
+- **A wrong word or an error could come from the dictionary** when a page asked it several things at once.
+- **The arrow of the back button** stays in the middle when you point at it.
+
 ## [0.2.1] - 2026-12-31
 
 ### Added
@@ -85,7 +104,8 @@ Version 0.1.0 cannot update itself: install this one by hand, one last time. You
 
 The first version: the Overlay, which reads the screen and explains Japanese over any game or window, and Yomibento Study, which keeps your words and helps you remember them. For Windows, Linux and macOS.
 
-[Unreleased]: https://github.com/betoweber/yomibento/compare/v0.2.1...HEAD
+[Unreleased]: https://github.com/betoweber/yomibento/compare/v0.2.2...HEAD
+[0.2.2]: https://github.com/betoweber/yomibento/compare/v0.2.1...v0.2.2
 [0.2.1]: https://github.com/betoweber/yomibento/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/betoweber/yomibento/compare/v0.1.1...v0.2.0
 [0.1.1]: https://github.com/betoweber/yomibento/compare/v0.1.0...v0.1.1

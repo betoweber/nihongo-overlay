@@ -186,3 +186,17 @@ test "Western punctuation is not part of a word" {
     assert std.text.join([p.text.clone() for p in pieces("猫，犬（いぬ）")], "|") == "猫|，|犬|（|いぬ|）"
     assert std.text.join([p.text.clone() for p in pieces("1.5 HP")], "|") == "1.5 HP"
 }
+
+test "a line of the second search replaces the pieces it covers when it has more" {
+    let pieces: Vec<Seen> = [seen("ス", 100, 100, 200), seen("勇者", 500, 100, 600)]
+    let merged = merge(move pieces, seen("…えっ…!?", 50, 100, 400))
+    assert(merged.len() == 2 && merged[1].text == "…えっ…!?")
+    let same = merge(move merged, seen("あ", 50, 100, 400))
+    assert(same.len() == 2 && same[1].text == "…えっ…!?")
+}
+
+test "a box that a line already covers is not read again" {
+    let lines: Vec<Seen> = [seen("勇者", 100, 100, 300)]
+    assert(read_already(lines.view_of(), Rect { left: 110, top: 100, right: 310, bottom: 140 }))
+    assert(!read_already(lines.view_of(), Rect { left: 0, top: 60, right: 600, bottom: 180 }))
+}

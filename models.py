@@ -10,7 +10,6 @@ speech       Kokoro-82M Japanese pronunciation voice (Apache 2.0)
 Files that are already there and right are left alone. Every download is checked against its SHA-256.
 """
 import hashlib
-import io
 import os
 import platform
 import runpy
@@ -31,6 +30,7 @@ from yomibento import config  # noqa: E402  (standard library only)
 WHEELS = "https://files.pythonhosted.org/packages/"
 ORT = "https://github.com/microsoft/onnxruntime/releases/download/v1.32.0/onnxruntime-"
 OCR = "https://www.modelscope.cn/models/RapidAI/RapidOCR/resolve/v3.10.0/onnx/PP-OCRv6/"
+MANGA = "https://huggingface.co/Kellenok/PP-OCRv6_manga/resolve/d65838996a00ef6b1c73ca3a700d7a8c5fbbef8a/"
 IPADIC = ("https://repo1.maven.org/maven2/com/atilika/kuromoji/kuromoji-ipadic/0.9.0/kuromoji-ipadic-0.9.0.jar",
           "24909fd751c0b439f7af5131b080eb65bc85062f0c4977ca4a71c76abe74e0b6")
 SUGOI = "https://huggingface.co/entai2965/sugoi-v4-ja-en-ctranslate2/resolve/71d67eb8e73ec2f5aaefc0689e03a4eb843d3a2b/"
@@ -167,52 +167,15 @@ def visual_c(folder):
                 place(source, folder / base)
 
 
-def fields(data):
-    """The length-delimited fields of a protobuf message."""
-    at = 0
-
-    def number():
-        nonlocal at
-        value = shift = 0
-        while True:
-            byte = data[at]
-            at += 1
-            value |= (byte & 127) << shift
-            shift += 7
-            if byte < 128:
-                return value
-    while at < len(data):
-        tag = number()
-        wire = tag & 7
-        if wire == 2:
-            size = number()
-            yield tag >> 3, data[at:at + size]
-            at += size
-        elif wire == 0:
-            number()
-        else:
-            at += 8 if wire == 1 else 4
-
-
-def characters(model):
-    """The recognizer carries its characters in its metadata: field 14, a key and a value."""
-    for field, value in fields(memoryview(model.read_bytes())):
-        if field == 14:
-            entry = dict(fields(value))
-            if bytes(entry[1]) == b"character":
-                return bytes(entry[2])
-    raise Wrong("rec.onnx names no characters")
-
-
 def reading(data):
-    # PP-OCRv6 small (PaddleOCR, Apache-2.0), converted to ONNX by RapidOCR (Apache-2.0).
+    # PP-OCRv6 small (PaddleOCR, Apache-2.0), converted to ONNX by RapidOCR (Apache-2.0), finds the lines.
+    # PP-OCRv6 manga (Kellenok, Apache-2.0), PaddleOCR's models trained on comics, reads them, and finds
+    # the large drawn letters that the first one breaks up.
     ocr = data / "models/ocr"
-    names = ocr / "dict.txt"
     fetch(OCR + "det/PP-OCRv6_det_small.onnx", ocr / "det.onnx", "090f04abcd9d9a7498bc4ebf677e4cb9bdce1fe4197ddb7e529f1ef44e1ff94f")
-    fetch(OCR + "rec/PP-OCRv6_rec_small.onnx", ocr / "rec.onnx", "6f327246b50388f3c176ae304bd95767ea6dc0c9ae92153ef8cbe210b3c14884")
-    wanted = characters(ocr / "rec.onnx")
-    if not names.is_file() or names.read_bytes() != wanted:
-        place(lambda: io.BytesIO(wanted), names)
+    fetch(MANGA + "rec/manga_rec.onnx", ocr / "rec.onnx", "5288bd221a9a047c6b7d1ff56bb98de8c875fb613df98ebe8754946448bda540")
+    fetch(MANGA + "ppocrv6_dict.txt", ocr / "dict.txt", "4f0f8971ecb95e3a4d278985d6eaac154413e81fda0b4c941db17389580e9e9b")
+    fetch(MANGA + "det/manga_det.onnx", ocr / "large.onnx", "97c434ae8deaad83513fb132b605d5085a3af8ffac2cb15e2aa096815c206172")
     (ocr / "line.onnx").unlink(missing_ok=True)  # an earlier version's
     libraries(RUNTIME[sys.platform], data / "lib")
     words = data / "models/ipadic.bin"

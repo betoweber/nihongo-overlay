@@ -33,7 +33,7 @@ enum { API_VERSION = 17, FLOATS = 1, LOG_ERROR = 3, OPTIMIZE_ALL = 99, HIGH = 48
 enum { TILE_WIDE = 768, TILE_HIGH = 448, OVERLAP = 64 };
 
 typedef struct { const void *(*api)(uint32_t); const char *(*version)(void); } ApiBase;
-typedef struct { void *const *api; void *env, *memory, *det, *rec; } Engine;
+typedef struct { void *const *api; void *env, *memory, *det, *rec, *large; } Engine;
 typedef struct { char *text; size_t size; } Message;
 
 #define CALL(api, name, params, ...) ((void *(*) params)(api)[name])(__VA_ARGS__)
@@ -76,6 +76,7 @@ void yomibento_reader_ocr_close(uint64_t engine) {
     Engine *e = (Engine *)(uintptr_t)engine;
     if (!e) return;
     FREE(e->api, ReleaseSession, e->det);
+    FREE(e->api, ReleaseSession, e->large);
     FREE(e->api, ReleaseSession, e->rec);
     FREE(e->api, ReleaseMemoryInfo, e->memory);
     FREE(e->api, ReleaseEnv, e->env);
@@ -84,7 +85,7 @@ void yomibento_reader_ocr_close(uint64_t engine) {
 
 /* `library` ends in a NUL byte. Answers 0 after a failure. */
 uint64_t yomibento_reader_ocr_open(const uint8_t *library, size_t library_size, const uint8_t *det, size_t det_size,
-                                 const uint8_t *rec, size_t rec_size, int32_t threads, uint8_t *text, size_t text_size) {
+                                 const uint8_t *rec, size_t rec_size, const uint8_t *large, size_t large_size, int32_t threads, uint8_t *text, size_t text_size) {
     Message m = {(char *)text, text_size};
     (void)library_size;
     void *handle = load((const char *)library);
@@ -99,7 +100,8 @@ uint64_t yomibento_reader_ocr_open(const uint8_t *library, size_t library_size, 
         failed(api, CALL(api, DisableTelemetryEvents, (void *), e->env), m) ||
         failed(api, CALL(api, CreateCpuMemoryInfo, (int, int, void **), 0, 0, &e->memory), m) ||
         !(e->det = session(e, det, det_size, threads, m)) ||
-        !(e->rec = session(e, rec, rec_size, 4, m))) {
+        !(e->rec = session(e, rec, rec_size, 4, m)) ||
+        (large_size && !(e->large = session(e, large, large_size, threads, m)))) {
         yomibento_reader_ocr_close((uint64_t)(uintptr_t)e);
         return 0;
     }
@@ -161,7 +163,7 @@ static int64_t start_of(int64_t i, int64_t n, int64_t full, int64_t tile) {
  * memory grows with what it sees at once, so it sees the page in overlapping tiles, and each point
  * comes from the tile whose middle is nearest. Answers 1, or 0 after a failure. */
 int32_t yomibento_reader_ocr_detect(uint64_t engine, const uint8_t *rgba, size_t rgba_size, int64_t width, int64_t height,
-                                  int64_t tw, int64_t th, float *map, size_t map_size, uint8_t *text, size_t text_size) {
+                                  int32_t large, int64_t tw, int64_t th, float *map, size_t map_size, uint8_t *text, size_t text_size) {
     Engine *e = (Engine *)(uintptr_t)engine;
     Message m = {(char *)text, text_size};
     (void)rgba_size;
@@ -178,7 +180,7 @@ int32_t yomibento_reader_ocr_detect(uint64_t engine, const uint8_t *rgba, size_t
         for (int c = 0; c < 3; c++) for (int64_t y = 0; y < ch; y++)
             memcpy(x + (c * ch + y) * cw, page + (c * th + top + y) * tw + left, cw * sizeof *x);
         int64_t shape[] = {1, 3, ch, cw};
-        void *input = tensor(e, x, 3 * cw * ch * sizeof *x, shape, m), *result = run(e, e->det, input, m);
+        void *input = tensor(e, x, 3 * cw * ch * sizeof *x, shape, m), *result = run(e, large ? e->large : e->det, input, m);
         float *data = 0;
         ok = result && !failed(e->api, CALL(e->api, GetTensorMutableData, (void *, void **), result, (void **)&data), m);
         if (ok) {

@@ -436,5 +436,9 @@ export default {
   "Could not look for a new version. Check your connection.": "Não foi possível procurar uma versão nova. Confira a sua conexão.",
   "The new version could not be downloaded. Check your connection.": "Não foi possível baixar a versão nova. Confira a sua conexão.",
   "The new version could not be installed.": "Não foi possível instalar a versão nova.",
-  "Check the field “updates”.": "Confira o campo “updates”."
+  "Check the field “updates”.": "Confira o campo “updates”.",
+  "“{typed}” is another way to write it. Type it the way it sounds.": "“{typed}” é outro jeito de escrever. Digite do jeito que soa.",
+  "A word with this kana": "Uma palavra com este kana",
+  "Previous word": "Palavra anterior",
+  "Next word": "Próxima palavra"
 };

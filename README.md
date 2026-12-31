@@ -38,7 +38,9 @@ the words, and enjoy them later. It is two programs that work alone and better t
 ### In the game
 
 - **Any game, any window.** It reads the screen, so nothing needs setting up for each game.
-- **Every word explained.** Reading, meaning, grammar notes and kanji. 救ってくれない finds 救う and says what each ending does.
+- **Every word explained.** Reading, meaning, grammar notes and kanji. 救ってくれない finds 救う and shows
+  each step between the two, with what it means and how it sounds.
+- **As much text as you want.** Long texts come a few lines at a time: **−** and **+** take a line away or add the next one.
 - **As much help as you want.** Romaji, only kana, only on words you don't know yet, or none. The translation can wait until you ask.
 - **Hear it.** A natural Japanese voice says the word, without internet.
 - **One click saves a word**, together with the line it came from.
@@ -102,9 +104,9 @@ less) and `--remove` (removes the programs and keeps your data). On an Intel Mac
 2. In the game, in a borderless window or full screen, with the whole line on screen, press **Ctrl + Alt + J** to capture the text (press it
    again to close the strip, or click the refresh button on the strip to capture again). Another key is one click away in the Overlay's
    settings. On a Mac, **Alt** is the **Option** key.
-3. Open **Yomibento Study** when you want to practise, from the menu or with the book on the strip. The words you saved in the game are already there.
+3. Open **Yomibento Study** when you want to practise, from the menu of your system or from **…** on the strip. The words you saved in the game are already there.
 
-In the strip, click a word for its meaning, the loudspeaker to hear it and **保存 Save** to keep it. Drag the strip anywhere, also
+In the strip, click a word for its meaning, a loudspeaker to hear the line or the word and **保存 Save** to keep it. Drag the strip anywhere, also
 to another monitor; **⋯ → Reset position** sends it back.
 
 The Overlay's settings are in the **⋯** menu of the strip. You can also open **Yomibento** again while it runs: it shows buttons for
@@ -170,7 +172,8 @@ isolated kana recordings from [just-gojuon](https://github.com/veardk/just-gojuo
 (CC BY-SA 4.0, EDRDG), from [jmdict-simplified](https://github.com/scriptin/jmdict-simplified).
 
 The Overlay splits sentences into words with [Kuromoji](https://github.com/atilika/kuromoji), in the Blood version by
-[Jisho Lens](https://github.com/elianiva/jisho-lens), and reads the screen with [PaddleOCR](https://github.com/PaddlePaddle/PaddleOCR) on
+[Jisho Lens](https://github.com/elianiva/jisho-lens), whose steps of a conjugated word it shows too (with the rules of
+[Jiten](https://github.com/Sirush/Jiten)), and reads the screen with [PaddleOCR](https://github.com/PaddlePaddle/PaddleOCR) on
 [ONNX Runtime](https://github.com/microsoft/onnxruntime). [CTranslate2](https://github.com/OpenNMT/CTranslate2) runs the translation. Parts of
 the screen capture come from [Bloodshot](https://github.com/eduardozf/bloodshot). The full notices are in
 [third_party/NOTICES.md](third_party/NOTICES.md). Inspired by [nook](https://github.com/elianiva/nook),

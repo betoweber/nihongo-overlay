@@ -80,9 +80,10 @@ Writers replace a file (write to a temporary name, then rename) or append one wh
 - `overlay/` (`yomibento.overlay`): the program, the strip, the shortcuts, starting and stopping the worker. `stage.blood` is the one place that
   knows the system: on Linux it calls `x11.blood` and `desktop/`, on Windows and macOS `native/shell_win.c` and `native/shell_mac.m`
   through the functions of `native/shell.h`. Drawing, layout and settings are the same everywhere.
+  The text and the card of a picked word are two scenes on one canvas (`board.blood`), clear between them; `place.blood` says where each goes.
   The frame round the text on screen is a second small window that lets every click through.
   On X11 the strip's window is cut to its picture (XShape): without a compositor that gives it its round corners, with one the clear band
-  beside the mascot lets clicks through.
+  beside the mascot, and between the text and the card, lets clicks through.
   The mascot's drawings are SVG files in `yomibento/web/art/`, which Study shows as they are. The overlay paints the heads and bodies it needs
   from `art.blood`, their paths as numbers; `python3 overlay/tools/art.py FOLDER` copies new drawings in and writes that file again.
 - `third_party/jisho/`: the tokenizer of Jisho Lens (MIT, elianiva).
@@ -105,15 +106,18 @@ One JSON object a line on standard input and output. Logs go to standard error.
 - in `{"id":1,"op":"read","image":"/run/user/…/yomibento.rgba","width":1920,"height":1080,"translate":true}` (the worker deletes the file after loading it)
 - in `{"id":2,"op":"analyze","text":"…","translate":true}`, `{"id":3,"op":"translate","text":"…"}`
 - out, in order, all with the `id`:
-  - `{"event":"blocks","blocks":["the most likely dialogue","other text on screen",…],"boxes":[[x,y,width,height],…]}` (`read` only). One box for each
-    block, around all its lines, in pixels of the picture. The overlay marks the text it shows with them and steps through them from top to bottom.
+  - `{"event":"blocks","blocks":["the most likely dialogue","other text on screen",…],"boxes":[[x,y,width,height],…],"lines":[[[x,y,width,height],…],…]}`
+    (`read` only). One box for each block, around all its lines, and one for each line of each block, in pixels of the picture. A long text comes
+    as several blocks of up to three lines. The overlay marks the text it shows with the boxes, steps through them from top to bottom, and adds
+    lines to a text or takes them away: it joins the lines and asks to `analyze` them.
   - `{"event":"line","line":{"text":"…","words":[…]}}`
   - `{"event":"translation","text":"…"}` when asked for and a model is installed
   - `{"event":"done"}` or `{"event":"error","message":"…"}`
 
 A word is what `yomibento/japanese.py` `analyze` returns today:
 `{"surface","plain":true}` for punctuation and Latin text, otherwise
-`{"surface","kana","romaji","base","type","note","parts":[{"text","note"}],"entries":[{"id","kanji":[],"kana":[],"common","senses":[{"pos_text":[],"misc_text":[],"gloss":[],"info":[],"example":[ja,en]|null}]}],"kanji":[{"literal","on":[],"kun":[],"meaning":[],"strokes","jlpt","grade"}]}`.
+`{"surface","kana","romaji","base","type","note","parts":[{"text","note"}],"ladder":[{"form","ending","rule","meaning"}],"entries":[{"id","kanji":[],"kana":[],"common","senses":[{"pos_text":[],"misc_text":[],"gloss":[],"info":[],"example":[ja,en]|null}]}],"kanji":[{"literal","on":[],"kun":[],"meaning":[],"strokes","jlpt","grade"}]}`.
+`ladder` has the steps of a conjugated word from the form that was read to the dictionary's: what each adds (`ending`), by which `rule`, and what it means.
 
 ## Study
 

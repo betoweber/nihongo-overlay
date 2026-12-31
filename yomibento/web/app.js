@@ -48,7 +48,7 @@ function menu() {
   nav.hidden = !app.state.level; // the first start has no menu yet
   nav.setAttribute("aria-label", t("Pages"));
   nav.replaceChildren(
-    el("a", { class: "brand", href: "#practice" }, logo(), ja(KANA), el("span", {}, el("b", {}, NAME.slice(0, 4)), el("b", {}, NAME.slice(4, 9)), NAME.slice(9))),
+    el("a", { class: "brand", href: "#practice" }, logo(), ja(KANA)),
     el("ul", {}, PAGES.filter(([id]) => id !== "kana" || app.kana()).map(([id, jp, name]) =>
       el("li", { class: "nav-" + id }, el("a", { href: "#" + id, "aria-current": id === current ? "page" : false },
         ja(jp), el("span", {}, t(name)), id === "practice" && progress.due > 0 ? el("span", { class: "due", "aria-label": t(", {n} due", { n: progress.due }) }, progress.due > 999 ? "999+" : progress.due) : null,

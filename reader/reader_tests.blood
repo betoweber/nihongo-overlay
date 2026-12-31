@@ -248,8 +248,15 @@ test "a line's box is cut at its wide gaps and nowhere else" {
     }
     let cut = parts(rgba.view_of(), 100, Rect { left: 0, top: 0, right: 100, bottom: 10 })
     assert cut.len() == 3
-    assert cut[0].left == 0 && cut[0].right == cut[1].left && cut[2].right == 100
-    assert cut[1].left > 12 && cut[1].left < 30 && cut[2].left > 34 && cut[2].left < 60
+    assert cut[0].at.left == 0 && cut[0].at.right == cut[1].at.left && cut[2].at.right == 100
+    assert cut[1].at.left > 12 && cut[1].at.left < 30 && cut[2].at.left > 34 && cut[2].at.left < 60
+    assert cut[0].gap == 17 && cut[2].gap == 0
+}
+
+test "the empty half of a comma's square is no space" {
+    assert is_space("クリーム", 30, 40) && is_space("危ないから、", 60, 40)
+    assert is_space("強い！", 30, 40)
+    assert !is_space("危ないから、", 34, 40) && !is_space("行こう。", 34, 40)
 }
 
 fn verse(text: str, top: i64) -> Seen { Seen { text: text.clone(), at: Rect { left: 100, top, right: 400, bottom: top + 22 } } }

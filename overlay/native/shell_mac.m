@@ -665,6 +665,15 @@ int32_t yomibento_shell_say(const char *data, const char *text) {
         return [task launchAndReturnError:nil];
     }
 }
+int32_t yomibento_shell_copy(const char *text) {
+    @autoreleasepool {
+        NSString *given = @(text);
+        NSPasteboard *board = NSPasteboard.generalPasteboard;
+        if (!given) return 0;
+        [board clearContents];
+        return [board setString:given forType:NSPasteboardTypeString];
+    }
+}
 int32_t yomibento_shell_startup(int32_t on) {
     @autoreleasepool {
         NSString *agents = [NSHomeDirectory() stringByAppendingPathComponent:@"Library/LaunchAgents"];

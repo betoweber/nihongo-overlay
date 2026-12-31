@@ -1,0 +1,13 @@
+namespace yomibento.desktop
+
+/// Gives a text to KDE's clipboard. False on another desktop.
+pub fn kde_copy(text: str) -> bool needs { DBus } {
+    provide { std.mem.Arena } {
+        let c = try { connect()? } catch { Unavailable { .. } => return false }
+        defer disconnect(c)
+        let m = try { new_call("org.kde.klipper", "/klipper", "org.kde.klipper.klipper", "setClipboardContents")? } catch { Unavailable { .. } => return false }
+        let .Some(r) = call_with(c, m, [text.clone()]) else { return false }
+        DBus.unref(r)
+        true
+    }
+}

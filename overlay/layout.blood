@@ -381,7 +381,7 @@ priv fn faint(a: u32, b: u32, percent: u32) -> u32 {
     out
 }
 
-/// Hear the text, a line more or less of it, and its translation while that waits to be asked for; answers
+/// Hear the text, copy it, a line more or less of it, and its translation while that waits to be asked for; answers
 /// how wide they are.
 priv fn Page.left(mut g: Page, v: View, mut fonts: Fonts, x: i64, y: i64) -> i64 needs { Letters } {
     let size = g.p(32)
@@ -391,6 +391,10 @@ priv fn Page.left(mut g: Page, v: View, mut fonts: Fonts, x: i64, y: i64) -> i64
     if v.line is .Some(line) { for w in line.words { if !w.plain { sayable = true } } }
     if v.voice && sayable {
         g.speaker(at, y, size, g.c.card, if v.line.is_some() { g.c.ink } else { g.c.soft }, .SayLine)
+        at += size + g.p(8)
+    }
+    if !v.copyable().is_empty() {
+        g.sheets(at, y, size, v.copied)
         at += size + g.p(8)
     }
     let most = v.reach().len()
@@ -525,6 +529,41 @@ priv fn Page.speaker(mut g: Page, x: i64, y: i64, size: i64, back: u32, ink: u32
         }
     }
     g.scene.hits.push(Hit { x, y, w: size, h: size, act })
+}
+
+/// Two sheets of paper, one over the other, on a round button. Once the text has been copied they shrink
+/// away while a tick is drawn in their place: `turned` of 100.
+priv fn Page.sheets(mut g: Page, x: i64, y: i64, size: i64, turned: u64) {
+    g.fill(x, y, size, size, size / 2, g.c.card)
+    let thick = std.num.max(g.p(2), 2)
+    let t = turned.to_i64()
+    if t < 50 {
+        let left = 50 - t
+        let ink = faint(g.c.card, g.c.ink, (left * 2).to_u64().to_u32())
+        let w = size * 11 / 32 * left / 50
+        let h = size * 13 / 32 * left / 50
+        let corners: [(i64, i64); 2] = [(8, 7), (13, 12)]
+        for corner in corners {
+            // Towards the middle of the button.
+            let sx = x + size / 2 - (16 - corner.0) * size * left / 1600
+            let sy = y + size / 2 - (16 - corner.1) * size * left / 1600
+            if w <= thick * 2 { continue }
+            g.fill(sx, sy, w, h, g.p(3), ink)
+            g.fill(sx + thick, sy + thick, w - thick * 2, h - thick * 2, g.p(1), g.c.card)
+        }
+    }
+    if t > 15 {
+        // The short side down, then the long one up.
+        let points: [(i64, i64); 3] = [(x + size * 9 / 32, y + size * 16 / 32), (x + size * 14 / 32, y + size * 21 / 32), (x + size * 23 / 32, y + size * 11 / 32)]
+        let part: [i64; 2] = [std.num.min((t - 15) * 3, 100), std.num.clamp((t - 50) * 2, 0, 100)]
+        for i in 0..2 {
+            if part[i] == 0 { continue }
+            let from = points[i]
+            let to = points[i + 1]
+            g.scene.items.push(.Stroke { x0: from.0, y0: from.1, x1: from.0 + (to.0 - from.0) * part[i] / 100, y1: from.1 + (to.1 - from.1) * part[i] / 100, width: thick, color: g.c.ink })
+        }
+    }
+    g.scene.hits.push(Hit { x, y, w: size, h: size, act: .Copy })
 }
 
 /// An arrow up, which of the texts this is, and an arrow down, `number` wide between the arrows.

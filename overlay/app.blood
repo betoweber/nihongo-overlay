@@ -71,6 +71,8 @@ pub struct App {
     pub anim_from_y: i32 = 0
     pub anim_fade: bool = false
     pub anim_canvas: Option<Canvas>
+    /// When the text was copied, while the button shows it; 0 otherwise.
+    pub copied_at: u64 = 0
 }
 
 priv const SECOND: u64 = 1_000_000_000
@@ -573,6 +575,13 @@ priv fn App.click(mut a: App, x: i64, y: i64) needs { Host } {
             a.draw()
         }
         .Say(text) => a.say(text)
+        .Copy(text) => {
+            let given = a.stage.give(text)
+            a.copied_at = if given { std.sys.Clock.now() } else { 0 }
+            a.view.copied = if given { 1 } else { 0 }
+            if !given { a.view.note = NOT_COPIED } else if a.view.note == NOT_COPIED { a.view.note = "" }
+            a.draw()
+        }
         .Settings => a.open_settings()
         .Keep => {
             a.keep_settings()
@@ -755,6 +764,10 @@ pub fn App.happened(mut a: App, what: Happening) needs { Host } {
 /// How long the loop may sleep: forever, unless something is timed or animating.
 pub fn App.patience(a: App) -> i32 needs { Host } {
     if a.anim_start != 0 { return 16 }
+    if a.copied_at != 0 {
+        let past = std.sys.Clock.now() - a.copied_at
+        return if past < TICK_NS || past >= TICK_STAYS { 16 } else { std.num.min((TICK_STAYS - past) / 1_000_000 + 1, 1000).to_i64().to_i32() }
+    }
     if a.until == 0 && a.listen_until == 0 && !a.waiting && !a.game.frozen() { return -1 }
     1000
 }
@@ -786,8 +799,38 @@ priv fn App.step_anim(mut a: App, now: u64) needs { Host } {
     }
 }
 
+priv const NOT_COPIED: str = "The text could not be copied."
+
+/// How long the button to copy takes to turn into a tick, and when it turns back.
+pub const TICK_NS: u64 = 280_000_000
+pub const TICK_STAYS: u64 = 1_800_000_000
+
+/// How far it has turned, this long after the click: 1 at the least until it is back, which is 0.
+pub fn tick_at(past: u64) -> u64 {
+    if past < TICK_NS { return std.num.max(past * 100 / TICK_NS, 1) }
+    if past < TICK_STAYS { return 100 }
+    if past < TICK_STAYS + TICK_NS { return std.num.max(100 - (past - TICK_STAYS) * 100 / TICK_NS, 1) }
+    0
+}
+
+priv fn App.step_tick(mut a: App, now: u64) needs { Host } {
+    // Something else was done, or the strip is gone.
+    if a.view.copied == 0 || !a.stage.is_shown() {
+        a.copied_at = 0
+        a.view.copied = 0
+        return
+    }
+    let next = tick_at(now - a.copied_at)
+    if next == 0 { a.copied_at = 0 }
+    if next != a.view.copied {
+        a.view.copied = next
+        a.draw()
+    }
+}
+
 pub fn App.tick(mut a: App) needs { Host } {
     let now = std.sys.Clock.now()
+    if a.copied_at != 0 && a.anim_start == 0 { a.step_tick(now) }
     if a.anim_start != 0 { a.step_anim(now) }
     a.game.check()
     if a.until != 0 && now >= a.until { a.close() }

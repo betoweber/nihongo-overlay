@@ -281,6 +281,9 @@ export default {
   "Port {port} is taken by another program, so the app cannot start.": "A porta {port} está sendo usada por outro programa, então o app não pode abrir.",
   "Pronunciation voice is not installed.": "A voz de pronúncia não está instalada.",
   "Listen": "Ouvir",
+  "Copy": "Copiar",
+  "Copied": "Copiado",
+  "The text could not be copied.": "Não foi possível copiar o texto.",
 
   "noun or verb acting prenominally": "substantivo ou verbo antes de substantivo",
   "adjective (keiyoushi)": "adjetivo-i",

@@ -44,6 +44,7 @@ priv fn not_shown() -> Vec<str> {
         Escape Tab Return Insert Delete Pause Print Home End Left Up Right Down PageUp PageDown primary mod1 mod4 super <Ctrl> <Alt> <Shift> <Super>
         yomibento-toggle.desktop Hidden=true X-GNOME-Autostart-enabled=false
         org.gnome.settings-daemon.plugins.media-keys.custom-keybinding:/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/yomibento-toggle/
+        CLIPBOARD TARGETS text/plain;charset=utf-8 org.kde.klipper org.kde.klipper.klipper setClipboardContents
         XResQueryClientIds XResGetClientPid XResClientIdsDestroy STRING CARDINAL"
     for line in names.split("\n") { for n in line.trim().split(" ") { out.push(n.clone()) } }
     move out

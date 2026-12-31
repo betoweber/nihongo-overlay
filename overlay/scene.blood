@@ -11,6 +11,8 @@ pub struct Colors {
     pub noun: u32, pub verb: u32, pub adjective: u32, pub other: u32, pub particle: u32, pub on_mark: u32,
     /// Saved, automatic and less common, and errors.
     pub good: u32, pub warn: u32, pub bad: u32,
+    /// The frame on the screen round the text being read: a colour that no text of a page is.
+    pub mark: u32,
 }
 
 pub struct Theme { pub id: str, pub name: str, pub about: str, pub colors: Colors }
@@ -26,31 +28,31 @@ pub fn themes() -> Vec<Theme> {
             panel: 0x1C1838, rim: 0x6D61C4, card: 0x2B2654, line: 0x3F3979, ink: 0xFBF8FF, soft: 0xB9B2E0,
             primary: 0xFFD65C, on_primary: 0x1C1838, romaji: 0xFFD65C,
             noun: 0x8CD3FF, verb: 0xFF8FB1, adjective: 0xC6EC72, other: 0xFFB168, particle: 0xCBADFF, on_mark: 0x1C1838,
-            good: 0x6BE3B8, warn: 0xFFB168, bad: 0xFF937D
+            good: 0x6BE3B8, warn: 0xFFB168, bad: 0xFF937D, mark: 0xFFD65C
         }),
         theme("tako", "Tako", "Lunch-box red, like an octopus sausage.", Colors {
             panel: 0x351014, rim: 0xE2604F, card: 0x4A191E, line: 0x662A2E, ink: 0xFFF6EF, soft: 0xF2C4B8,
             primary: 0xFF8A66, on_primary: 0x2A0A0D, romaji: 0xFFD27A,
             noun: 0x9CD8FF, verb: 0xFFA6CF, adjective: 0xCFEA7C, other: 0xFFB347, particle: 0xDABDFF, on_mark: 0x2A0A0D,
-            good: 0x8BE8BF, warn: 0xFFC15E, bad: 0xFFB1A1
+            good: 0x8BE8BF, warn: 0xFFC15E, bad: 0xFFB1A1, mark: 0xFF8A66
         }),
         theme("matcha", "Matcha", "Green tea.", Colors {
             panel: 0x17271B, rim: 0x6FA862, card: 0x223A29, line: 0x345339, ink: 0xF6FBEF, soft: 0xBCD2B1,
             primary: 0xBDE37C, on_primary: 0x14240F, romaji: 0xF4E28B,
             noun: 0x90D6F5, verb: 0xFFA0B8, adjective: 0xE9E45F, other: 0xFFB36B, particle: 0xD0B6FF, on_mark: 0x14240F,
-            good: 0x78E6C4, warn: 0xFFC061, bad: 0xFF9F8B
+            good: 0x78E6C4, warn: 0xFFC061, bad: 0xFF9F8B, mark: 0xBDE37C
         }),
         theme("milk", "Milk", "Light, with ink letters.", Colors {
             panel: 0xFFF9F0, rim: 0x7A68C8, card: 0xF0EBFA, line: 0xE2DAF6, ink: 0x231D45, soft: 0x564E7C,
             primary: 0x5941C4, on_primary: 0xFFFFFF, romaji: 0x8A4B00,
             noun: 0x07639F, verb: 0xAD1F5C, adjective: 0x44720A, other: 0x9A4A00, particle: 0x6A3BBF, on_mark: 0xFFFFFF,
-            good: 0x0A704C, warn: 0x9A4A00, bad: 0xB0261C
+            good: 0x0A704C, warn: 0x9A4A00, bad: 0xB0261C, mark: 0x5941C4
         }),
         theme("plain", "Plain", "Calm and dark.", Colors {
             panel: 0x17191D, rim: 0x565C67, card: 0x23262C, line: 0x353A43, ink: 0xF2F3F5, soft: 0xB4BAC4,
             primary: 0xE4E7EC, on_primary: 0x17191D, romaji: 0xD8C58C,
             noun: 0x8FBCE8, verb: 0xE7A0B2, adjective: 0xB2CC8A, other: 0xDDAA78, particle: 0xBCABE2, on_mark: 0x17191D,
-            good: 0x8DCFB2, warn: 0xDDAA78, bad: 0xF29C90
+            good: 0x8DCFB2, warn: 0xDDAA78, bad: 0xF29C90, mark: 0xF2A93B
         }),
     ]
 }
@@ -67,8 +69,6 @@ pub enum Item {
     Box { x: i64, y: i64, w: i64, h: i64, r: i64, color: u32, alpha: u32 }
     Text { x: i64, y: i64, size: u32, color: u32, text: str }
     Stroke { x0: i64, y0: i64, x1: i64, y1: i64, width: i64, color: u32 }
-    /// Keeps scrolled text from running under the buttons: drawn only once something has scrolled.
-    Backing { x: i64, y: i64, w: i64, h: i64, color: u32 }
     /// One of the mascot's drawings, `w` wide.
     Mascot { x: i64, y: i64, w: i64, art: Art }
 }
@@ -80,7 +80,8 @@ pub struct Hit { pub x: i64, pub y: i64, pub w: i64, pub h: i64, pub act: Act }
 @derive(Copy)
 pub struct Scrolled { pub from: i64, pub to: i64, pub item: u64, pub items: u64, pub hit: u64, pub hits: u64 }
 
-/// `fixed` (the corner buttons and the menu) is drawn last, over `items`.
+/// `fixed` (what is on the sheet's edge, a message's buttons) and then `bar` (the text's buttons and the menu) are
+/// drawn last, over `items`.
 pub struct Scene {
     pub width: i64
     pub height: i64
@@ -94,6 +95,12 @@ pub struct Scene {
     pub hits: Vec<Hit> = []
     pub fixed: Vec<Item> = []
     pub fixed_hits: Vec<Hit> = []
+    pub bar: Vec<Item> = []
+    pub bar_hits: Vec<Hit> = []
+    /// Whether the bar keeps its distance from the bottom, not from the top.
+    pub low: bool = false
+    /// Where a menu that opens upwards starts; it may be higher than the sheet.
+    pub menu_top: i64 = 1_000_000
 }
 
 /// How much is cut off in a strip `height` tall, and whether only the scrolling part has to move.
@@ -103,8 +110,10 @@ priv fn Scene.cut(s: Scene, height: i64) -> (i64, bool) {
 }
 
 pub fn Scene.hit(s: Scene, x: i64, y: i64, scroll: i64, height: i64) -> Option<Act> {
-    for h in s.fixed_hits { if x >= h.x && y >= h.y && x < h.x + h.w && y < h.y + h.h { return .Some(h.act) } }
     let (over, pinned) = s.cut(height)
+    let below = if s.low { y + over } else { y }
+    for h in s.bar_hits { if x >= h.x && below >= h.y && x < h.x + h.w && below < h.y + h.h { return .Some(h.act) } }
+    for h in s.fixed_hits { if x >= h.x && y >= h.y && x < h.x + h.w && y < h.y + h.h { return .Some(h.act) } }
     for i in 0..s.hits.len() {
         let h = s.hits[i]
         let at = y + scroll
@@ -149,10 +158,8 @@ pub fn Scene.paint(s: Scene, mut fonts: Fonts, height: i64, scroll: i64, radius:
     if pinned { c.more(s, scroll, over, fine, rim) }
     // Nothing scrolled shows above the sheet.
     if scroll > 0 { c.clear_above(s.top) }
-    for item in s.fixed {
-        if scroll == 0 && item is .Backing { .. } { continue }
-        c.put(mut fonts, item, 0, height)
-    }
+    for item in s.fixed { c.put(mut fonts, item, 0, height) }
+    for item in s.bar { c.put(mut fonts, item, if s.low { over } else { 0 }, height) }
     if !through { c.solid() }
     move c
 }
@@ -181,7 +188,6 @@ priv fn Canvas.put(mut c: Canvas, mut fonts: Fonts, item: Item, up: i64, height:
             let at = y - up
             if at > 0 && at - size.to_i64() < height { c.text(mut fonts, x, at, text, size, color) }
         }
-        .Backing { x, y, w, h, color } => c.round(x, y - up, w, h, h / 2, color, 255)
         .Stroke { x0, y0, x1, y1, width, color } => c.stroke(x0, y0 - up, x1, y1 - up, width, color)
         .Mascot { x, y, w, art } => c.art(x, y - up, w, art)
     }

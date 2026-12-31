@@ -1,0 +1,48 @@
+/// The text and the card of a picked word on one canvas: two sheets with nothing between them.
+namespace yomibento.overlay
+
+/// A scene at its place on the canvas, `height` of it shown from `scroll` on.
+pub struct Sheet { pub scene: Scene, pub x: i64 = 0, pub y: i64 = 0, pub height: i64, pub scroll: i64 = 0 }
+
+pub struct Board { pub text: Sheet, pub card: Option<Sheet> = .None }
+
+/// How far a sheet can scroll.
+pub fn Sheet.over(s: Sheet) -> i64 { std.num.max(s.scene.height - s.height, 0) }
+
+priv fn Sheet.holds(s: Sheet, x: i64, y: i64) -> bool { x >= s.x && y >= s.y && x < s.x + s.scene.width && y < s.y + s.height }
+
+/// Both sheets, given where each is on the desktop: the canvas is what holds them.
+pub fn board(move text: Sheet, move card: Option<Sheet>) -> Board {
+    let .Some(c) = card else {
+        text.x = 0
+        text.y = 0
+        return Board { text: move text }
+    }
+    let left = std.num.min(text.x, c.x)
+    let top = std.num.min(text.y, c.y)
+    text.x -= left
+    text.y -= top
+    c.x -= left
+    c.y -= top
+    Board { text: move text, card: .Some(move c) }
+}
+
+/// Whether the point is on the card and not on the text.
+pub fn Board.on_card(b: Board, x: i64, y: i64) -> bool { b.card is .Some(c) && c.holds(x, y) }
+
+pub fn Board.hit(b: Board, x: i64, y: i64) -> Option<Act> {
+    if b.card is .Some(c) && c.holds(x, y) { return c.scene.hit(x - c.x, y - c.y, c.scroll, c.height) }
+    if !b.text.holds(x, y) { return .None }
+    b.text.scene.hit(x - b.text.x, y - b.text.y, b.text.scroll, b.text.height)
+}
+
+pub fn Board.paint(b: Board, mut fonts: Fonts, radius: i64, through: bool) -> Canvas needs { Letters } {
+    let text = b.text.scene.paint(mut fonts, b.text.height, b.text.scroll, radius, through)
+    let .Some(c) = b.card else { return move text }
+    let width = std.num.max(b.text.x + b.text.scene.width, c.x + c.scene.width)
+    let height = std.num.max(b.text.y + b.text.height, c.y + c.height)
+    let out = Canvas.new(width.to_u64(), height.to_u64())
+    out.lay(text, b.text.x, b.text.y)
+    out.lay(c.scene.paint(mut fonts, c.height, c.scroll, radius, through), c.x, c.y)
+    move out
+}

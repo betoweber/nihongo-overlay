@@ -20,6 +20,9 @@ priv fn not_shown() -> Vec<str> {
         "[Desktop Entry]\nType=Application\nName=Yomibento\nExec=\"{}\" background\nX-Yomibento=1\n",
         "\" background\nX-Yomibento=1\n",
         "ok\n",
+        // How the dictionary's labels start, which brief() turns into shorter ones.
+        "Godan verb", "Kuru verb", "noun (", "noun or participle which takes", "nouns which may take", "noun or verb acting",
+        "adjectival nouns", "pre-noun adjectival", "adverb (", "adverbial noun", "expressions (", "word usually written using kana",
     ]
     let names = "off {}.part dictionary.sqlite \"op\":\"read\" read say portuguese toggle quit hello settings Escape PATH study fc-match
         sans-serif:lang=ja:weight=regular ctrl control shift alt super meta none romaji unknown tap guard cut shrink
@@ -146,7 +149,7 @@ priv fn untold() -> (u64, Vec<str>) needs { std.sys.Fs } {
         try {
             for e in std.sys.Fs.list(dir)? {
                 let n = e.name.clone()
-                if !n.ends_with(".blood") || n.ends_with("tests.blood") || n == "words.blood" && folder == "overlay" || n == "package.blood" { continue }
+                if !n.ends_with(".blood") || n.ends_with("tests.blood") || n == "words.blood" && folder == "overlay" || n == "package.blood" || n == "ladder.blood" { continue }
                 files.push(("$dir/$n", ""))
             }
         } catch { std.sys.IoError { .. } => {} }
@@ -198,6 +201,7 @@ test "every part of speech and use of the dictionary has a Portuguese version" {
             if t.is_empty() { continue }
             count += 1
             if !listed(t) { missing.push(t.clone()) }
+            if !listed(brief(t)) { missing.push(brief(t)) }
         }
         assert count > 130
         assert std.text.join(missing, "\n") == ""
@@ -243,4 +247,10 @@ test "a message and a sentence fit their rows at every size, in both languages" 
             }
         }
     }
+}
+
+/// ladder.blood holds English to build phrases with, so its names of rules are listed here.
+test "every step of a conjugated word has a Portuguese name" {
+    let missing = [name.clone() for name in ["adverbial negative", "among other things", "archaic negative", "archaic negative presumptive", "casual kind request", "causative", "classical attributive", "classical hypothetical conditional", "colloquial negative conditional", "coming to be", "conditional", "contracted", "contracted -te yarou (kansaiben)", "contracted conditional (-reba)", "contracted conditional (te-ireba)", "dialectal", "do for me", "do for someone", "do for someone (casual)", "do for someone (humble)", "excess", "finish/completely/end up", "for now", "going on", "has been done", "have someone do", "have someone do (humble)", "hearsay", "honorific receive", "imperative", "kind request", "negative", "negative (classical)", "negative (kansaiben)", "negative appearance", "negative conditional", "negative past (kansaiben)", "negative volition/conjecture", "negative, classical", "negative, formal", "negative, polite", "noun form", "passive", "passive or potential", "past", "past, negative, formal", "past, negative, polite", "past, polite", "polite", "polite (childish)", "polite imperative", "polite request", "polite volitional (kansaiben)", "potential", "presumptive", "probably not", "progressive", "remain without doing", "rustic i->e slur (kudasai)", "seeming", "short causative", "shows signs of", "slang (ee/ii)", "slang (irregular)", "slang negative", "slang negative (shirenai)", "slang negative conditional", "slurred", "slurred negative", "slurred negative conditional", "te polite", "trying", "volitional", "want", "while", "without doing so"] if !listed(name)]
+    assert std.text.join(missing, "\n") == ""
 }

@@ -6,10 +6,12 @@ pub enum Phase { Notice, Reading, Shown, Failed }
 
 @derive(Copy, Eq)
 pub enum Act {
-    Word(u64), Save, Say, SayLine, Page(u64), Reveal, Others, Block(u64), Menu, Study, Off, Close, Recapture,
+    Word(u64), Save, Say, SayLine, SayRung(u64), Page(u64), Reveal, Others, Block(u64), Menu, Study, Off, Close, Recapture,
     Settings, Language(u64), Reading(u64), Translation(u64), Theme(u64), Size(u64), Freeze, Key(u64), Startup, Done,
     /// The text before or after this one on the screen, and the strip back to where it goes by itself.
-    Up, Down, Unplace
+    Up, Down, Unplace,
+    /// One line more or less of the text on the screen.
+    More, Less
 }
 
 /// What a click asks the program to do beyond redrawing. `Keep` is for changed settings, `Listen` for
@@ -26,6 +28,9 @@ pub struct View {
     pub order: Vec<u64> = []
     /// Where each of them is in the picture, when the reader says.
     pub boxes: Vec<Vec<i64>> = []
+    /// The same of each of their lines, and how many lines were asked for; 0 for the text as it was found.
+    pub lines: Vec<Vec<Vec<i64>>> = []
+    pub taken: u64 = 0
     /// A short warning under the line.
     pub note: str = ""
     pub line: Option<Line>
@@ -74,6 +79,7 @@ pub fn View.start(mut v: View) {
     v.others = false
     v.menu = false
     v.translating = false
+    v.taken = 0
     v.off_button = false
     v.note = ""
 }
@@ -92,6 +98,8 @@ pub fn View.apply(mut v: View, r: Reply) -> bool {
             v.blocks = r.blocks.clone()
             v.block = 0
             v.boxes = r.boxes.clone()
+            v.lines = r.lines.clone()
+            v.taken = 0
             v.order = if v.boxes.len() == v.blocks.len() { down_the_screen(v.boxes.view_of()) } else { [] }
             if v.blocks.is_empty() { v.show_message(.Failed, NOTHING) }
         }
@@ -128,8 +136,86 @@ pub fn View.apply(mut v: View, r: Reply) -> bool {
     false
 }
 
+/// Where the first `n` lines of what can be read from here are in the picture, or nothing.
+pub fn View.found_lines(v: View, n: u64) -> Vec<i64> {
+    let all = v.reach()
+    if all.is_empty() { return if v.block < v.boxes.len() { v.boxes[v.block].clone() } else { [] } }
+    let out = v.lines[all[0].0][all[0].1].clone()
+    for i in 1..std.num.min(n, all.len()) {
+        let l = v.lines[all[i].0][all[i].1].clone()
+        let right = std.num.max(out[0] + out[2], l[0] + l[2])
+        let bottom = std.num.max(out[1] + out[3], l[1] + l[3])
+        out[0] = std.num.min(out[0], l[0])
+        out[1] = std.num.min(out[1], l[1])
+        out[2] = right - out[0]
+        out[3] = bottom - out[1]
+    }
+    move out
+}
+
 /// Where the text being read is in the picture, or nothing.
-pub fn View.found(v: View) -> Vec<i64> { if v.block < v.boxes.len() { v.boxes[v.block].clone() } else { [] } }
+pub fn View.found(v: View) -> Vec<i64> { v.found_lines(v.count()) }
+
+/// The lines that can be read from here, as a text and one of its lines: those of the text itself, and
+/// those that go on under it on the screen. None when the reader does not say where the lines are.
+pub fn View.reach(v: View) -> Vec<(u64, u64)> {
+    let out: Vec<(u64, u64)> = []
+    if v.lines.len() != v.blocks.len() || !v.whole(v.block) { return move out }
+    for i in 0..v.lines[v.block].len() { out.push((v.block, i)) }
+    let last = v.lines[v.block][v.lines[v.block].len() - 1].clone()
+    // Columns go on to the left, and a text of columns is whole as it is.
+    if last[3] > last[2] * 3 / 2 { return move out }
+    let (at, count) = v.place()
+    for k in at + 1..count {
+        let b = if v.order.is_empty() { k } else { v.order[k] }
+        if !v.whole(b) { continue }
+        let next = v.lines[b][0].clone()
+        let gap = next[1] - last[1] - last[3]
+        if gap > last[3] * 3 { break }
+        // Beside it, or as tall as only columns are.
+        if gap < 0 - last[3] / 2 || next[0] >= last[0] + last[2] || last[0] >= next[0] + next[2] || next[3] > next[2] * 3 / 2 { continue }
+        for i in 0..v.lines[b].len() { out.push((b, i)) }
+        last = v.lines[b][v.lines[b].len() - 1].clone()
+    }
+    move out
+}
+
+/// Whether every line of that text has its place.
+priv fn View.whole(v: View, b: u64) -> bool {
+    if b >= v.blocks.len() || v.lines[b].is_empty() || v.blocks[b].split("\n").len() != v.lines[b].len() { return false }
+    for l in v.lines[b] { if l.len() != 4 { return false } }
+    true
+}
+
+/// How many lines are being read.
+pub fn View.count(v: View) -> u64 {
+    if v.taken > 0 { v.taken } else if v.block < v.lines.len() { v.lines[v.block].len() } else { 0 }
+}
+
+/// The text being read, as it was found or with the lines that were added or taken away.
+pub fn View.text(v: View) -> str {
+    if v.block >= v.blocks.len() { return "" }
+    if v.taken == 0 { return v.blocks[v.block].clone() }
+    let all = v.reach()
+    let out: Vec<str> = []
+    for i in 0..std.num.min(v.taken, all.len()) { out.push(v.blocks[all[i].0].split("\n")[all[i].1].clone()) }
+    std.text.join(out, "\n")
+}
+
+/// Whether the lines being read hold all of that text.
+priv fn View.holds(v: View, b: u64) -> bool {
+    let all = v.reach()
+    let n: u64 = 0
+    for i in 0..std.num.min(v.count(), all.len()) { if all[i].0 == b { n += 1 } }
+    n > 0 && n == v.lines[b].len()
+}
+
+priv fn View.read_lines(mut v: View, n: u64) -> Effect {
+    if n == 0 || n > v.reach().len() { return .Redraw }
+    v.start()
+    v.taken = n
+    .Analyze(v.text())
+}
 
 /// The entry and first sense of each page of the picked word.
 pub fn pages(w: Word) -> Vec<(u64, u64)> {
@@ -172,11 +258,15 @@ pub fn View.act(mut v: View, act: Act) -> Effect {
         .Block(i) => return v.show_block(i)
         .Up | .Down => {
             let (at, count) = v.place()
-            if count > 1 {
-                let next = (at + if act == .Up { count - 1 } else { 1 }) % count
-                return v.show_block(if v.order.is_empty() { next } else { v.order[next] })
+            for k in 1..count {
+                let next = (at + if act == .Up { count - k } else { k }) % count
+                let b = if v.order.is_empty() { next } else { v.order[next] }
+                // What was added to this text has been read with it.
+                if !v.holds(b) { return v.show_block(b) }
             }
         }
+        .More => return v.read_lines(v.count() + 1)
+        .Less => { if v.count() > 1 { return v.read_lines(v.count() - 1) } }
         .Unplace => {
             v.prefs.place = ""
             return .Keep
@@ -212,11 +302,15 @@ pub fn View.act(mut v: View, act: Act) -> Effect {
             if v.phase == .Notice || v.phase == .Failed { return .Close }
         }
         .Say => {
+            // The word as it was read, not the reading of whichever entry is shown: 生スクリーム, not 生.
             if v.word() is .Some(w) {
-                let all = pages(w)
-                let said = if v.page < all.len() && !w.entries[all[v.page].0].kana.is_empty() { w.entries[all[v.page].0].kana[0].clone() }
-                    else { sounded(w) }
+                let said = sounded(w)
                 if !said.is_empty() { return .Say(move said) }
+            }
+        }
+        .SayRung(i) => {
+            if v.word() is .Some(w) && i < w.ladder.len() {
+                return .Say(if i == 0 { sounded(w) } else { w.ladder[i].form.clone() })
             }
         }
         .SayLine => {

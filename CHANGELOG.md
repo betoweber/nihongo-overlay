@@ -6,6 +6,36 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-31
+
+About 23 MB more to download, for the reading of comics and drawn letters.
+
+### Added
+
+- **Listen to the whole line.** For games without voices, a loudspeaker reads the line aloud, in the Overlay and on the Lines page of Study.
+- **Five voices to choose from.** Four women and a man, in **Settings → 声 Voice** of Study. The Overlay speaks with the same one.
+- **The steps of a conjugated word.** A form such as しなかった is taken apart down to the word in the dictionary, each step with its meaning and its sound.
+- **A card for the word you click.** It opens beside the text, which no longer moves or grows.
+- **− and + take a line away or add the next one.** A long text comes up to three lines at a time.
+- **Drawn letters of comics and pictures are read**, and very large ones too.
+- **The name of who speaks stays out of the translation.** It is told apart over the text, under it, or before it as in カイン「…」 of older games.
+- **The online copy shows its version.**
+
+### Changed
+
+- **The Overlay is as wide as its text** and opens over or under it instead of in the middle of the monitor. Its buttons keep their place.
+- **It takes the same share of every monitor**, from 720p to 4K.
+- **Study is in the … menu** of the Overlay. Click the number between the arrows for the list of texts.
+- **Spaces and line breaks are kept** as they are on the screen, in the Overlay and in Study.
+- **The Lines page keeps what you used**, not every text you step past, and each passage once. Lines that were there several times are joined.
+
+### Fixed
+
+- **Titles and menus are found more often.** Letters and whole lines went missing in many games. A reading takes up to 0.3 s longer.
+- **Pixel letters are read better.** アイテム could come out as アイ行ム.
+- **Lines stay together.** The last line of a passage, a line with a wide space in it and the lines under a ＊ could come apart.
+- **A word cut short by a small っ is one word**, and いける after a verb with に is taken for 行く.
+
 ## [0.1.1] - 2026-12-31
 
 Version 0.1.0 cannot update itself: install this one by hand, one last time. Your words stay.
@@ -38,6 +68,7 @@ Version 0.1.0 cannot update itself: install this one by hand, one last time. You
 
 The first version: the Overlay, which reads the screen and explains Japanese over any game or window, and Yomibento Study, which keeps your words and helps you remember them. For Windows, Linux and macOS.
 
-[Unreleased]: https://github.com/betoweber/yomibento/compare/v0.1.1...HEAD
+[Unreleased]: https://github.com/betoweber/yomibento/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/betoweber/yomibento/compare/v0.1.1...v0.2.0
 [0.1.1]: https://github.com/betoweber/yomibento/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/betoweber/yomibento/releases/tag/v0.1.0

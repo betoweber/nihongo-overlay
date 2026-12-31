@@ -45,6 +45,8 @@ POST   /api/report                 {kind, japanese, translation, more, picture: 
 
 GET    /api/search?q=&limit=20     [ENTRY + {saved: bool}]   Japanese, romaji or English. limit up to 50.
 GET    /api/suggest?q=&limit=8     [{id: int, word, kana, gloss}]   words beginning with the kana (or romaji) q, best first.
+GET    /api/convert?q=             [{text, read: int, gloss, id?: int, word?, kana?}]   what the kana q can be written as, best first: `read` is how many
+                                    of its characters text stands for; id, word and kana are the dictionary's (食べる for 食べました).
 GET    /api/entry/<id>             ENTRY + {romaji, kanji_info: [{literal, on: [], kun: [], meaning: [], strokes, jlpt, grade}],
                                             saved: WORD|null}
 
@@ -92,7 +94,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from socketserver import TCPServer
 from urllib.parse import parse_qs, unquote, urlparse
 
-from . import config, dictionary, lines, report, speech, startup, update
+from . import config, convert, dictionary, lines, report, speech, startup, update
 from .kana import from_romaji, has_kanji, hiragana, romaji
 from .store import Store
 
@@ -611,6 +613,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._json([e | {"saved": bool(store.get("word", str(e["id"])))} for e in found])
         if route == ("GET", "suggest"):
             return self._json(dictionary.suggest(query.get("q", "")[:60], _number(query, "limit", 8, 30)))
+        if route == ("GET", "convert"):
+            return self._json(convert.candidates(query.get("q", "")[:40]))
         if route == ("GET", "entry"):
             entry = dictionary.entry(int(item))
             if not entry:

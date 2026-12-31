@@ -32,14 +32,16 @@ ROOT = Path(__file__).resolve().parent.parent
 
 def tiny_dictionary(folder):
     """A few words in the form of the real source files, so the tests need no download."""
-    def word(number, kanji, kana, gloss, common=True, misc=()):
+    def word(number, kanji, kana, gloss, common=True, misc=(), pos="n"):
         forms = lambda texts: [{"text": t, "common": common, "tags": []} for t in texts]
         return {"id": str(number), "kanji": forms(kanji), "kana": forms(kana),
-                "sense": [{"partOfSpeech": ["n"], "misc": list(misc), "info": [], "gloss": [{"text": gloss}], "examples": []}]}
+                "sense": [{"partOfSpeech": [pos], "misc": list(misc), "info": [], "gloss": [{"text": gloss}], "examples": []}]}
     words = [word(1, ["猫"], ["ねこ"], "cat"), word(8, ["猫車"], ["ねこぐるま"], "wheelbarrow", common=False), word(2, ["猫舌"], ["ねこじた"], "sensitive tongue"),
              word(3, ["寝言"], ["ねごと"], "sleep talking"), word(4, ["根"], ["ね"], "root"),
              word(5, ["子"], ["ね"], "rat (zodiac)", common=False), word(6, ["願い"], ["ねがい"], "wish"),
-             word(7, [], ["コーヒー"], "coffee")]
+             word(7, [], ["コーヒー"], "coffee"),
+             word(9, ["好き"], ["すき"], "liked", pos="adj-na"), word(10, ["食べる"], ["たべる"], "to eat", pos="v1"), word(11, ["行く"], ["いく"], "to go", pos="v5k-s"),
+             word(12, ["来る"], ["くる"], "to come", pos="vk"), word(13, ["飲む"], ["のむ"], "to drink", pos="v5m"), word(14, ["高い"], ["たかい"], "high", pos="adj-i")]
     words[0]["sense"].append(words[1]["sense"][0] | {"misc": ["abbr"], "related": [["猫車", 1]]})
     source = folder / "jmdict.json"
     source.write_text(json.dumps({"tags": {"n": "noun"}, "dictDate": "test", "words": words}, ensure_ascii=False), "utf-8")
@@ -414,6 +416,16 @@ class Local(unittest.TestCase):
         self.assertEqual(found[2], {"id": 1, "word": "猫", "kana": "ねこ", "gloss": "cat"})
         self.assertEqual(server.get("/api/suggest?q=" + urllib.parse.quote("こーひ"))[0]["word"], "コーヒー")
         self.assertEqual(len(server.get("/api/suggest?q=ne&limit=2")), 2)
+        # The keyboard on the screen: kana into words, forms, sentences and the beginning of what is written.
+        convert = lambda kana: server.get("/api/convert?q=" + urllib.parse.quote(kana))
+        self.assertEqual([c["text"] for c in convert("ねこ")][:3], ["猫", "ねこ", "ネコ"])
+        self.assertEqual((convert("ねこ")[0]["id"], convert("ねこ")[0]["kana"], convert("ねこ")[0]["read"]), (1, "ねこ", 2))
+        for kana, written in (("ねこがすき", "猫が好き"), ("たべました", "食べました"), ("いった", "行った"), ("いきたい", "行きたい"), ("きた", "来た"),
+                              ("こない", "来ない"), ("のんで", "飲んで"), ("たかかった", "高かった"), ("ネコ", "猫"), ("に", "に")):
+            self.assertEqual(convert(kana)[0]["text"], written, kana)
+        self.assertEqual([convert("たべました")[0][k] for k in ("id", "word", "kana")], [10, "食べる", "たべる"])
+        self.assertIn(("猫", 2), [(c["text"], c["read"]) for c in convert("ねこがすき")])
+        self.assertEqual(convert(""), [])
         # The page asks several things at once.
         with ThreadPoolExecutor(8) as many:
             self.assertEqual(set(many.map(lambda i: server.get(f"/api/entry/{i % 7 + 1}")["id"] == i % 7 + 1, range(200))), {True})

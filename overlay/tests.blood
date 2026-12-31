@@ -438,7 +438,7 @@ test "a chosen theme is kept, saved and read back" {
     }
 }
 
-test "the plain theme has no mascot and no room kept for it" {
+test "every theme has the mascot and the same shape" {
     provide { FreeType, Native, std.Unsafe } {
         let fonts = Fonts.fake()
         let line = shown()
@@ -446,16 +446,15 @@ test "the plain theme has no mascot and no room kept for it" {
         message.show_message(.Failed, NOTHING)
         let page = View.new()
         page.settings = true
-        line.prefs.theme = "plain"
-        message.prefs.theme = "plain"
-        page.prefs.theme = "plain"
-        assert mascots(layout(line, mut fonts, 1.0, 1400, .Some(true))) == 0
-        assert mascots(layout(message, mut fonts, 1.0, 1400, .Some(true))) == 0
-        assert mascots(layout(page, mut fonts, 1.0, 1400, .Some(true))) == 0
-        assert layout(line, mut fonts, 1.0, 1400, .Some(true)).top == 0
-        line.prefs.theme = "grape"
-        let usual = layout(line, mut fonts, 1.0, 1400, .Some(true))
-        assert mascots(usual) == 1 && usual.top > 0
+        for view in [line, message, page] {
+            let v = view.clone()
+            v.prefs.theme = "grape"
+            let usual = layout(v, mut fonts, 1.0, 1400, .Some(true))
+            v.prefs.theme = "plain"
+            let calm = layout(v, mut fonts, 1.0, 1400, .Some(true))
+            assert mascots(calm) == 1
+            assert calm.width == usual.width && calm.height == usual.height && calm.top == usual.top
+        }
     }
 }
 
@@ -785,14 +784,14 @@ test "the window's shape is each row's runs, alike rows joined" {
     assert parts(empty, 2, 2).is_empty()
 }
 
-test "switching to plain keeps the sheet at the same spot on both edges" {
+test "a sheet with the mascot over it and one without start and end at the same spot" {
     provide { FreeType, Native, std.Unsafe } {
         let fonts = Fonts.fake()
         let v = View.new()
         v.settings = true
-        v.prefs.theme = "grape"
         let with_mascot = layout(v, mut fonts, 1.0, 1400, .Some(true))
-        v.prefs.theme = "plain"
+        v.settings = false
+        v.show_message(.Failed, NOTHING)
         let without = layout(v, mut fonts, 1.0, 1400, .Some(true))
         assert with_mascot.top > 0 && without.top == 0
         // Anchored by the top edge: the sheet starts at the exact same y.

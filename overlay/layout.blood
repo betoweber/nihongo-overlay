@@ -114,7 +114,6 @@ priv const BESIDE: i64 = 68
 
 /// The mascot's head over the sheet's edge, left of the corner buttons.
 priv fn Page.peek(mut g: Page, art: Art) {
-    if !g.c.mascot { return }
     let w = g.p(52)
     // The drawing is twice as wide as tall, and its bottom is the sheet's edge.
     g.scene.fixed.push(.Mascot { x: g.scene.width - g.p(CORNER + 20) - w, y: g.scene.top - w / 2, w, art })
@@ -138,15 +137,14 @@ pub fn layout(v: View, mut fonts: Fonts, scale: f64, max_width: i64, up: Option<
     let usual = std.num.min(scaled(scale, 880), widest)
     // A message has the mascot beside it; a line has it peeking from behind.
     let says = v.phase == .Notice || v.phase == .Failed
-    let beside = if c.mascot { BESIDE } else { 0 }
     let pad = scaled(scale, 16)
     // The padding twice over and not 32 scaled: the two round apart, and a row would be a pixel short.
     let width = match v.phase {
         .Shown => std.num.clamp(natural_width(v, mut fonts, scale) + header(v, mut fonts, scale) + pad * 2, usual, widest)
         .Reading => usual
-        _ => std.num.clamp(std.num.max(fonts.width(say(v.prefs.language, v.message), scaled(scale, 17).to_u64().to_u32()) + header(v, mut fonts, scale), buttons_row(v, mut fonts, scale)) + scaled(scale, beside) + pad * 2, std.num.min(scaled(scale, 440), widest), usual)
+        _ => std.num.clamp(std.num.max(fonts.width(say(v.prefs.language, v.message), scaled(scale, 17).to_u64().to_u32()) + header(v, mut fonts, scale), buttons_row(v, mut fonts, scale)) + scaled(scale, BESIDE) + pad * 2, std.num.min(scaled(scale, 440), widest), usual)
     }
-    let top = if says || !c.mascot { 0 } else { scaled(scale, PEEK) }
+    let top = if says { 0 } else { scaled(scale, PEEK) }
     let g = Page { scene: Scene { width, height: 0, top, fill: c.panel, rim: c.rim }, scale, y: top + pad, pad, inner: width - pad * 2, c, lang: v.prefs.language.clone() }
     match v.phase {
         .Notice | .Failed => g.message(v, mut fonts)
@@ -157,7 +155,7 @@ pub fn layout(v: View, mut fonts: Fonts, scale: f64, max_width: i64, up: Option<
     g.grip()
     g.scene.height = std.num.max(g.scene.height, g.y + pad)
     if !says { g.peek(mood(v)) }
-    else if c.mascot {
+    else {
         let w = g.p(56)
         // Wondering when there was nothing to read, sorry for a failure, glad to greet at the start.
         let art: Art = if v.message == NOTHING { .FaceThink } else if v.phase == .Failed { .FaceOops }
@@ -206,7 +204,7 @@ priv fn Page.waiting(mut g: Page, v: View, mut fonts: Fonts) needs { Letters } {
 priv fn panel(v: View, c: Colors, mut fonts: Fonts, scale: f64, max_width: i64) -> Scene needs { Letters } {
     let width = std.num.min(scaled(scale, PANEL_WIDTH), max_width)
     let pad = scaled(scale, 16)
-    let top = if c.mascot { scaled(scale, PEEK) } else { 0 }
+    let top = scaled(scale, PEEK)
     let g = Page { scene: Scene { width, height: 0, top, fill: c.panel, rim: c.rim }, scale, y: top + pad, pad, inner: width - pad * 2, c, lang: v.prefs.language.clone() }
     g.settings(v, mut fonts)
     g.close(width - pad - g.p(32), top + pad)
@@ -222,11 +220,11 @@ priv fn pill(c: Colors, lang: str, mut fonts: Fonts, scale: f64) -> Scene needs 
     let px = scaled(scale, 17).to_u64().to_u32()
     let pad = scaled(scale, 16)
     let size = scaled(scale, 32)
-    let face = if c.mascot { scaled(scale, 40) } else { 0 }
-    let text = pad + face + if c.mascot { scaled(scale, 10) } else { 0 }
+    let face = scaled(scale, 40)
+    let text = pad + face + scaled(scale, 10)
     let width = text + name_width(mut fonts, label, px) + pad + size + scaled(scale, 12)
     let g = Page { scene: Scene { width, height: scaled(scale, 56), fill: c.panel, rim: c.rim }, scale, y: 0, pad, inner: width - pad * 2, c, lang: lang.clone() }
-    if c.mascot { g.scene.items.push(.Mascot { x: pad, y: (g.scene.height - face) / 2, w: face, art: .FaceThink }) }
+    g.scene.items.push(.Mascot { x: pad, y: (g.scene.height - face) / 2, w: face, art: .FaceThink })
     let _ = g.name(mut fonts, text, scaled(scale, 34), px, c.ink, label)
     g.close(width - scaled(scale, 12) - size, scaled(scale, 12))
     move g.scene
@@ -261,10 +259,9 @@ priv fn buttons_row(v: View, mut fonts: Fonts, scale: f64) -> i64 needs { Letter
 }
 
 priv fn Page.message(mut g: Page, v: View, mut fonts: Fonts) needs { Letters } {
-    let beside = if g.c.mascot { BESIDE } else { 0 }
-    let x = g.pad + g.p(beside)
+    let x = g.pad + g.p(BESIDE)
     g.y += g.p(4)
-    let room = g.inner - header(v, mut fonts, g.scale) - g.p(beside)
+    let room = g.inner - header(v, mut fonts, g.scale) - g.p(BESIDE)
     g.wrapped(mut fonts, x, room, 24, 17, if v.phase == .Failed { g.c.bad } else { g.c.ink }, g.say(v.message))
     g.y += g.p(4)
     if v.phase == .Notice {

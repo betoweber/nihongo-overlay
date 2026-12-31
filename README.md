@@ -54,7 +54,7 @@ the words, and enjoy them later. It is two programs that work alone and better t
 
 ### Make it yours
 
-- **Five themes**, four of them with the octopus.
+- **Five themes**, all with the octopus.
 - **English or Brazilian Portuguese**, always with the Japanese name first. Dictionary meanings and translations are in English.
 
 ## Install

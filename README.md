@@ -108,7 +108,8 @@ In the strip, click a word for its meaning, the loudspeaker to hear it and **保
 position** sends it back.
 
 The Overlay's settings are in the **⋯** menu of the strip. You can also open **Yomibento** again while it runs: it shows buttons for
-its settings, for Study and for closing it. **Start with the computer** is in its settings.
+its settings, for Study and for closing it. The shortcut
+and what starts with the computer are in Study's settings too.
 
 Close it before you play online. It injects nothing into the game and never reads its memory, but anti-cheat programs may dislike any
 window on top. Pausing the game is optional, off at first, and also only for offline games.

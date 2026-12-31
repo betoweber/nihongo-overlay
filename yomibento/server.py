@@ -26,6 +26,12 @@ GET    /api/settings               local: {level, theme, language, updates: auto
                                    hosted: {level, theme, language}
 PATCH  /api/settings               any of the keys above; answers like GET. sync_password "" removes it.
 
+GET    /api/computer               {listens: desktop|ours|unbound|"" (who listens for the overlay's shortcut; "" without the overlay), key: str,
+                                    overlay: bool|null, study: bool (what starts with the computer)} (local only)
+PATCH  /api/computer               {key?, overlay?, study?} -> the same + {done: bool}
+POST   /api/computer/listen        {on: bool} -> {}   for up to 20 seconds the shortcut does not read the screen; then
+GET    /api/computer/pressed       {pressed: bool} says whether it was pressed
+
 GET    /api/update                 {version, latest: ""|str, page: URL, by_itself: bool (it can be installed from here), checked: unix seconds or 0,
                                     state: idle|checking|downloading|ready|installing|restarting|failed, done: percent, error: str} (local only)
 POST   /api/update                 {do: "check"|"install"} -> the same. Installing goes on after the answer and ends with a new server.
@@ -79,7 +85,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from socketserver import TCPServer
 from urllib.parse import parse_qs, unquote, urlparse
 
-from . import config, dictionary, lines, speech, update
+from . import config, dictionary, lines, speech, startup, update
 from .kana import from_romaji, has_kanji, hiragana, romaji
 from .store import Store
 
@@ -506,6 +512,21 @@ class Handler(BaseHTTPRequestHandler):
             elif method != "GET":
                 raise KeyError(path)
             return self._json(app.settings())
+        if route == ("GET", "computer") and item == "pressed" and not app.hosted:
+            return self._json({"pressed": startup.pressed()})
+        if route == ("POST", "computer") and item == "listen" and not app.hosted:
+            startup.listen(body.get("on") is True)
+            return self._json({})
+        if head == "computer" and not app.hosted:
+            if method == "PATCH":
+                if (not isinstance(body.get("key", ""), str) or len(body.get("key", "")) > 40
+                        or any(not isinstance(body.get(name, False), bool) for name in ("overlay", "study"))):
+                    raise Problem(400, "Bad request.")
+                done = startup.change(**{name: body[name] for name in ("key", "overlay", "study") if name in body})
+                return self._json(startup.facts() | {"done": done})
+            if method != "GET":
+                raise KeyError(path)
+            return self._json(startup.facts())
         if head == "update" and app.updates:
             if method == "POST":
                 if body.get("do") == "install":

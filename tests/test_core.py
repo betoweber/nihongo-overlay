@@ -382,6 +382,52 @@ class Local(unittest.TestCase):
         with urllib.request.urlopen(server.url + "/pt.js", timeout=20) as table:
             self.assertEqual(table.headers["Content-Type"].split(";")[0], "text/javascript")
 
+    @unittest.skipUnless(sys.platform == "linux", "a program that is a script, and a folder of its own for what starts")
+    def test_shortcut_and_start_with_the_computer(self):
+        fake = self.data / "bin/yomibento"
+        fake.parent.mkdir()
+        fake.write_text(f"""#!/bin/sh
+cd "{self.data}"
+if [ "$1" = key ]; then
+  [ "$2" = Ctrl+Alt+Q ] && {{ echo "desktop $(cat key)"; exit 1; }}
+  [ -z "$2" ] || echo "$2" >key
+  echo "desktop $(cat key)"
+else
+  [ -z "$2" ] || echo "$2" >starts
+  cat starts
+fi
+""")
+        fake.chmod(0o755)
+        (self.data / "key").write_text("Ctrl+Alt+J")
+        (self.data / "starts").write_text("off")
+        self.server = Server(self.data, XDG_CONFIG_HOME=str(self.data / "home"))
+        ask = lambda body: self.server.get("/api/computer", body, "PATCH")
+        self.assertEqual(self.server.get("/api/computer"), {"listens": "desktop", "key": "Ctrl+Alt+J", "overlay": False, "study": False})
+        self.assertEqual(ask({"key": "Ctrl+Alt+K"}), {"listens": "desktop", "key": "Ctrl+Alt+K", "overlay": False, "study": False, "done": True})
+        taken = ask({"key": "Ctrl+Alt+Q"})
+        self.assertEqual((taken["done"], taken["key"]), (False, "Ctrl+Alt+K"))
+        # Each on its own.
+        entry = self.data / "home/autostart/yomibento-study.desktop"
+        self.assertEqual([ask({"study": True})[x] for x in ("overlay", "study", "done")], [False, True, True])
+        self.assertIn(" -m yomibento study\n", entry.read_text("utf-8"))
+        self.assertEqual([ask({"overlay": True})[x] for x in ("overlay", "study")], [True, True])
+        self.assertEqual([ask({"study": False})[x] for x in ("overlay", "study")], [True, False])
+        self.assertFalse(entry.exists())
+        for body in ({"key": 5}, {"study": "yes"}):
+            self.assertEqual(self.server.status("/api/computer", body, "PATCH"), 400)
+        # The shortcut in use, pressed while the page waits for a new one.
+        self.server.get("/api/computer/listen", {"on": True})
+        self.assertFalse(self.server.get("/api/computer/pressed")["pressed"])
+        since = self.read("shortcut.wait")
+        self.assertAlmostEqual(int(since) / 1000, time.time(), delta=10)
+        (self.data / "shortcut.wait").write_text(since + " pressed")
+        self.assertTrue(self.server.get("/api/computer/pressed")["pressed"])
+        self.server.get("/api/computer/listen", {"on": False})
+        self.assertFalse((self.data / "shortcut.wait").exists())
+        # An overlay from before 0.1.1 knows neither.
+        fake.write_text("#!/bin/sh\necho 'use: yomibento' >&2\nexit 2\n")
+        self.assertEqual(self.server.get("/api/computer"), {"listens": "", "key": "", "overlay": None, "study": False})
+
     def test_only_this_computer(self):
         server = self.start()
         self.assertEqual(server.status("/api/state", Host="evil.example"), 401)
@@ -689,7 +735,7 @@ class Portuguese(unittest.TestCase):
 
     # Text in the code that is not to be translated: names, and a list of romaji.
     AS_IT_IS = {"Yomibento Study", "X-Yomibento", "Content-Type", "English", "Português (Brasil)",
-                "ky sh ch ny hy my ry gy j by py", "result error"}
+                "ky sh ch ny hy my ry gy j by py", "result error", "Ctrl", "Alt", "Shift", "Meta"}
 
     @classmethod
     def setUpClass(cls):

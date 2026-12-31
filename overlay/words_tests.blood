@@ -36,7 +36,7 @@ priv fn not_shown() -> Vec<str> {
         DeletePermission screenshot org.freedesktop.host.portal.Registry Register org.freedesktop.portal.Screenshot
         Screenshot Response uri XOpenDisplay XCloseDisplay XDefaultRootWindow XInternAtom XGetAtomName
         XGetWindowProperty XFree XGetGeometry XTranslateCoordinates XGetImage XRRGetMonitors XRRFreeMonitors
-        XCreateSimpleWindow XChangeProperty XMapRaised XSetInputFocus XDestroyWindow XSync XSetErrorHandler libXRes.so.1 bar open pwrite
+        XCreateSimpleWindow XChangeProperty XMapRaised XSetInputFocus XDestroyWindow XSync XSetErrorHandler libXRes.so.1 bar open pwrite reload startup on desktop unbound ours shortcut.wait pressed
         background gsettings get set binding org.kde.kglobalaccel org.kde.KGlobalAccel shortcutKeys setForeignShortcutKeys ai
         Escape Tab Return Insert Delete Pause Print Home End Left Up Right Down PageUp PageDown primary mod1 mod4 super <Ctrl> <Alt> <Shift> <Super>
         yomibento-toggle.desktop Hidden=true X-GNOME-Autostart-enabled=false

@@ -68,6 +68,7 @@ pub struct App {
 }
 
 priv const SECOND: u64 = 1_000_000_000
+priv const SAME_KEYS: str = "This is already the shortcut."
 priv const ANIM_NS: u64 = 160_000_000
 
 /// Reads the settings again and moves the grabs when the shortcuts changed.
@@ -459,14 +460,36 @@ pub fn App.command(mut a: App, command: str) needs { Host } {
     match command {
         "read" | "toggle" => {
             if !a.debounce.accept(command, std.sys.Clock.now()) { return }
+            // Pressed for the settings page, which waits for a new shortcut.
+            if a.view.listening.is_some() {
+                a.stop_listening()
+                a.view.problem = SAME_KEYS
+                a.draw()
+                return
+            }
             if command == "toggle" && a.stage.is_shown() && a.view.phase != .Notice { a.close() }
             else { a.read(false) }
         }
         "quit" => a.quit = true
         "hello" => { a.load_settings(); a.notice("Yomibento is already running.", true, 10) }
         "settings" => a.open_settings()
+        "reload" => a.reload()
         _ => {}
     }
+}
+
+/// Study changed the shortcut or the start with the computer. A shortcut that somebody else has goes
+/// back to what it was, which is how Study finds out.
+priv fn App.reload(mut a: App) needs { Host } {
+    let before = a.key_text.clone()
+    a.load_settings()
+    if a.listens == .Ours && a.key_text != before && !a.keys.contains(0) {
+        let refused = a.settings.clone()
+        a.settings.read_key = move before
+        let _ = save_settings(a.data, refused, a.settings, now_ms())
+        a.grab_keys()
+    }
+    if a.view.settings { a.open_settings() }
 }
 
 priv fn App.click(mut a: App, x: i64, y: i64) needs { Host } {
@@ -580,7 +603,8 @@ priv fn App.new_shortcut(mut a: App, mods: u32, name: str) needs { Host } {
     let text = shortcut_text(mods, name)
     if text.is_empty() && name != "Escape" { return }
     a.stop_listening()
-    if !text.is_empty() && a.listens == .Desktop {
+    if text == a.view.key { a.view.problem = SAME_KEYS }
+    else if !text.is_empty() && a.listens == .Desktop {
         a.view.problem = if a.keeper.change(text) { "" } else { "Another program already uses $text." }
         a.view.key = a.keeper.key() ?? ""
     } else if !text.is_empty() {
@@ -636,7 +660,7 @@ priv fn study_program() -> Option<str> needs { Host } {
 pub fn App.happened(mut a: App, what: Happening) needs { Host } {
     match what {
         .Typed { mods, key } => a.new_shortcut(mods, key)
-        .Shortcut(_) => a.command("toggle")
+        .Shortcut(_) => { if !told_study(a.data) { a.command("toggle") } }
         .Command(word) => a.command(word)
         .Worker => a.hear()
         .Pressed { button, x, y, .. } => {

@@ -31,6 +31,11 @@ from yomibento import config  # noqa: E402  (standard library only)
 WHEELS = "https://files.pythonhosted.org/packages/"
 ORT = "https://github.com/microsoft/onnxruntime/releases/download/v1.32.0/onnxruntime-"
 OCR = "https://www.modelscope.cn/models/RapidAI/RapidOCR/resolve/v3.10.0/onnx/PP-OCRv6/"
+VOICES = (("jf_alpha", "56b479360aad9f367aeb8cef908f9201cf48b4555e488c5f4590c9dfcd978bb6"),
+          ("jf_gongitsune", "0f1181f3772d27b7c12aaf4bcd71e31b186c4146e330d074a3dc64ee392af396"),
+          ("jf_nezumi", "13cb71eebb0b48739d444558322aa35a8c9a489b80e1e631f14d2e6aea93026b"),
+          ("jf_tebukuro", "29c6c0561b4288d59639677bebe7533c919743d5ea68d0d2ae992644beea6696"),
+          ("jm_kumo", "09e959d239724c734d65661f06f14cdabcddfd476bfaaad905a937099ae9e64f"))
 IPADIC = ("https://repo1.maven.org/maven2/com/atilika/kuromoji/kuromoji-ipadic/0.9.0/kuromoji-ipadic-0.9.0.jar",
           "24909fd751c0b439f7af5131b080eb65bc85062f0c4977ca4a71c76abe74e0b6")
 SUGOI = "https://huggingface.co/entai2965/sugoi-v4-ja-en-ctranslate2/resolve/71d67eb8e73ec2f5aaefc0689e03a4eb843d3a2b/"
@@ -252,12 +257,12 @@ def translation(data, program):
 
 
 def speech(data):
-    # Kokoro-82M v1.0 INT8 + Japanese voice jf_alpha (Apache-2.0).
+    # Kokoro-82M v1.0 INT8 and its Japanese voices (Apache-2.0).
     folder = data / "models/tts"
     fetch(KOKORO + "onnx/model_quantized.onnx", folder / "kokoro.onnx",
           "fbae9257e1e05ffc727e951ef9b9c98418e6d79f1c9b6b13bd59f5c9028a1478")
-    fetch(KOKORO + "voices/jf_alpha.bin", folder / "jf_alpha.bin",
-          "56b479360aad9f367aeb8cef908f9201cf48b4555e488c5f4590c9dfcd978bb6")
+    for name, sha in VOICES:
+        fetch(KOKORO + f"voices/{name}.bin", folder / f"{name}.bin", sha)
     libraries(RUNTIME[sys.platform], data / "lib")
 
 

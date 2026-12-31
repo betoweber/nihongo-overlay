@@ -275,7 +275,7 @@ class App:
 
     def settings(self):
         settings = config.load()
-        mine = {"level": settings["level"], "theme": config.theme(settings), "language": config.language(settings)}
+        mine = {"level": settings["level"], "theme": config.theme(settings), "language": config.language(settings), "voice": config.voice(settings), "voices": speech.voices()}
         if self.hosted:
             return mine
         return mine | {"updates": settings["updates"] if settings["updates"] in config.UPDATES else config.DEFAULTS["updates"], "sync_url": settings["sync_url"], "sync_password": bool(settings["sync_password"])}
@@ -294,6 +294,10 @@ class App:
             if body["language"] not in config.LANGUAGES:
                 raise Problem(400, "Check the field “language”.")
             mine["language"] = body["language"]
+        if "voice" in body:
+            if body["voice"] not in config.VOICES:
+                raise Problem(400, "Check the field “voice”.")
+            mine["voice"] = body["voice"]
         if not self.hosted:
             if "updates" in body:
                 if body["updates"] not in config.UPDATES:
@@ -505,7 +509,7 @@ class Handler(BaseHTTPRequestHandler):
             kind, audio = speech.speak_audio(text)
             if not audio:
                 raise Problem(503 if not kind else 400, "Pronunciation voice is not installed." if not kind else "Bad request.")
-            return self._send(200, kind, audio, {"Cache-Control": "public, max-age=86400"})
+            return self._send(200, kind, audio, {"Cache-Control": "no-cache"})
         if head == "settings":
             if method == "PATCH":
                 app.change_settings(body)

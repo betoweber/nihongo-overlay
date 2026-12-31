@@ -163,9 +163,22 @@ def _ort_lib_path():
     return config.VOICE / "lib" / name
 
 
-def _model_paths():
+def _model_paths(voice=config.DEFAULTS["voice"]):
     folder = config.VOICE / "models/tts"
-    return folder / "kokoro.onnx", folder / "jf_alpha.bin"
+    return folder / "kokoro.onnx", folder / f"{voice}.bin"
+
+
+def voices():
+    """The voices that can be chosen here: none without the model."""
+    if not (_ort_lib_path().is_file() and _model_paths()[0].is_file()):
+        return []
+    return [voice for voice in config.VOICES if _model_paths(voice)[1].is_file()]
+
+
+def chosen():
+    """The chosen voice, or the usual one while it is not installed."""
+    voice = config.voice(config.load())
+    return voice if _model_paths(voice)[1].is_file() else config.DEFAULTS["voice"]
 
 
 def kana_clip(text):
@@ -246,7 +259,7 @@ class _Engine:
 
         self.mem = ctypes.c_void_p()
         self._check(create_mem(1, 0, ctypes.byref(self.mem)))
-        self.voices = voice_path.read_bytes()
+        self.voices = {}
 
     def _check(self, status):
         if status:
@@ -254,10 +267,13 @@ class _Engine:
             self._release_status(status)
             raise RuntimeError(msg)
 
-    def synthesize(self, tokens, speed=0.95):
+    def synthesize(self, tokens, speed=0.95, voice=config.DEFAULTS["voice"]):
         n_tok = len(tokens)
-        idx = min(max(n_tok - 2, 0), len(self.voices) // 1024 - 1)
-        style_buf = (ctypes.c_float * 256).from_buffer_copy(self.voices[idx * 1024 : (idx + 1) * 1024])
+        if voice not in self.voices:
+            self.voices[voice] = _model_paths(voice)[1].read_bytes()
+        styles = self.voices[voice]
+        idx = min(max(n_tok - 2, 0), len(styles) // 1024 - 1)
+        style_buf = (ctypes.c_float * 256).from_buffer_copy(styles[idx * 1024 : (idx + 1) * 1024])
         ids_buf = (ctypes.c_int64 * n_tok)(*tokens)
         speed_buf = (ctypes.c_float * 1)(speed)
 
@@ -329,12 +345,12 @@ _engine = None
 _cache = OrderedDict()
 
 
-def speak(text):
+def speak(text, voice=config.DEFAULTS["voice"]):
     """Returns 24 kHz WAV bytes pronouncing Japanese kana `text` via Kokoro-82M."""
     tokens = encode_tokens(text)
     if not tokens:
         return None
-    key = tuple(tokens)
+    key = (voice, *tokens)
     with _lock:
         if key in _cache:
             _cache.move_to_end(key)
@@ -342,7 +358,7 @@ def speak(text):
         global _engine
         if _engine is None:
             _engine = _Engine()
-        wav = _to_wav(_engine.synthesize(tokens, speed=0.96))
+        wav = _to_wav(_engine.synthesize(tokens, speed=0.96, voice=voice))
         _cache[key] = wav
         if len(_cache) > MAX_CACHE:
             _cache.popitem(last=False)
@@ -351,13 +367,16 @@ def speak(text):
 
 def speak_audio(text):
     """Returns (content_type, bytes) for Japanese kana/word pronunciation."""
-    clip = kana_clip(text)
+    voice = chosen()
+    model, styles = _model_paths(voice)
+    ready = _ort_lib_path().is_file() and model.is_file() and styles.is_file()
+    # The recordings are a woman's: with another voice chosen, single kana are made in that voice too.
+    clip = kana_clip(text) if voice == config.DEFAULTS["voice"] or not ready else None
     if clip:
         return "audio/mpeg", clip
-    model, voice = _model_paths()
-    if not (_ort_lib_path().is_file() and model.is_file() and voice.is_file()):
+    if not ready:
         return None, None
-    wav = speak(text)
+    wav = speak(text, voice)
     return ("audio/wav", wav) if wav else (None, None)
 
 

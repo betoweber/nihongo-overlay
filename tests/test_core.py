@@ -341,7 +341,7 @@ class Local(unittest.TestCase):
     def test_settings_and_state(self):
         server = self.start()
         settings = server.get("/api/settings")
-        self.assertEqual(settings, {"level": "", "theme": "grape", "language": "en", "updates": "ask", "sync_url": "", "sync_password": False})
+        self.assertEqual(settings, {"level": "", "theme": "grape", "language": "en", "voice": "jf_alpha", "voices": [], "updates": "ask", "sync_url": "", "sync_password": False})
         for level in config.LEVELS:
             self.assertEqual(server.get("/api/settings", {"level": level}, "PATCH")["level"], level)
         server.get("/api/settings", {"reading": "kana", "freeze": True, "sync_password": "a-long-password"}, "PATCH")
@@ -579,7 +579,7 @@ class Online(unittest.TestCase):
     def test_settings_have_only_the_level(self):
         auth = {"Authorization": basic(self.PASSWORD)}
         body = {"level": "advanced", "reading": "none", "sync_url": "https://example.org"}
-        mine = {"level": "advanced", "theme": "grape", "language": "en"}
+        mine = {"level": "advanced", "theme": "grape", "language": "en", "voice": "jf_alpha", "voices": []}
         self.assertEqual(self.server.call("/api/settings", body, "PATCH", **auth)[0], mine)
         self.assertEqual(self.server.call("/api/settings", **auth)[0], mine)
         self.assertFalse((Path(self.folder.name) / "overlay.json").exists())
@@ -622,7 +622,7 @@ class Online(unittest.TestCase):
                             return
                         time.sleep(0.1)
                     self.fail("the choice did not arrive")
-                soon(lambda: there() == {"level": "beginner", "theme": "plain", "language": "pt"})
+                soon(lambda: there() == {"level": "beginner", "theme": "plain", "language": "pt", "voice": "jf_alpha", "voices": []})
                 # Chosen online, then something here wakes the exchange.
                 choose({"theme": "milk"})
                 here.get("/api/settings", {"level": "advanced"}, "PATCH")
@@ -633,7 +633,7 @@ class Online(unittest.TestCase):
                 # An older version sends none, and nonsense changes nothing.
                 for choices in ({}, {"choices": None}, {"choices": {"theme": ["neon", 9 ** 20], "level": ["fluent", "now"]}}):
                     self.server.call("/api/sync", {"rows": [], "since": 0} | choices, **auth)
-                self.assertEqual(there(), {"level": "advanced", "theme": "matcha", "language": "pt"})
+                self.assertEqual(there(), {"level": "advanced", "theme": "matcha", "language": "pt", "voice": "jf_alpha", "voices": []})
             finally:
                 here.stop()
 

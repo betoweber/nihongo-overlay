@@ -27,14 +27,16 @@ OVERLAY = {"win32": DATA / "bin/yomibento.exe",
 PORT = int(os.environ.get("YOMIBENTO_PORT", "8777"))
 WEB = Path(__file__).parent / "web"
 
-DEFAULTS = {"level": "", "sync_url": "", "sync_password": "", "theme": "grape", "language": "en", "updates": "ask"}
+DEFAULTS = {"level": "", "sync_url": "", "sync_password": "", "theme": "grape", "language": "en", "voice": "jf_alpha", "updates": "ask"}
 LEVELS = ("beginner", "intermediate", "advanced", "fluent")
 THEMES = ("grape", "tako", "matcha", "milk", "plain")  # their colours are in web/app.css
 UPDATES = ("auto", "ask", "off")  # new versions: install them, say so, do not look
 LANGUAGES = ("en", "pt")  # what the app speaks; Portuguese is in web/pt.js
-# Chosen once for everywhere. The level goes to the online copy and back; the other two are in
+# Who says the words: Kokoro's Japanese voices, four women (jf) and its one man (jm).
+VOICES = ("jf_alpha", "jf_gongitsune", "jf_nezumi", "jf_tebukuro", "jm_kumo")
+# Chosen once for everywhere. The level and the voice go to the online copy and back; the other two are in
 # shared.json, so that the overlay has them too. Each has `<name>_at`, when it was chosen (ms).
-CHOICES = {"theme": THEMES, "language": LANGUAGES, "level": ("", *LEVELS)}
+CHOICES = {"theme": THEMES, "language": LANGUAGES, "level": ("", *LEVELS), "voice": VOICES}
 WITH_OVERLAY = ("theme", "language")
 
 
@@ -147,6 +149,11 @@ def theme(settings):
 def language(settings):
     """The chosen language, or English when there is no such language."""
     return settings["language"] if settings["language"] in LANGUAGES else DEFAULTS["language"]
+
+
+def voice(settings):
+    """The chosen voice, or the usual one when there is no such voice."""
+    return settings["voice"] if settings["voice"] in VOICES else DEFAULTS["voice"]
 
 
 def words():

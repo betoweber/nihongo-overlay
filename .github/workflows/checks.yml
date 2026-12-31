@@ -1,7 +1,7 @@
-# Everything that is tried after a push: Study, and the overlay with its packages.
+# Everything that is tried for a pull request, and again on main: Study, and the overlay with its packages.
 name: Checks
 on:
-  push: { branches: [main, check] }  # check: to try something before it goes to main
+  push: { branches: [main] }
   pull_request:
   workflow_dispatch:
 permissions: { contents: read, actions: read }
@@ -37,3 +37,12 @@ jobs:
     needs: find
     if: needs.find.outputs.run == ''
     uses: ./.github/workflows/overlay.yml
+  # What main asks of a pull request. The overlay may be skipped, the rest not.
+  passed:
+    needs: [study, find, overlay]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          [ "${{ needs.study.result }} ${{ needs.find.result }}" = "success success" ]
+          case "${{ needs.overlay.result }}" in success|skipped) ;; *) exit 1 ;; esac

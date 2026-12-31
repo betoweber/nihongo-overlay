@@ -124,7 +124,8 @@ model's licence does not let us pass it on.
 
 `checks.yml` tries Study and, through `overlay.yml`, builds, installs and tries all of this; it skips the overlay when a run built the same
 programs already. `release.yml` does not build again: it publishes the files of the last run
-whose programs are the same as the tag's. `packaging/release.sh` makes that tag, with the checksum in the cask.
+whose programs are the same as the tag's. `packaging/release.sh` makes that tag, and before the merge it writes the checksum
+in the cask.
 
 ## Freezing the game
 

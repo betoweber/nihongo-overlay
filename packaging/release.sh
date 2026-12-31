@@ -1,13 +1,15 @@
 #!/bin/sh
-# Publishes what main built: writes the checksum for Homebrew, commits, and pushes the tag of packaging/version.txt.
-# release.sh --find   only the number of the run of checks.yml that built these programs, or nothing
+# Publishes a version. Nothing goes to main without a pull request, so there are two steps:
+# release.sh --homebrew   on the branch, once checks.yml has passed: commits the checksum for Homebrew, to go into the pull request
+# release.sh              on main, after the merge: pushes the tag of packaging/version.txt, and release.yml does the rest
+# release.sh --find       only the number of the run of checks.yml that built these programs, or nothing
 set -eu
 cd "$(dirname "$0")/.."
 
-# The newest commit whose programs are the same as here: what changed since then is in none of them.
+# The newest commit whose programs are the same as here, those of merged branches too.
 find_run() {
-    for commit in $(git rev-list --first-parent -n 20 HEAD); do
-        git diff --quiet "$commit" HEAD -- . ':(exclude,glob)*.md' ':!docs' ':!deploy' ':!Casks' ':!packaging/release.sh' || return 0
+    for commit in $(git rev-list -n 20 HEAD); do
+        git diff --quiet "$commit" HEAD -- . ':(exclude,glob)*.md' ':!docs' ':!deploy' ':!Casks' ':!packaging/release.sh' || continue
         for run in $(gh run list --workflow checks.yml --commit "$commit" --status success --json databaseId --jq '.[].databaseId'); do
             # A run may have built nothing, or its files may be too old to be kept.
             kept=$(gh api "repos/{owner}/{repo}/actions/runs/$run/artifacts" --jq '[.artifacts[] | select(.expired | not) | .name | select(startswith("yomibento-"))] | length')
@@ -26,8 +28,14 @@ temporary=$(mktemp -d)
 trap 'rm -rf "$temporary"' EXIT
 gh run download "$run" --name yomibento-macos --dir "$temporary"
 sum=$(cut -d' ' -f1 "$temporary/Yomibento-macos-arm64-app.tar.gz.sha256")
-sed -i.old -e "s/^  version .*/  version \"${tag#v}\"/" -e "s/^  sha256 .*/  sha256 \"$sum\"/" Casks/yomibento.rb
-rm Casks/yomibento.rb.old
-git diff --quiet || git commit -qm "Homebrew: $tag" Casks/yomibento.rb
+if [ "${1:-}" = --homebrew ]; then
+    sed -i.old -e "s/^  version .*/  version \"${tag#v}\"/" -e "s/^  sha256 .*/  sha256 \"$sum\"/" Casks/yomibento.rb
+    rm Casks/yomibento.rb.old
+    git diff --quiet || git commit -qm "Homebrew: $tag" Casks/yomibento.rb
+    exit
+fi
+git fetch -q origin main
+[ "$(git rev-parse HEAD)" = "$(git rev-parse origin/main)" ] || { echo "Do this on main, after the merge." >&2; exit 1; }
+grep -q "sha256 \"$sum\"" Casks/yomibento.rb || { echo "The cask has another checksum: first a pull request with release.sh --homebrew." >&2; exit 1; }
 git tag "$tag"
-git push origin HEAD:main "$tag"
+git push origin "$tag"

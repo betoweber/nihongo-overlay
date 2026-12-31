@@ -28,15 +28,16 @@ for (const group of GROUPS) group.rows = group.rows.map(([name, text]) => {
   }
   return { name, cells };
 });
-const ALSO = { し: "si", ち: "ti", つ: "tu", ふ: "hu", じ: "zi", ぢ: "di", づ: "du", を: "o", ん: "nn",
+const ALSO = { し: "si", ち: "ti", つ: "tu", ふ: "hu", じ: "zi", ぢ: "di", づ: "du",
   しゃ: "sya", しゅ: "syu", しょ: "syo", ちゃ: "tya", ちゅ: "tyu", ちょ: "tyo", じゃ: "zya", じゅ: "zyu", じょ: "zyo" };
+// Right as well: を sounds like o, and nn is how one types ん.
+const SAME = { を: "o", ん: "nn" };
 const BASE = {
   が: "か", ぎ: "き", ぐ: "く", げ: "け", ご: "こ", ざ: "さ", じ: "し", ず: "す", ぜ: "せ", ぞ: "そ",
   だ: "た", ぢ: "ち", づ: "つ", で: "て", ど: "と", ば: "は", び: "ひ", ぶ: "ふ", べ: "へ", ぼ: "ほ",
   ぱ: "は", ぴ: "ひ", ぷ: "ふ", ぺ: "へ", ぽ: "ほ",
 };
 const LEARNED = 3;
-const EXAMPLES = 2; // words in a hint
 let cache = null;
 
 // Drawings to remember each kana by, and example words: [dictionary id or 0, kana, kanji, English, Portuguese].
@@ -58,6 +59,7 @@ export default async function kana(box, app) {
   try { rows = new Set(JSON.parse(memory.get("kana-rows"))); } catch { rows = new Set(); }
   if (!rows.size) rows = new Set(GROUPS[0].rows.map(r => r.name));
   const shape = c => script === "katakana" ? katakana(c) : c;
+  const seen = () => { try { return JSON.parse(memory.get("kana-seen")) || {}; } catch { return {}; } };
   const learned = c => (stats[shape(c)]?.streak || 0) >= LEARNED;
   const chosen = () => GROUPS.flatMap(g => g.rows).filter(r => rows.has(r.name)).flatMap(r => r.cells).filter(Boolean);
 
@@ -87,20 +89,39 @@ export default async function kana(box, app) {
     }
   }
 
-  // Words with this kana, other ones each time. First the easy ones: short, their other kana learned.
+  // The words with this kana, those shown long ago or never first. Among these the easy ones: short, their other kana learned.
   function examples(c) {
     const shown = shape(c), other = script === "katakana" ? hiragana(c) : katakana(c);
     let all = words.filter(w => parts(w[1]).includes(shown));
-    if (all.length < EXAMPLES) all = [...all, ...words.filter(w => parts(w[1]).includes(other))]; // some are hardly used in one script
-    let seen;
-    try { seen = JSON.parse(memory.get("kana-seen")) || {}; } catch { seen = {}; }
-    const before = seen[shown] || [];
+    if (all.length < 2) all = [...all, ...words.filter(w => parts(w[1]).includes(other))]; // some are hardly used in one script
+    const before = seen()[shown] || [];
     const hard = w => parts(w[1]).filter(p => (stats[p]?.streak || 0) < LEARNED).join("").length;
     const order = new Map(all.map(w => [w, (before.includes(w[1]) ? 100 + before.indexOf(w[1]) : 0) + hard(w) / 2 + Math.random() * 3]));
-    const chosen = all.sort((a, b) => order.get(a) - order.get(b)).slice(0, EXAMPLES), now = chosen.map(w => w[1]);
-    // Once all were shown, those of long ago come first.
-    memory.set("kana-seen", JSON.stringify({ ...seen, [shown]: [...before.filter(w => !now.includes(w)), ...now] }));
-    return chosen.map(w => [w, parts(w[1]).includes(shown) ? shown : other]);
+    return all.sort((a, b) => order.get(a) - order.get(b)).map(w => [w, parts(w[1]).includes(shown) ? shown : other]);
+  }
+
+  // One word with the kana that is asked, another one each time the hint opens, and arrows to the others.
+  function wordCard(c) {
+    const all = examples(c), pt = locale() === "pt-BR", card = el("section", { class: "kana-word", "aria-label": t("A word with this kana") });
+    if (!all.length) return null;
+    let at = 0;
+    const turn = by => {
+      at = (at + by + all.length) % all.length;
+      show();
+    };
+    const arrow = (sign, label, by) => el("button", { type: "button", class: "quiet", "aria-label": label, title: label, onclick: () => turn(by) }, sign);
+    const body = el("div", { class: "word-body", "aria-live": "polite" }), tools = el("div", { class: "word-tools" });
+    function show() {
+      const [[id, kana, kanji, english, portuguese], target] = all[at], before = seen(), key = shape(c);
+      memory.set("kana-seen", JSON.stringify({ ...before, [key]: [...(before[key] || []).filter(w => w !== kana), kana] }));
+      body.replaceChildren(
+        el("p", {}, el("span", { lang: "ja", class: "word-ja" }, ...highlight(kana, target)), kanji ? el("span", { lang: "ja", class: "soft" }, kanji) : null),
+        el("p", { class: "soft" }, pt ? portuguese : english));
+      tools.replaceChildren(speakButton(kana, t("Listen")), ...(id ? [keep(id, kanji || kana, kana)] : []));
+    }
+    card.append(...(all.length > 1 ? [arrow("‹", t("Previous word"), -1)] : [el("span")]), body, ...(all.length > 1 ? [arrow("›", t("Next word"), 1)] : [el("span")]), tools);
+    show();
+    return card;
   }
 
   function keep(id, word, kana) {
@@ -134,12 +155,7 @@ export default async function kana(box, app) {
     return el("div", { class: "kana-hint" },
       el("p", { class: "hint-tip" }, tip[0]),
       tip[1] ? el("p", { class: "soft small" }, tip[1]) : null,
-      el("ul", { class: "hint-words" }, examples(c).map(([[id, kana, kanji, english, portuguese], target]) => el("li", { class: "hint-word" },
-        speakButton(kana, t("Listen")),
-        el("div", {},
-          el("p", {}, el("span", { lang: "ja", class: "hint-ja" }, ...highlight(kana, target)), kanji ? el("span", { lang: "ja", class: "soft" }, kanji) : null),
-          el("p", { class: "soft" }, pt ? portuguese : english)),
-        id ? keep(id, kanji || kana, kana) : null))));
+      wordCard(c));
   }
 
   function drawChart() {
@@ -186,6 +202,9 @@ export default async function kana(box, app) {
     const [c, romaji] = picked;
     last = c;
     const hintBox = el("div", { class: "hint-slot" });
+    // The answer stays in the box one types in, and the next kana waits for who looks at the words.
+    hintBox.addEventListener("mousedown", e => e.preventDefault());
+    hintBox.addEventListener("click", () => clearTimeout(timer));
     let hintOpen = false;
     const hintBtn = el("button", { type: "button", class: "hint-btn", "aria-expanded": "false", "aria-label": t("Hint"), title: t("Hint"), onclick: () => {
       hintOpen = !hintOpen;
@@ -211,10 +230,16 @@ export default async function kana(box, app) {
       if (answered) return ask();
       const typed = input.value.trim().toLowerCase();
       if (!typed) return;
+      // Neither right nor wrong: si is し in another system, but it does not sound like that.
+      if (typed === ALSO[c]) {
+        result.className = "result";
+        result.textContent = t("“{typed}” is another way to write it. Type it the way it sounds.", { typed });
+        return input.select();
+      }
       answered = true;
       input.readOnly = true;
       button.textContent = t("Next");
-      const right = typed === romaji || typed === ALSO[c];
+      const right = typed === romaji || typed === SAME[c];
       result.className = right ? "result" : "result error";
       react(right ? "joy" : "oops");
       if (right) {

@@ -624,7 +624,8 @@ progress::-moz-progress-bar{background:var(--mint);border-radius:7px}
   #nav li a[aria-current=page] .due{box-shadow:0 0 0 2px var(--c)}
   .sync{padding:0;text-align:center;font-size:11px}
   .practice{grid-template-columns:minmax(0,1fr);gap:28px}
-  .today{grid-template-columns:repeat(auto-fit,minmax(220px,1fr))}
+  /* The two groups share the whole width: a third column that fits would stay empty. */
+  .today{grid-template-columns:repeat(2,minmax(0,1fr))}
   .today h2,.sitting{grid-column:1/-1}
   .setting{grid-template-columns:minmax(0,1fr)}
 }
@@ -715,6 +716,7 @@ progress::-moz-progress-bar{background:var(--mint);border-radius:7px}
   .grades button>:first-child{font-size:16px}
   .grades button>:nth-child(2){font-size:13px}
   .grades .when{font-size:12px}
+  .today{grid-template-columns:repeat(auto-fit,minmax(min(220px,100%),1fr))}
   .figures div{min-height:124px}
   .figures dd{font-size:27px}
   .word-row .headword{font-size:18px}

@@ -50,8 +50,9 @@ Writers replace a file (write to a temporary name, then rename) or append one wh
   - `theme`: `grape`, `tako`, `matcha`, `milk` or `plain`.
   - `language`: `en` or `pt` (Brazilian Portuguese); missing or unknown means `en`. The worker and the
     programs under it write English; the overlay translates where it shows (`overlay/words.blood`). Meanings and line translations stay English.
-- `models/sugoi/`: the optional translation model (`model.bin` in 8 bits, see `yomibento/shrink.py`). `models/ocr/`: `det.onnx`, `rec.onnx`,
-  `dict.txt` (PP-OCRv6 small). `models/ipadic.bin`. `lib/`: ONNX Runtime and CTranslate2.
+- `models/sugoi/`: the optional translation model (`model.bin` in 8 bits, see `yomibento/shrink.py`). `models/ocr/`: `det.onnx`, `rec.onnx` and `dict.txt`
+  (PP-OCRv6 small), `comic.onnx` and `comic.txt` (PP-OCRv6 manga, for drawn letters that the small one is unsure of), `large.onnx`
+  (the manga detector, for large ones: a second search at half the size). `models/ipadic.bin`. `lib/`: ONNX Runtime and CTranslate2.
   `models.py` downloads all of these, by address and checksum.
 
 ## The overlay: one program, `yomibento`

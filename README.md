@@ -164,7 +164,8 @@ GitHub Actions runs everything on each change, and tries the Overlay on a real d
 ## Licence and credits
 
 The code is MIT ([LICENSE](LICENSE)). What the installer downloads has licences of its own: the Sugoi V4 translation model
-(**non-commercial use only**), PP-OCRv6 (Apache 2.0, PaddleOCR), Kokoro-82M for offline Japanese word pronunciation (Apache 2.0),
+(**non-commercial use only**), PP-OCRv6 (Apache 2.0, PaddleOCR, and
+[its manga-trained models](https://huggingface.co/Kellenok/PP-OCRv6_manga) by Kellenok), Kokoro-82M for offline Japanese word pronunciation (Apache 2.0),
 isolated kana recordings from [just-gojuon](https://github.com/veardk/just-gojuon) (MIT), and the JMdict and KANJIDIC2 dictionaries
 (CC BY-SA 4.0, EDRDG), from [jmdict-simplified](https://github.com/scriptin/jmdict-simplified).
 

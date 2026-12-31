@@ -1,5 +1,5 @@
 // Level, language, the online copy and the learner's own data.
-import { api, el, heading, msg, pair, plural, segmented, t, toast, told } from "./common.js";
+import { api, el, heading, msg, pair, plural, pronounce, segmented, t, toast, told } from "./common.js";
 import { levelChoice } from "./levels.js";
 
 // The overlay has the same themes under the same names. One choice counts everywhere: here, there and in the online copy.
@@ -10,6 +10,10 @@ const THEMES = [
   ["milk", msg("Milk"), msg("Light all day, with ink letters.")],
   ["plain", msg("Plain"), msg("Calm and dark.")],
 ];
+
+// Kokoro's Japanese voices, and the sentence each one introduces itself with.
+const VOICES = { jf_alpha: msg("Woman 1"), jf_gongitsune: msg("Woman 2"), jf_nezumi: msg("Woman 3"), jf_tebukuro: msg("Woman 4"), jm_kumo: msg("Man") };
+const SAMPLE = "こんにちは。よろしくおねがいします。";
 
 const SOURCES = [
   [msg("Dictionary"), msg("JMdict and KANJIDIC2, by the Electronic Dictionary Research and Development Group, CC BY-SA 4.0.")],
@@ -92,6 +96,20 @@ export default async function settings(box, app) {
     LANGUAGES.forEach(([, , tag], i) => choice.children[i].lang = tag);
     return section(t("Language"), "言語", choice,
       el("p", { class: "soft" }, t("Dictionary meanings and line translations stay in English, like their sources.")));
+  }
+
+  // Choosing a voice lets it speak, so that it is chosen by ear.
+  function voices() {
+    const choose = async voice => {
+      await set({ voice });
+      const pressed = box.querySelector(".voices [aria-pressed=true]");
+      pressed?.focus({ preventScroll: true });
+      pronounce(SAMPLE, pressed);
+    };
+    return section(t("Voice"), "声",
+      el("div", { class: "looks voices", role: "group", "aria-label": t("Voice") }, s.voices.map(id =>
+        el("button", { type: "button", "aria-pressed": String(id === s.voice), onclick: () => choose(id) }, t(VOICES[id])))),
+      el("p", { class: "soft" }, t("Says the words and lines, here and in the overlay.")));
   }
 
   // What came of the new shortcut stands beside it.
@@ -233,6 +251,7 @@ export default async function settings(box, app) {
       section(t("Your level"), "レベル", levelChoice(s.level, level => set({ level }))),
       languages(),
       looks(),
+      s.voices.length > 1 ? voices() : null,
       computer?.listens ? keys() : null,
       hosted ? null : starts(),
       hosted ? section(t("Online copy"), "同期", el("p", {}, el("b", {}, t("Version {version}", { version: app.state.version })))) : online(),

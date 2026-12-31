@@ -45,7 +45,7 @@ Writers replace a file (write to a temporary name, then rename) or append one wh
 - `shortcut.wait`: there for the few seconds in which Study's settings wait for a new shortcut: since when (ms). The old shortcut, pressed
   then, adds ` pressed` instead of reading the screen, and Study says that it is already the one.
 - `shared.json`: the theme and the language, which are one choice for the overlay, Study and the online copy. Both programs read and replace it:
-  `{"theme":"grape","theme_at":0,"language":"en","language_at":0}`. `_at` is when it was chosen (ms); syncing sends both, and Study's level, and
+  `{"theme":"grape","theme_at":0,"language":"en","language_at":0}`. `_at` is when it was chosen (ms); syncing sends both, and Study's level and voice, and
   the latest choice wins. Study sees a change within a second, the overlay at its next reading. Missing (before 0.1.1): each program's old choice.
   - `theme`: `grape`, `tako`, `matcha`, `milk` or `plain`.
   - `language`: `en` or `pt` (Brazilian Portuguese); missing or unknown means `en`. The worker and the

@@ -48,6 +48,7 @@ pub shareable extern service Xlib {
     fn ungrab_key(d: Display, code: i32, mods: u32, w: u64) -> i32 = "XUngrabKey"
     fn string_to_keysym(name: std.ffi.CStr) -> u64 = "XStringToKeysym"
     fn keysym_to_code(d: Display, sym: u64) -> u8 = "XKeysymToKeycode"
+    fn send_event(d: Display, w: u64, propagate: i32, mask: i64, @ptr ev: [u8]) -> i32 = "XSendEvent"
     fn font_cursor(d: Display, shape: u32) -> u64 = "XCreateFontCursor"
     fn define_cursor(d: Display, w: u64, cursor: u64) -> i32 = "XDefineCursor"
     fn monitors(d: Display, w: u64, active: i32, mut n: i32) -> Option<std.ffi.Ptr<u8>> = "XRRGetMonitors"
@@ -147,7 +148,9 @@ pub fn Conn.next(c: Conn, mut e: Event) -> bool needs { Xlib } {
 @derive(Copy)
 pub struct Win { pub id: u64, priv gc: u64, priv depth: i32, priv visual: u64, priv hand: bool }
 
-pub fn Conn.window(c: Conn, title: str, x: i32, y: i32, w: u64, h: u64) -> Win needs { Xlib } {
+///
+/// A `common` one is like any other program's, so that it can have the keyboard.
+pub fn Conn.window(c: Conn, title: str, x: i32, y: i32, w: u64, h: u64, common: bool) -> Win needs { Xlib } {
     let alpha = c.argb != 0
     let depth = if alpha { 32 } else { Xlib.default_depth(c.d, c.screen) }
     let visual = if alpha { c.argb } else { Xlib.default_visual(c.d, c.screen) }
@@ -155,11 +158,22 @@ pub fn Conn.window(c: Conn, title: str, x: i32, y: i32, w: u64, h: u64) -> Win n
     std.bytes.store_u32_le(mut attrs.items, 32, 1)
     // Key press, button press and release, leave, motion, exposure.
     std.bytes.store_u64_le(mut attrs.items, 72, 0x1 | 0x4 | 0x8 | 0x20 | 0x40 | 0x8000)
-    std.bytes.store_u32_le(mut attrs.items, 88, 1)
+    std.bytes.store_u32_le(mut attrs.items, 88, if common { 0 } else { 1 })
     std.bytes.store_u64_le(mut attrs.items, 96, if alpha { c.argb_map } else { Xlib.default_colormap(c.d, c.screen) })
     let id = Xlib.create_window(c.d, c.root, x, y, w.to_u32(), h.to_u32(), 0, depth, 1, visual, 8 | 16 | 512 | 2048 | 8192, attrs.view_of())
     c.set_text(id, "_NET_WM_NAME", atom(c.d, "UTF8_STRING"), title)
     c.set_text(id, "WM_CLASS", 31, "yomibento\0yomibento\0")
+    if common {
+        // No frame, and no place among the open windows.
+        let bare = std.bytes.Bytes.new()
+        for n in [2u64, 0, 0, 0, 0] { bare.push_u64_le(n) }
+        let _ = Xlib.change_property(c.d, id, atom(c.d, "_MOTIF_WM_HINTS"), atom(c.d, "_MOTIF_WM_HINTS"), 32, 0, bare.view_of(), 5)
+        let away = std.bytes.Bytes.new()
+        away.push_u64_le(atom(c.d, "_NET_WM_STATE_SKIP_TASKBAR"))
+        away.push_u64_le(atom(c.d, "_NET_WM_STATE_SKIP_PAGER"))
+        let _ = Xlib.change_property(c.d, id, atom(c.d, "_NET_WM_STATE"), 4, 32, 0, away.view_of(), 2)
+        return Win { id, gc: Xlib.create_gc(c.d, id, 0, 0), depth, visual, hand: false }
+    }
     // Keeps the desktop's popup fade from lingering in the picture taken after hiding.
     let kind = std.bytes.Bytes.new()
     kind.push_u64_le(atom(c.d, "_KDE_NET_WM_WINDOW_TYPE_ON_SCREEN_DISPLAY"))
@@ -173,6 +187,20 @@ priv fn Conn.set_text(c: Conn, w: u64, prop: str, kind: u64, text: str) needs { 
 }
 
 pub fn Conn.show(c: Conn, w: Win) needs { Xlib } { let _ = Xlib.map_raised(c.d, w.id) }
+
+/// Asks the desktop to put this window in front, with the keyboard.
+pub fn Conn.to_front(c: Conn, w: Win) needs { Xlib } {
+    // A ClientMessage to the root window; 2 says that the user asked for it.
+    let ev = Vec.filled<u8>(192, 0)
+    std.bytes.store_u32_le(mut ev.items, 0, 33)
+    std.bytes.store_u64_le(mut ev.items, 32, w.id)
+    std.bytes.store_u64_le(mut ev.items, 40, atom(c.d, "_NET_ACTIVE_WINDOW"))
+    std.bytes.store_u32_le(mut ev.items, 48, 32)
+    std.bytes.store_u64_le(mut ev.items, 56, 2)
+    let _ = Xlib.sync(c.d, 0)
+    let _ = Xlib.send_event(c.d, c.root, 0, 0x180000, ev.view_of())
+    let _ = Xlib.sync(c.d, 0)
+}
 
 pub fn Conn.place(c: Conn, w: Win, x: i32, y: i32, wd: u64, ht: u64) needs { Xlib } {
     let _ = Xlib.move_resize(c.d, w.id, x, y, wd.to_u32(), ht.to_u32())
@@ -286,7 +314,13 @@ pub fn Conn.present(c: Conn, w: Win, pixels: [u32], width: u64, height: u64) nee
 pub struct Area { pub x: i32, pub y: i32, pub w: i32, pub h: i32 }
 
 /// `scale` as the system says it, or 0 when it is found out another way.
-pub struct Monitor { pub name: str, pub area: Area, pub scale: f64 = 0.0 }
+pub struct Monitor {
+    pub name: str
+    pub area: Area
+    pub scale: f64 = 0.0
+    /// What people call it, or empty.
+    pub title: str = ""
+}
 
 /// Every monitor with its output name, or the whole screen without RandR. Never empty.
 pub fn Conn.monitors(c: Conn) -> Vec<Monitor> needs { Xlib, std.Unsafe } {

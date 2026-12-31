@@ -265,7 +265,7 @@ test "a choice on the settings page is kept, and Done goes back to the line" {
 
 test "an unplugged monitor stays in the list while it is chosen" {
     let v = View.new()
-    v.monitors = ["DP-1", "DP-2"]
+    v.monitors = sockets(["DP-1", "DP-2"])
     assert monitor_choices(v).len() == 3
     v.prefs.monitor = "HDMI-1"
     assert monitor_choices(v).len() == 4
@@ -289,13 +289,13 @@ test "the settings page stays inside the strip, with every choice in reach" {
         let fonts = Fonts.fake()
         let v = View.new()
         v.settings = true
-        v.monitors = ["DP-1", "HDMI-A-1"]
+        v.monitors = sockets(["DP-1", "HDMI-A-1"])
         let widths: Vec<i64> = [1400, 420]
         for widest in widths {
             let s = layout(v, mut fonts, 1.0, widest, .Some(true))
             assert s.width <= widest
-            // Languages 2, readings 4, translation 3, monitors 3, themes 5, sizes 3, pause, one shortcut, Done.
-            assert s.hits.len() == 23
+            // Languages 2, readings 4, translation 3, monitors 3, themes 5, sizes 3, pause, one shortcut, startup, Done and Study.
+            assert s.hits.len() == 25
             for h in s.hits { assert h.x >= 0 && h.y >= 0 && h.y + h.h <= s.height }
         }
     }
@@ -471,7 +471,7 @@ test "on a short screen the settings scroll between their title and Done, which 
         let fonts = Fonts.fake()
         let v = View.new()
         v.settings = true
-        v.monitors = ["DP-1", "HDMI-A-1"]
+        v.monitors = sockets(["DP-1", "HDMI-A-1"])
         v.problem = "Another program already uses Meta+E."
         let s = layout(v, mut fonts, 1.0, 1232, .Some(true))
         let room = 672
@@ -847,5 +847,55 @@ test "stepping through the meanings keeps the strip as tall and the arrows in si
             // Not among what scrolls.
             for h in first.hits { if h.act is .Page(_) { assert h.y >= at } }
         }
+    }
+}
+
+fn sockets(names: Vec<str>) -> Vec<Monitor> { [Monitor { name: n.clone(), area: Area { x: 0, y: 0, w: 1920, h: 1080 } } for n in names] }
+
+test "monitors are called what is written on them, and told apart by their socket" {
+    let v = View.new()
+    v.monitors = sockets(["DP-3", "DP-2", "HDMI-1"])
+    v.monitors[0].title = "VG279"
+    v.monitors[1].title = "VG279"
+    let all = monitor_choices(v)
+    assert all[1].name == "VG279 (DP-3)" && all[2].name == "VG279 (DP-2)" && all[3].name == "HDMI-1"
+    v.monitors[1].title = "LG FULL HD"
+    let other = monitor_choices(v)
+    assert other[1].name == "VG279" && other[2].name == "LG FULL HD" && other[2].value == "DP-2"
+    let edid = Vec.filled<u8>(128, 0)
+    edid[54] = 2
+    edid[75] = 0xFC
+    let name = std.bytes.of_str("LG FULL HD\n  ")
+    for i in 0..name.len() { edid[77 + i] = name[i] }
+    assert edid_name(edid.view_of()) == "LG FULL HD"
+    assert edid_name([]).is_empty() && edid_name(Vec.filled<u8>(128, 0).view_of()).is_empty()
+}
+
+test "a shortcut is the same one in the words of KDE and GNOME" {
+    assert qt_key("Ctrl+Alt+J") == 201326666 && qt_key("Ctrl+Alt+Shift+J") == 234881098
+    for keys in ["Ctrl+Alt+J", "Alt+Shift+7", "Meta+space", "F9", "Ctrl+F12", "Ctrl+Alt+Shift+Meta+K"] {
+        assert from_qt_key(qt_key(keys)) == keys
+        assert from_gtk_key(gtk_key(keys)) == keys
+    }
+    assert gtk_key("Ctrl+Alt+J") == "<Ctrl><Alt>j" && from_gtk_key("<Primary><Alt>j") == "Ctrl+Alt+J"
+    assert qt_key("Ctrl+Nothing") == 0 && from_qt_key(0).is_empty() && from_gtk_key("").is_empty()
+}
+
+test "a notice and an open strip offer Study" {
+    provide { FreeType, Native, std.Unsafe } {
+        let fonts = Fonts.fake()
+        let v = View.new()
+        v.show_message(.Notice, "Yomibento is already running.")
+        v.off_button = true
+        for lang in ["en", "pt"] {
+            v.prefs.language = lang.clone()
+            let widths: Vec<i64> = [1400, 420]
+            for widest in widths {
+                let s = layout(v, mut fonts, 1.0, widest, .Some(true))
+                assert offers(s.hits, .Study) && offers(s.hits, .Off)
+                for h in s.hits { assert h.x + h.w <= s.width - 16 || widest == 420 }
+            }
+        }
+        assert offers(layout(shown(), mut fonts, 1.0, 1400, .Some(true)).fixed_hits, .Study)
     }
 }

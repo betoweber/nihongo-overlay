@@ -7,14 +7,14 @@ pub enum Phase { Notice, Reading, Shown, Failed }
 @derive(Copy, Eq)
 pub enum Act {
     Word(u64), Save, Say, Page(u64), Reveal, Others, Block(u64), Menu, Study, Off, Close, Recapture,
-    Settings, Language(u64), Reading(u64), Translation(u64), Monitor(u64), Theme(u64), Size(u64), Freeze, Key(u64), Done,
+    Settings, Language(u64), Reading(u64), Translation(u64), Monitor(u64), Theme(u64), Size(u64), Freeze, Key(u64), Startup, Done,
     /// The text before or after this one on the screen, and the strip back to where it goes by itself.
     Up, Down, Unplace
 }
 
 /// What a click asks the program to do beyond redrawing. `Keep` is for changed settings, `Listen` for
 /// the keys of a new shortcut.
-pub enum Effect { Redraw, Close, Recapture, Study, Off, Settings, Keep, Listen, Analyze(str), Save { entry: i64, word: str }, Say(str) }
+pub enum Effect { Redraw, Close, Recapture, Study, Off, Settings, Keep, Listen, Startup, Analyze(str), Save { entry: i64, word: str }, Say(str) }
 
 pub struct View {
     pub phase: Phase = .Notice
@@ -38,8 +38,12 @@ pub struct View {
     /// The settings in use, and whether their page is what the strip shows.
     pub prefs: Settings = Settings {}
     pub settings: bool = false
-    pub monitors: Vec<str> = []
+    pub monitors: Vec<Monitor> = []
     pub keys: Keys = .Ours
+    /// The shortcut as whoever listens for it has it; empty for none, or one we cannot name.
+    pub key: str = ""
+    /// Whether the overlay starts with the computer.
+    pub starts: bool = false
     /// The shortcut being changed: 0 to read, 1 to show or hide.
     pub listening: Option<u64>
     /// What went wrong on the settings page.
@@ -199,6 +203,7 @@ pub fn View.act(mut v: View, act: Act) -> Effect {
             v.prefs.freeze = !v.prefs.freeze
             return .Keep
         }
+        .Startup => return .Startup
         .Key(which) => {
             v.listening = .Some(which)
             return .Listen

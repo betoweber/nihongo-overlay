@@ -61,6 +61,8 @@ pub struct App {
     /// The lines of this reading that Study has been given, and the last one before it.
     pub logged: Vec<str> = []
     pub game: Game
+    /// What the game in front is known by, if it may be paused at all.
+    pub playing: Option<str>
     pub quit: bool = false
     pub debounce: Debounce
     /// Which shortcuts are ours: 0 reads, 1 toggles.
@@ -441,7 +443,11 @@ pub fn App.close(mut a: App) needs { Host } {
     if !a.image.is_empty() { remove_file(a.image) }
     a.image = ""
     a.was = .None
-    if a.view.phase == .Shown { let _ = tell_introduction(a.data, "closed") }
+    if a.view.phase == .Shown {
+        let _ = tell_introduction(a.data, "closed")
+        // No answer is a no. The menu still has it.
+        if a.view.pausing == .Ask && a.playing is .Some(id) { let _ = keep_pause(a.data, id, false) }
+    }
     a.until = 0
     a.hide()
     let voice = a.view.voice
@@ -480,6 +486,8 @@ priv fn App.read_after(mut a: App, again: bool, was: Option<str>) needs { Host }
     }
     a.load_settings()
     let shown = a.stage.is_shown()
+    // Another picture of the same is no answer to the question.
+    if again && was.is_none() && a.view.pausing == .Ask { a.view.pausing = .Nothing }
     a.close()
     a.was = was.clone()
     if a.logged.len() > 1 { a.logged = [a.logged[a.logged.len() - 1].clone()] }
@@ -528,13 +536,41 @@ priv fn App.read_after(mut a: App, again: bool, was: Option<str>) needs { Host }
 
 priv const HELD: str = "The game holds the mouse, so it was not paused."
 
-/// Stops the game, if the settings say so. True when it was left alone: a game holding the pointer would
-/// keep the strip from being clicked once stopped.
+/// Stops the game, if the settings say so and the person said yes to this one: a game that is played online would lose
+/// its connection. True when it was left alone: a game holding the pointer would keep the strip from being clicked once
+/// stopped.
 priv fn App.pause(mut a: App) -> bool needs { Host } {
-    if !a.settings.freeze { return false }
-    if a.stage.pointer_held() { return true }
-    a.game.freeze()
-    false
+    a.view.pausing = .Nothing
+    a.playing = if a.settings.freeze { game_in_front() } else { .None }
+    let .Some(id) = a.playing.clone() else { return false }
+    let held = a.stage.pointer_held()
+    match may_pause(a.data, id) {
+        .None => {
+            // Nobody could click the answer.
+            if !held { a.view.pausing = .Ask }
+            return false
+        }
+        .Some(false) => {
+            a.view.pausing = .No
+            return false
+        }
+        .Some(true) => a.view.pausing = .Yes
+    }
+    if !held { a.game.freeze(id) }
+    held
+}
+
+/// The answer to whether this game is paused, which counts from now on.
+priv fn App.decide(mut a: App, yes: bool) needs { Host } {
+    let .Some(id) = a.playing.clone() else { return }
+    if !keep_pause(a.data, id, yes) {
+        a.view.note = "The answer could not be saved. Is the disk full?"
+        return
+    }
+    a.view.pausing = if yes { .Yes } else { .No }
+    if !yes { a.game.resume() }
+    else if a.stage.pointer_held() { a.view.note = HELD }
+    else { a.game.freeze(id) }
 }
 
 priv fn has_models(data: str) -> bool needs { Host } {
@@ -658,6 +694,10 @@ priv fn App.click(mut a: App, x: i64, y: i64) needs { Host } {
             a.whole = true
             a.read(true)
         }
+        .Pause(yes) => {
+            a.decide(yes)
+            a.draw()
+        }
         .Off => a.quit = true
         .Study => {
             // The strip would lie over Study's window.
@@ -747,7 +787,10 @@ priv fn App.open_settings(mut a: App) needs { Host } {
 priv fn App.keep_settings(mut a: App) needs { Host } {
     a.view.problem = if save_settings(a.data, a.settings, a.view.prefs, now_ms()) { "" } else { "The settings could not be saved. Is the disk full?" }
     // Nobody who just turned it off expects the game to stay still.
-    if a.settings.freeze && !a.view.prefs.freeze { a.game.resume() }
+    if a.settings.freeze && !a.view.prefs.freeze {
+        a.game.resume()
+        a.view.pausing = .Nothing
+    }
     let before = a.settings.clone()
     a.settings = a.view.prefs.clone()
     if before.place != a.settings.place || before.size != a.settings.size {

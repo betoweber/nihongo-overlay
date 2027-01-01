@@ -17,16 +17,23 @@ pub enum Act {
     /// Yes to the shortcut that is offered.
     Switch,
     /// Read all of the screen and not only the window in front.
-    Whole
+    Whole,
+    /// Whether this game is paused while the strip is open.
+    Pause(bool)
 }
 
 /// What a notice asks about the shortcut: the new one is offered, or somebody else has the one we want.
 @derive(Copy, Eq)
 pub enum Ask { Nothing, Offer, Taken }
 
+/// Whether the game in front is paused while the strip is open. `Ask`: nobody said yet, so it is not.
+/// `Nothing`: it cannot be, or the settings say that none is.
+@derive(Copy, Eq)
+pub enum Pausing { Nothing, Ask, Yes, No }
+
 /// What a click asks the program to do beyond redrawing. `Keep` is for changed settings, `Listen` for
 /// the keys of a new shortcut.
-pub enum Effect { Redraw, Close, Recapture, Study, Off, Settings, Keep, Listen, Startup, Analyze(str), Save { entry: i64, word: str }, Say(str), Copy(str), Report, Switch, Whole }
+pub enum Effect { Redraw, Close, Recapture, Study, Off, Settings, Keep, Listen, Startup, Analyze(str), Save { entry: i64, word: str }, Say(str), Copy(str), Report, Switch, Whole, Pause(bool) }
 
 pub struct View {
     pub phase: Phase = .Notice
@@ -35,6 +42,7 @@ pub struct View {
     pub ask: Ask = .Nothing
     /// Whether only the window in front was read, and there is more on the screen.
     pub partly: bool = false
+    pub pausing: Pausing = .Nothing
     pub blocks: Vec<str> = []
     pub block: u64 = 0
     /// The blocks' numbers from the top of the screen to its bottom; empty when theirs is that order.
@@ -358,6 +366,7 @@ priv fn View.done(mut v: View, act: Act) -> Effect {
         .Report => return .Report
         .Switch => return .Switch
         .Whole => return .Whole
+        .Pause(yes) => return .Pause(yes)
         .Off => return .Off
         .Close => return .Close
         .Recapture => return .Recapture

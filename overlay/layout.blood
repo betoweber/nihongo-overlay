@@ -470,6 +470,9 @@ priv const MENU_ROW: i64 = 40
 priv fn menu_entries(v: View, c: Colors) -> Vec<(str, Act, u32)> {
     let entries: Vec<(str, Act, u32)> = [("Settings  設定", .Settings, c.noun), ("Report a problem  報告", .Report, c.other)]
     if v.partly && v.phase == .Shown { entries.push(("Read the whole screen  全画面", .Whole, c.primary)) }
+    if v.pausing != .Nothing {
+        entries.push(if v.pausing == .Yes { ("Don't pause this game  一時停止", Act.Pause(false), c.good) } else { ("Pause this game  一時停止", Act.Pause(true), c.good) })
+    }
     if !v.prefs.place.is_empty() { entries.push(("Reset position  位置", .Unplace, c.particle)) }
     entries.push(("Quit Ukiwa  終了", .Off, c.verb))
     move entries
@@ -734,6 +737,40 @@ priv fn Page.head(mut g: Page, v: View, mut fonts: Fonts) needs { Letters } {
         g.y += g.p(8)
         g.wrapped(mut fonts, g.pad, g.inner, 22, 15, g.c.warn, g.say(v.note))
     }
+    if v.pausing == .Ask { g.ask_pause(mut fonts) }
+}
+
+/// Once for each game: whether it may be paused. Beside the two answers, or over them where that is too narrow.
+priv fn Page.ask_pause(mut g: Page, mut fonts: Fonts) needs { Letters } {
+    let text = g.say("Pause this game while you read? Only if it is offline.")
+    let px = g.size(15)
+    let answers: [(str, bool); 2] = [("はい", true), ("いいえ", false)]
+    let wide = g.p(52) + fonts.width(answers[1].0, g.size(17))
+    let buttons = wide * 2 + g.p(8)
+    let beside = fonts.width(text, px) + g.p(16) + buttons <= g.inner
+    g.y += g.p(10)
+    let x = if beside { g.pad + g.inner - buttons } else { g.pad }
+    if beside { g.text(g.pad, g.y + g.p(21), px, g.c.ink, text) }
+    else {
+        g.wrapped(mut fonts, g.pad, g.inner, 22, 15, g.c.ink, text)
+        g.y += g.p(6)
+    }
+    let h = g.p(32)
+    let thick = std.num.max(g.p(2), 2)
+    for (said, yes) in answers {
+        g.fill(x, g.y, wide, h, h / 2, g.c.card)
+        let at = x + (wide - g.p(20) - fonts.width(said, g.size(17))) / 2
+        let y = g.y + h / 2
+        // A tick or a cross, 12 wide.
+        let line: [(i64, i64); 4] = if yes { [(0, 0), (4, 4), (4, 4), (12, -4)] } else { [(1, -5), (11, 5), (11, -5), (1, 5)] }
+        for i in 0..2 {
+            g.scene.items.push(.Stroke { x0: at + g.p(line[i * 2].0), y0: y + g.p(line[i * 2].1), x1: at + g.p(line[i * 2 + 1].0), y1: y + g.p(line[i * 2 + 1].1), width: thick, color: g.c.ink })
+        }
+        g.text(at + g.p(20), g.y + g.p(22), g.size(17), g.c.ink, said)
+        g.scene.hits.push(Hit { x, y: g.y, w: wide, h, act: .Pause(yes) })
+        x += wide + g.p(8)
+    }
+    g.y += h
 }
 
 /// The picked word on a sheet of its own, beside the text, which stays where it is. It is as tall as the page it

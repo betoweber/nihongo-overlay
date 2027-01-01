@@ -44,8 +44,10 @@ Writers replace a file (write to a temporary name, then rename) or append one wh
     monitor being read. A strip dragged to another monitor stays there only while it is open. Empty while it places itself, next to the text it reads.
   - `read_key`: the shortcut, where the overlay listens for it itself. Until 0.3.0 it was `Ctrl+Alt+J`, and `install.py` writes that one down for
     whoever had the overlay before. `offered`: they were offered the new one, which happens once, or chose one since.
-  - `freeze`: stop the game while the strip is open. Off by default.
+  - `freeze`: stop games while the strip is open, those with a yes in `programs.json`. Off by default.
   - `introduced`: the overlay, started first by somebody who never used Study, opened Study once, where the introduction is.
+- `programs.json`: only the overlay reads and writes it, and it never leaves the computer: `{"programs":[{"id":"…","pause":true}]}`, whether each game
+  may be paused. `id` says which program it is (`desktop/program.blood`).
 - `shortcut.wait`: there for the few seconds in which Study's settings wait for a new shortcut: since when (ms). The old shortcut, pressed
   then, adds ` pressed` instead of reading the screen, and Study says that it is already the one.
 - `intro.wait`: there while the introduction in Study goes on: since when (ms), and what the overlay did last: ` ready`, ` taken` (another
@@ -167,7 +169,10 @@ in the cask. The page says what `CHANGELOG.md` says about the version.
 
 ## Freezing the game
 
-Only when `freeze` is on (the overlay's settings page), only the process of the active full-screen window, never a desktop, browser or our own process. The game always resumes:
+Only when `freeze` is on (the overlay's settings page), only the process of the active full-screen window, never a desktop, browser or our own process, and only
+a game with a yes of its own. The strip asks the first time, without pausing; no answer is a no, and its menu changes it. A game is told from others by its file,
+with Steam's number, the prefix and the `.exe` under Wine, or what Java, Python or an emulator runs; what cannot be told is never stopped. Nor is a game with a
+known guard against cheating beside its files. Whether a game is played online is not guessed. The game always resumes:
 when the strip closes, when the overlay ends or crashes (a small guard process resumes it), and after 5 minutes at most.
 
 ## Rules

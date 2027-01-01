@@ -12,6 +12,7 @@
 #include <sys/file.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
+#include <sys/sysctl.h>
 #include <sys/un.h>
 #include <sys/wait.h>
 #include <time.h>
@@ -306,10 +307,32 @@ int64_t yomibento_shell_front(char *out, size_t size) {
             break;
         }
         if (list) CFRelease(list);
-        NSString *name = app.executableURL.lastPathComponent ?: @"";
+        NSString *name = app.executableURL.path ?: @"";
         return put(out, size, [NSString stringWithFormat:@"%d\t%@\t%d\t%@\t%d %d %d %d", app.processIdentifier, name_of(on), covers, name,
                          (int)(at.origin.x * 10000), (int)(at.origin.y * 10000), (int)(at.size.width * 10000), (int)(at.size.height * 10000)].UTF8String);
     }
+}
+
+int64_t yomibento_shell_details(uint32_t pid, char *out, size_t size) {
+    int what[3] = {CTL_KERN, KERN_PROCARGS2, (int)pid}, count = 0;
+    size_t n = 1 << 20, at = 0;
+    char *all = malloc(n);
+    /* How many arguments, the file, NULs, and then the arguments and the environment, each with a NUL. */
+    if (all && !sysctl(what, 3, all, &n, 0, 0) && n > sizeof count) {
+        memcpy(&count, all, sizeof count);
+        size_t i = sizeof count;
+        while (i < n && all[i]) i++;
+        while (i < n && !all[i]) i++;
+        for (int k = 0; i < n && (k < count || all[i]); k++) {
+            size_t long_ = strnlen(all + i, n - i);
+            if (at + long_ + 2 > size) break;
+            if (k) out[at++] = k == count ? '\f' : '\n';
+            for (size_t c = 0; c < long_; c++) out[at++] = (unsigned char)all[i + c] < 32 ? ' ' : all[i + c];
+            i += long_ + 1;
+        }
+    }
+    free(all);
+    return (int64_t)at;
 }
 
 /* The strip */

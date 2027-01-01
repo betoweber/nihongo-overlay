@@ -211,14 +211,40 @@ int64_t yomibento_shell_front(char *out, size_t size) {
     DWORD length = MAX_PATH * 2;
     HANDLE p = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid);
     if (p) { QueryFullProcessImageNameW(p, 0, path, &length); CloseHandle(p); }
-    const wchar_t *slash = wcsrchr(path, '\\');
-    char name[256], screen[32], line[480];
-    narrow(slash ? slash + 1 : path, name, sizeof name);
+    char name[MAX_PATH * 6], screen[32], line[MAX_PATH * 6 + 200];
+    narrow(path, name, sizeof name);
     narrow(info.szDevice[0] == '\\' ? info.szDevice + 4 : info.szDevice, screen, sizeof screen);
     long wide = max(m.right - m.left, 1), tall = max(m.bottom - m.top, 1);
     snprintf(line, sizeof line, "%lu\t%s\t%d\t%s\t%ld %ld %ld %ld", pid, screen, covers, name, MulDiv(r.left - m.left, 10000, wide),
              MulDiv(r.top - m.top, 10000, tall), MulDiv(r.right - r.left, 10000, wide), MulDiv(r.bottom - r.top, 10000, tall));
     return put(out, size, line);
+}
+
+int64_t yomibento_shell_details(uint32_t pid, char *out, size_t size) {
+    typedef LONG(NTAPI *Ask)(HANDLE, int, void *, ULONG, ULONG *);
+    Ask ask = (Ask)(void *)GetProcAddress(GetModuleHandleW(L"ntdll"), "NtQueryInformationProcess");
+    HANDLE p = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid);
+    /* The system's own answer (ProcessCommandLineInformation): a length, its room, and where the text is. */
+    struct { USHORT length, room; wchar_t *text; } *told = calloc(1, 70000);
+    ULONG used = 0;
+    size_t at = 0;
+    if (ask && p && told && ask(p, 60, told, 69990, &used) >= 0 && told->text) {
+        int count = 0;
+        told->text[told->length / 2] = 0;
+        wchar_t **all = CommandLineToArgvW(told->text, &count);
+        for (int i = 0; all && i < count; i++) {
+            for (wchar_t *c = all[i]; *c; c++) if (*c < 32) *c = ' ';
+            int n = WideCharToMultiByte(CP_UTF8, 0, all[i], -1, 0, 0, 0, 0);
+            if (n <= 0 || at + (size_t)n + 1 > size) break;
+            if (at) out[at++] = '\n';
+            WideCharToMultiByte(CP_UTF8, 0, all[i], -1, out + at, n, 0, 0);
+            at += (size_t)n - 1;
+        }
+        if (all) LocalFree(all);
+    }
+    free(told);
+    if (p) CloseHandle(p);
+    return (int64_t)at;
 }
 
 /* The strip */

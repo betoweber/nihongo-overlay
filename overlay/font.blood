@@ -32,19 +32,36 @@ pub fn Fonts.fake() -> Fonts {
     Fonts { path: "", index: 0, library: 0, face: 0, size: 0, cache: Map.new(), fake: true }
 }
 
+/// The same code stands for a kanji and for the Chinese or Korean character, and some are drawn differently: 直 骨 海.
+/// A font for those countries has the kana too, so fontconfig may give it for Japanese. Its name tells.
+pub fn other_shapes(family: str) -> bool {
+    let name = "${family.lower().replace(",", " ")} "
+    for mark in [" kr ", " sc ", " tc ", " hk ", " hc ", " cn ", " tw ", "sans k ", "wenquanyi", "droid sans fallback", "nanum", "baekmuk", "ar pl "] {
+        if name.contains(mark) { return true }
+    }
+    false
+}
+
+/// Where a font is, which one of the file, and its name.
+priv fn matched(pattern: str) -> Option<(str, i64, str)> needs { std.sys.Process } {
+    let cmd = std.sys.command("fc-match")
+    std.sys.arg(mut cmd, "-f")
+    std.sys.arg(mut cmd, "%{index}\n%{file}\n%{family}")
+    std.sys.arg(mut cmd, pattern)
+    let found = try { std.sys.Process.run(cmd)?.stdout } catch { std.sys.IoError { .. } | std.sys.Nonzero { .. } => "" }
+    let parts = found.split("\n")
+    if parts.len() < 3 || parts[1].is_empty() { return .None }
+    .Some((parts[1].clone(), try { std.num.parse_i64(parts[0])? } catch { _ => 0 }, parts[2].clone()))
+}
+
 /// Asks fontconfig for the desktop's Japanese sans-serif.
 pub fn find_font() -> (str, i64) needs { std.sys.Fs, std.sys.Env, std.sys.Process } {
     if !(std.os.target() is .Linux) { return ("", 0) }
     if std.sys.Env.var("YOMIBENTO_FONT") is .Some(p) && !p.is_empty() { return (p.clone(), 0) }
-    let cmd = std.sys.command("fc-match")
-    std.sys.arg(mut cmd, "-f")
-    std.sys.arg(mut cmd, "%{index} %{file}")
-    std.sys.arg(mut cmd, "sans-serif:lang=ja:weight=regular")
-    let found = try { std.sys.Process.run(cmd)?.stdout } catch { std.sys.IoError { .. } | std.sys.Nonzero { .. } => "" }
-    let space = try { found.find(" ")? } catch { _ => 0 }
-    if space > 0 {
-        let index = try { std.num.parse_i64(found[0..space])? } catch { _ => 0 }
-        return (found[space + 1..found.len()].clone(), index)
+    if matched("sans-serif:lang=ja:weight=regular") is .Some((path, index, family)) {
+        if other_shapes(family) && matched("Noto Sans CJK JP,Source Han Sans JP,Source Han Sans,Noto Sans JP,BIZ UDPGothic,IPAexGothic,IPAPGothic,IPAGothic,TakaoPGothic,VL PGothic,sans-serif:lang=ja:weight=regular") is .Some(better)
+            && !other_shapes(better.2) { return (better.0.clone(), better.1) }
+        return (path.clone(), index)
     }
     for p in ["/usr/share/fonts/noto-cjk/NotoSansCJK-Regular.ttc", "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc"] {
         if std.sys.Fs.exists(p) ?? false { return (p.clone(), 0) }

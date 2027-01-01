@@ -921,6 +921,15 @@ test "a shortcut is the same one in the words of KDE and GNOME" {
     assert qt_key("Ctrl+Nothing") == 0 && from_qt_key(0).is_empty() && from_gtk_key("").is_empty()
 }
 
+test "a Korean or Chinese font is known by its name" {
+    for name in ["Noto Sans CJK KR,Noto Sans CJK KR Regular", "Noto Sans CJK SC", "Noto Serif CJK TC", "Noto Sans HK", "Source Han Sans K", "Source Han Sans CN", "WenQuanYi Micro Hei", "Droid Sans Fallback", "NanumGothic", "AR PL UMing CN"] {
+        assert other_shapes(name)
+    }
+    for name in ["Noto Sans CJK JP,Noto Sans CJK JP Regular", "Noto Sans JP", "Source Han Sans", "Source Han Sans HW", "IPAexGothic,IPAexゴシック", "TakaoPGothic", "VL PGothic", "M PLUS 1p", "BIZ UDPGothic", "Yu Gothic", "Migu 1P", "DejaVu Sans"] {
+        assert !other_shapes(name)
+    }
+}
+
 test "a notice and an open strip offer Study" {
     provide { FreeType, Native, std.Unsafe } {
         let fonts = Fonts.fake()

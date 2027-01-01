@@ -965,7 +965,8 @@ class Follows(unittest.TestCase):
         server = self.start(self.package("99.0.0", "raise SystemExit('the dictionary is of another form')"))
         self.assertEqual(self.say(server, "99.0.0")["update"], "updating")
         self.until(lambda: self.say(server, "99.0.0")["update"] == "rebuild")
-        self.assertEqual([f.name for f in self.program.iterdir()], ["failed"])
+        # It says so before it clears away what it tried.
+        self.until(lambda: [f.name for f in self.program.iterdir()] == ["failed"])
 
     def test_gives_up_on_a_version_that_does_not_start(self):
         with tarfile.open(fileobj=io.BytesIO(self.package("99.0.0", "raise SystemExit(3)"))) as archive:

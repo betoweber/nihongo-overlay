@@ -12,6 +12,8 @@ pub struct Request {
     pub top: i64 = 0
     pub wide: i64 = 0
     pub tall: i64 = 0
+    /// Read only this where it is on the picture: everything else there is left out.
+    pub only: str = ""
     pub text: str = ""
     pub translate: bool = false
 }
@@ -28,6 +30,7 @@ pub fn Request.parse(line: str) -> Request fails { std.json.Bad } {
         top: c.i64_or("top", 0)?,
         wide: c.i64_or("wide", 0)?,
         tall: c.i64_or("tall", 0)?,
+        only: c.str_or("only", "")?,
         text: c.str_or("text", "")?,
         translate: c.bool_or("translate", false)?,
     }

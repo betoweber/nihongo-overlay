@@ -522,7 +522,7 @@ priv fn App.read_after(mut a: App, again: bool, was: Option<str>) needs { Host }
     if held { a.view.note = HELD }
     a.scroll = 0
     if a.was.is_none() { a.draw() }
-    a.request = std.json.encode(ReadRequest { id: a.id, image: a.image.clone(), width: size.0, height: size.1, left: part[0], top: part[1], wide: part[2], tall: part[3], translate: a.settings.translation != "off" })
+    a.request = std.json.encode(ReadRequest { id: a.id, image: a.image.clone(), width: size.0, height: size.1, left: part[0], top: part[1], wide: part[2], tall: part[3], only: only_text(read_or_empty("${a.data}/intro.wait"), std.sys.Clock.wall().ns / 1_000_000), translate: a.settings.translation != "off" })
     a.ask()
 }
 

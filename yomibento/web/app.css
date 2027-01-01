@@ -615,7 +615,9 @@ main:has(.intro){padding:0}
 .intro-body .sub{max-width:31em;text-wrap:balance}
 .intro-body .helps{margin-top:28px}
 .intro-foot{display:flex;justify-content:center;align-items:center;min-height:60px}
-.intro-foot .primary{min-height:56px;min-width:260px;font-size:19px}
+.intro-foot .primary{min-height:56px;min-width:260px;font-size:21px}
+.captioned{display:grid;justify-items:center;gap:8px}
+.captioned small{font:600 15px/1.3 var(--round);color:var(--soft)}
 .mark{height:125px;margin-bottom:26px}
 .mark svg{display:block;width:380px;height:125px}
 /* The colours: the five, and under them light or dark. */
@@ -661,7 +663,8 @@ main:has(.intro){padding:0}
   .intro-body .helps{margin-top:16px}
   .mark,.mark svg{height:92px}
   .mark svg{width:280px}
-  .intro-foot .primary{width:100%;min-height:52px;font-size:17px}
+  .captioned{width:100%}
+  .intro-foot .primary{width:100%;min-height:52px;font-size:19px}
   .say{font-size:20px;padding:16px 18px}
   .todo li{padding-right:14px;font-size:14px}
   .won{padding:22px 40px 24px}

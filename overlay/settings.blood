@@ -125,6 +125,12 @@ pub fn introduction(text: str, step: str, now_ms: i64) -> Option<str> {
     .Some(move since)
 }
 
+/// The line of the introduction (`LINE` in yomibento/web/intro.js).
+priv const TEST_LINE: str = "勇者よ、この村を救ってくれないか。"
+
+/// The one text to read: the introduction's line while it goes on, and not the page around it. Otherwise nothing.
+pub fn only_text(text: str, now_ms: i64) -> str { if introduction(text, "", now_ms).is_some() { TEST_LINE.clone() } else { "" } }
+
 /// True when the introduction is there to hear it.
 pub fn tell_introduction(data: str, step: str) -> bool needs { Host } {
     let file = "$data/intro.wait"

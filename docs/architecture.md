@@ -111,8 +111,9 @@ Writers replace a file (write to a temporary name, then rename) or append one wh
 
 One JSON object a line on standard input and output. Logs go to standard error.
 
-- in `{"id":1,"op":"read","image":"/run/user/…/yomibento.rgba","width":1920,"height":1080,"translate":true,"left":0,"top":0,"wide":0,"tall":0}` (the worker deletes the file after loading it;
-  the last four are the window to read, in pixels, and all of the picture without a width)
+- in `{"id":1,"op":"read","image":"/run/user/…/yomibento.rgba","width":1920,"height":1080,"translate":true,"left":0,"top":0,"wide":0,"tall":0,"only":""}` (the worker deletes the file after loading it;
+  the four numbers are the window to read, in pixels, and all of the picture without a width; `only`, which the introduction uses, is the one text
+  to answer with where it is on the picture)
 - in `{"id":2,"op":"analyze","text":"…","translate":true}`, `{"id":3,"op":"translate","text":"…"}`
 - out, in order, all with the `id`:
   - `{"event":"blocks","blocks":["the most likely dialogue","other text on screen",…],"boxes":[[x,y,width,height],…],"lines":[[[x,y,width,height],…],…]}`

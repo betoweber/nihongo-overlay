@@ -104,7 +104,8 @@ export default function introduction(main, app, end) {
   /* What is on the screen */
 
   const title = (jp, text) => [el("h1", { tabindex: -1 }, ja(jp)), el("p", { class: "in" }, text)];
-  const big = (jp, text, run) => el("button", { type: "button", class: "primary", onclick: run }, pair(jp, text));
+  // The Japanese in the button, and what it means under it, as under a picture.
+  const big = (jp, text, run) => el("div", { class: "captioned" }, el("button", { type: "button", class: "primary", "aria-label": text, title: text, onclick: run }, ja(jp)), el("small", { "aria-hidden": "true" }, text));
   const looks = () => el("div", { class: "looks-small" }, looksChoice(app.state, async changes => {
     const at = [...main.querySelectorAll(".looks-small button")].indexOf(document.activeElement);
     app.dress({ ...app.state, ...changes });

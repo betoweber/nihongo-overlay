@@ -1,0 +1,11 @@
+kana-words.json, the example words for the kana
+
+Words, readings, numbers and English meanings come from JMdict, the property of the Electronic Dictionary
+Research and Development Group (EDRDG), and are used in conformance with the Group's licence.
+We chose the words, shortened the meanings and added the Portuguese ones.
+
+https://www.edrdg.org/wiki/index.php/JMdict-EDICT_Dictionary_Project
+https://www.edrdg.org/edrdg/licence.html
+
+This file is not under the licence of the rest of Yomibento. It is licensed under the Creative Commons
+Attribution-ShareAlike 4.0 International licence (CC BY-SA 4.0): https://creativecommons.org/licenses/by-sa/4.0/

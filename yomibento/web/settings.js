@@ -15,12 +15,19 @@ const THEMES = [
 const VOICES = { jf_alpha: msg("Woman 1"), jf_gongitsune: msg("Woman 2"), jf_nezumi: msg("Woman 3"), jf_tebukuro: msg("Woman 4"), jm_kumo: msg("Man") };
 const SAMPLE = "こんにちは。よろしくおねがいします。";
 
+// What it is, who made it under which licence, and links.
 const SOURCES = [
-  [msg("Dictionary"), msg("JMdict and KANJIDIC2, by the Electronic Dictionary Research and Development Group, CC BY-SA 4.0.")],
-  [msg("Example sentences"), msg("Tatoeba, CC BY.")],
+  [msg("Dictionary"), msg("JMdict and KANJIDIC2, property of the Electronic Dictionary Research and Development Group, used under its licence, CC BY-SA 4.0. The example words for the kana come from there too."),
+    ["JMdict", "https://www.edrdg.org/wiki/index.php/JMdict-EDICT_Dictionary_Project"], ["KANJIDIC2", "https://www.edrdg.org/wiki/index.php/KANJIDIC_Project"], ["EDRDG", "https://www.edrdg.org/edrdg/licence.html"], ["CC BY-SA 4.0", "https://creativecommons.org/licenses/by-sa/4.0/"]],
+  [msg("Example sentences"), msg("By the contributors of Tatoeba, CC BY 2.0 FR."), ["Tatoeba", "https://tatoeba.org"], ["CC BY 2.0 FR", "https://creativecommons.org/licenses/by/2.0/fr/"]],
+  [msg("Voice"), msg("Kokoro-82M by hexgrad, Apache 2.0. Four of its Japanese voices learned from recordings of Koniwa, CC BY 3.0."),
+    ["Kokoro-82M", "https://huggingface.co/hexgrad/Kokoro-82M"], ["Koniwa", "https://github.com/koniwa/koniwa"], ["CC BY 3.0", "https://creativecommons.org/licenses/by/3.0/"]],
   [msg("Review schedule"), msg("FSRS (py-fsrs), MIT.")],
   [msg("Overlay"), msg("Word splitting and recognition code from Jisho Lens by elianiva, MIT, with deconjugation rules from Jiten and the IPADIC model from Kuromoji, both Apache 2.0. X11 parts adapted from Bloodshot, MIT.")],
-  [msg("Models"), msg("PaddleOCR text recognition, Apache 2.0. Sugoi V4 translation, for non-commercial use only.")],
+  [msg("Text recognition"), msg("PP-OCRv6 by PaddleOCR, and the same trained on comics by Kellenok, both Apache 2.0."),
+    ["PaddleOCR", "https://github.com/PaddlePaddle/PaddleOCR"], ["Kellenok", "https://huggingface.co/Kellenok/PP-OCRv6_manga"]],
+  [msg("Automatic translation"), msg("Sugoi V4 by MingShiba. Its terms allow research only, not commercial use."),
+    ["Sugoi V4", "https://huggingface.co/entai2965/sugoi-v4-ja-en-ctranslate2/blob/main/LICENSE"]],
   [msg("This app"), msg("MIT licence. Readings and automatic translations are worked out by the computer and can be wrong.")],
 ];
 // Each language under its own name, whatever the page speaks.
@@ -264,7 +271,8 @@ export default async function settings(box, app) {
           el("a", { class: "button", href: "/api/export/anki", download: "yomibento-anki.txt" }, t("Export for Anki")),
           el("a", { class: "button", href: "/api/export/json", download: "yomibento-backup.json" }, t("Full backup")),
           el("button", { onclick: () => file.click() }, t("Restore a backup")), file)),
-      section(t("Sources"), "出典", el("dl", { class: "sources" }, SOURCES.map(([name, text]) => [el("dt", {}, t(name)), el("dd", {}, t(text))]).flat())),
+      section(t("Sources"), "出典", el("dl", { class: "sources" }, SOURCES.map(([name, text, ...links]) => [el("dt", {}, t(name)),
+        el("dd", {}, t(text), links.map(([label, href], i) => [i ? " · " : " ", el("a", { href, target: "_blank", rel: "noopener" }, label)]).flat())]).flat())),
     ].filter(Boolean));
     controls()[focused]?.focus({ preventScroll: true });
     if (scrollY !== at) scrollTo({ top: at, behavior: "instant" });

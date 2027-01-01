@@ -19,6 +19,7 @@ RUN pip install --no-cache-dir fsrs==6.3.5 && useradd --uid 10001 app && mkdir /
 WORKDIR /app
 COPY yomibento yomibento
 COPY packaging/version.txt packaging/
+COPY LICENSE third_party/NOTICES.md third_party/jisho/LICENSE-APACHE-2.0.txt ./
 COPY --from=voice /voice /app/voice
 COPY --from=dictionary /build/dictionary.sqlite /app/dictionary.sqlite
 ENV YOMIBENTO_DATA=/data YOMIBENTO_DICTIONARY=/app/dictionary.sqlite YOMIBENTO_VOICE=/app/voice YOMIBENTO_PROGRAM=/data/program YOMIBENTO_PORT=8777 PYTHONUNBUFFERED=1

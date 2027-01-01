@@ -95,6 +95,47 @@ The steps of a conjugated word come from `third_party/jisho/core/text`: the rule
 (<https://github.com/Sirush/Jiten>), which credits JL (<https://github.com/rampaa/JL>) and Nazeka,
 and the port of their deconjugator in Jisho Lens, both Apache License, Version 2.0.
 
+## JMdict and KANJIDIC2
+
+The installer builds the dictionary from JMdict and KANJIDIC2, as packed by jmdict-simplified,
+<https://github.com/scriptin/jmdict-simplified>. These files are the property of the Electronic Dictionary
+Research and Development Group, <https://www.edrdg.org/>, and are used in conformance with the Group's
+licence, <https://www.edrdg.org/edrdg/licence.html>: Creative Commons Attribution-ShareAlike 4.0 International,
+<https://creativecommons.org/licenses/by-sa/4.0/>. About the files:
+<https://www.edrdg.org/wiki/index.php/JMdict-EDICT_Dictionary_Project> and
+<https://www.edrdg.org/wiki/index.php/KANJIDIC_Project>. Each version of Yomibento takes a recent edition of them.
+
+`yomibento/web/kana-words.json`, the example words for the kana, comes from JMdict. That file is not under
+the licence of the rest of Yomibento: it is licensed under CC BY-SA 4.0 as well. We chose the words,
+shortened the meanings and added the Portuguese ones.
+
+## Tatoeba
+
+The example sentences in the dictionary were written by the contributors of Tatoeba, <https://tatoeba.org>,
+and are licensed under Creative Commons Attribution 2.0 France, <https://creativecommons.org/licenses/by/2.0/fr/>.
+
+## Kokoro
+
+The installer downloads the voice, Kokoro-82M by hexgrad, <https://huggingface.co/hexgrad/Kokoro-82M>, in the
+ONNX form of <https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX>, licensed under the Apache License,
+Version 2.0. Its voices jf_gongitsune, jf_nezumi, jf_tebukuro and jm_kumo learned from recordings of Koniwa,
+<https://github.com/koniwa/koniwa>, licensed under Creative Commons Attribution 3.0,
+<https://creativecommons.org/licenses/by/3.0/>.
+
+## Sugoi V4
+
+Only when automatic translation is chosen, the installer downloads the Sugoi V4 model by MingShiba,
+<https://sugoitoolkit.com>, from <https://huggingface.co/entai2965/sugoi-v4-ja-en-ctranslate2>, and makes it smaller
+on your computer. It is no open-source model. It comes under terms of use of Nippon Telegraph and Telephone
+Corporation: it "can only be used for research purposes involving information analysis" and "is not available for
+commercial use", <https://huggingface.co/entai2965/sugoi-v4-ja-en-ctranslate2/blob/main/LICENSE>. The same text is
+installed beside the model.
+
+## Fredoka
+
+The letters of the titles in Study are Fredoka, <https://github.com/hafontia/Fredoka-One>, under the SIL Open Font License,
+Version 1.1. The full text is in `yomibento/web/fredoka-licence.txt`.
+
 ## ONNX Runtime
 
 The installer downloads ONNX Runtime, which runs the text recognition,
@@ -107,6 +148,16 @@ The installer downloads CTranslate2, <https://github.com/OpenNMT/CTranslate2>, w
 model. `translate/shim/ct2.cpp` is built with its headers and those of spdlog. Copyright (c) 2018- SYSTRAN,
 copyright (c) 2019- The OpenNMT Authors, and copyright (c) 2016-present Gabi Melman and spdlog contributors,
 all under the MIT License. The permission text at the end applies.
+
+The CTranslate2 library for Linux and Windows contains the Intel oneAPI Math Kernel Library, which is not open source:
+Copyright (c) Intel Corporation, under the Intel Simplified Software License,
+<https://www.intel.com/content/www/us/en/developer/articles/license/onemkl-license-faq.html>. Beside it come the OpenMP
+runtime of GCC on Linux (GPL 3.0 with the GCC Runtime Library Exception) and Intel's on Windows.
+
+## Microsoft Visual C++ runtime
+
+On Windows computers that lack it, the installer downloads Microsoft's C and C++ runtime, from
+<https://pypi.org/project/msvc-runtime/>. Copyright (c) Microsoft Corporation, under the licence terms of Visual Studio.
 
 ## Blood
 
@@ -148,4 +199,5 @@ The AppImage, the Windows installer and the Homebrew package also carry:
   in the package, in `python/lib/python3.13/LICENSE.txt` or `python/LICENSE.txt`.
 - py-fsrs, <https://github.com/open-spaced-repetition/py-fsrs>, MIT licence, and certifi, <https://github.com/certifi/python-certifi>,
   Mozilla Public License 2.0. Their licences are beside them in `site-packages`.
-- In the AppImage, the AppImage runtime, <https://github.com/AppImage/type2-runtime>, MIT licence.
+- Only the AppImage: the program that opens it, from <https://github.com/AppImage/type2-runtime>, MIT licence. It contains musl libc (MIT),
+  libfuse (LGPL 2.1), squashfuse (BSD 2-clause), Zstandard (BSD) and zlib (zlib licence). That page has their licences and source.

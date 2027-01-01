@@ -98,8 +98,8 @@ test "everything laid out stays inside the strip" {
             let s = layout(v, mut fonts, scale, 700, .Some(true))
             assert s.width <= 700
             assert !s.bar_hits.is_empty()
-            for h in all_hits(s) { assert h.x >= 0 && h.x + h.w <= s.width && h.y >= s.top && h.y + h.h <= s.height }
-            let .Some(c) = card(v, mut fonts, scale, 700, true, false) else { assert false; return }
+            for h in all_hits(s) { assert h.x >= 0 && h.x + h.w <= s.width && h.y >= 0 && h.y + h.h <= s.height }
+            let .Some(c) = card(v, mut fonts, scale, 700, true) else { assert false; return }
             assert c.width <= 700
             for h in all_hits(c) { assert h.x >= 0 && h.x + h.w <= c.width && h.y >= 0 && h.y + h.h <= c.height }
         }
@@ -207,12 +207,12 @@ test "a picked word opens a card of its own, and the text stays as it is" {
         for up in [true, false] {
             v.picked = .None
             let before = layout(v, mut fonts, 1.0, 1400, .Some(up))
-            assert card(v, mut fonts, 1.0, 1400, true, false).is_none()
+            assert card(v, mut fonts, 1.0, 1400, true).is_none()
             let _ = v.act(.Word(0))
             let after = layout(v, mut fonts, 1.0, 1400, .Some(up))
             assert after.height == before.height && after.width == before.width
             assert first_word(after) == first_word(before) && word_left(after) == word_left(before)
-            assert card(v, mut fonts, 1.0, 1400, true, false) is .Some(c) && c.part.to > c.part.from && offers(c.hits, .Save) && offers(c.hits, .Say)  == v.voice
+            assert card(v, mut fonts, 1.0, 1400, true) is .Some(c) && c.part.to > c.part.from && offers(c.hits, .Save) && offers(c.hits, .Say)  == v.voice
         }
     }
 }
@@ -471,7 +471,7 @@ test "a chosen theme is kept, saved and read back" {
     }
 }
 
-test "every theme has the mascot and the same shape" {
+test "every theme has the same shape" {
     provide { FreeType, Native, std.Unsafe } {
         let fonts = Fonts.fake()
         let line = shown()
@@ -485,17 +485,9 @@ test "every theme has the mascot and the same shape" {
             let usual = layout(v, mut fonts, 1.0, 1400, .Some(true))
             v.prefs.theme = "plain"
             let calm = layout(v, mut fonts, 1.0, 1400, .Some(true))
-            assert mascots(calm) == 1
-            assert calm.width == usual.width && calm.height == usual.height && calm.top == usual.top
+            assert calm.width == usual.width && calm.height == usual.height
         }
     }
-}
-
-fn mascots(s: Scene) -> u64 {
-    let n: u64 = 0
-    for item in s.items { if item is .Mascot { .. } { n += 1 } }
-    for item in s.fixed { if item is .Mascot { .. } { n += 1 } }
-    n
 }
 
 test "on a short screen the settings scroll between their title and Done, which stays in reach" {
@@ -656,16 +648,16 @@ test "the strip says it can be dragged, and the menu sends it back to its own pl
         assert !offers(s.bar_hits, .Unplace)
         // The grip: a bar in the middle of the top edge, which is not a button.
         let grip = false
-        for item in s.fixed { if item is .Box { x, y, w, h, .. } && x + w / 2 == s.width / 2 && y < s.top + 12 && h < 8 { grip = true } }
+        for item in s.fixed { if item is .Box { x, y, w, h, .. } && x + w / 2 == s.width / 2 && y < 12 && h < 8 { grip = true } }
         assert grip
-        assert s.hit(s.width / 2, s.top + 5, 0, s.height).is_none()
+        assert s.hit(s.width / 2, 5, 0, s.height).is_none()
         v.prefs.place = "120 340"
         let placed = layout(v, mut fonts, 1.0, 1400, .Some(true))
         assert offers(placed.bar_hits, .Unplace)
         // It opens over the sheet, whichever edge its button is at.
         for up in [true, false] {
             let open = layout(v, mut fonts, 1.0, 1400, .Some(up))
-            for h in open.bar_hits { assert h.y >= open.top && h.y + h.h <= open.height }
+            for h in open.bar_hits { assert h.y >= 0 && h.y + h.h <= open.height }
         }
         assert settings_from(std.json.encode(v.prefs)).place == "120 340"
         v.menu = true
@@ -735,7 +727,7 @@ test "on a narrow portrait screen nothing to click lies on anything else" {
                         for j in i + 1..all.len() { assert !crossed(all[i], all[j]) }
                     }
                     for item in s.items { if item is .Text { x, size, text, .. } { assert x >= 0 && x + fonts.width(text, size) <= s.width } }
-                    let .Some(c) = card(v, mut fonts, 1.0, widest, true, false) else { assert false; return }
+                    let .Some(c) = card(v, mut fonts, 1.0, widest, true) else { assert false; return }
                     let own = all_hits(c)
                     for i in 0..own.len() { for j in i + 1..own.len() { assert !crossed(own[i], own[j]) } }
                     for item in c.items { if item is .Text { x, size, text, .. } { assert x >= 0 && x + fonts.width(text, size) <= c.width } }
@@ -757,47 +749,15 @@ test "stepping keeps the strip as tall, so that the arrows stay under the pointe
     }
 }
 
-test "each drawing of the mascot shows at every size, a peeking head resting on the edge" {
-    let all: [Art; 8] = [.PeekHappy, .PeekJoy, .PeekThink, .PeekOops, .FaceHappy, .FaceJoy, .FaceThink, .FaceOops]
-    let widths: [i64; 3] = [40, 57, 160]
-    for art in all {
-        let (across, down) = art.size()
-        for w in widths {
-            let h = w * down / across
-            let c = Canvas.new(w.to_u64(), h.to_u64())
-            c.art(0, 0, w, art)
-            let drawn: u64 = 0
-            for p in c.pixels { if p >> 24 > 128 { drawn += 1 } }
-            assert drawn > c.pixels.len() / 8
-            // A whole body stands clear of the bottom too; a peeking head rests on it.
-            let along: u64 = 0
-            for x in 0..c.width { if c.pixels[(c.height - 1) * c.width + x] >> 24 > 128 { along += 1 } }
-            if down == across { assert along == 0 } else { assert along > c.width / 4 }
-        }
-    }
-}
-
-test "a drawing outside the canvas is left out, not wrapped round" {
-    let c = Canvas.new(40, 40)
-    c.art(-200, 0, 64, .FaceHappy)
-    c.art(0, 100, 64, .FaceHappy)
-    for p in c.pixels { assert p == 0 }
-    c.art(-20, -20, 64, .FaceHappy)
-    let drawn: u64 = 0
-    for p in c.pixels { if p != 0 { drawn += 1 } }
-    assert drawn > 0
-}
-
 priv fn at(c: Canvas, x: i64, y: i64) -> u32 { c.pixels[y.to_u64() * c.width + x.to_u64()] }
 
-test "without transparency the strip keeps its round corners and the clear band" {
+test "without transparency the strip keeps its round corners" {
     provide { FreeType, Native, std.Unsafe } {
         let fonts = Fonts.fake()
         let s = layout(shown(), mut fonts, 1.0, 1400, .Some(true))
         let flat = s.paint(mut fonts, s.height, 0, 24, false)
-        assert s.top > 0 && at(flat, 0, 0) == 0 && at(flat, s.width / 4, s.top - 1) == 0
-        assert at(flat, 0, s.top) == 0 && at(flat, s.width - 1, s.height - 1) == 0
-        assert at(flat, s.width / 4, s.top) >> 24 == 255 && at(flat, s.width / 2, s.top + 30) >> 24 == 255
+        assert at(flat, 0, 0) == 0 && at(flat, s.width - 1, s.height - 1) == 0
+        assert at(flat, s.width / 4, 0) >> 24 == 255 && at(flat, s.width / 2, 30) >> 24 == 255
         // Nothing is left half there where the window's shape keeps it.
         for p in flat.pixels { assert p >> 24 < 128 || p >> 24 == 255 }
     }
@@ -807,7 +767,7 @@ test "the window's shape is each row's runs, alike rows joined" {
     let on: u32 = 0xFF000000
     let half: u32 = 0x80000000
     let faint: u32 = 0x7F000000
-    // A head on the edge, a sheet with a corner missing, and an empty row at each end.
+    // Something on the edge, a sheet with a corner missing, and an empty row at each end.
     let picture: [u32; 30] = [
         0, 0, 0, 0, 0, 0,
         0, on, on, faint, on, 0,
@@ -821,27 +781,6 @@ test "the window's shape is each row's runs, alike rows joined" {
     for i in 0..12 { assert std.bytes.load_u16_le(found.view_of(), i * 2).to_u64() == want[i] }
     let empty: [u32; 4] = [0, 0, faint, 0]
     assert parts(empty, 2, 2).is_empty()
-}
-
-test "a sheet with the mascot over it and one without start and end at the same spot" {
-    provide { FreeType, Native, std.Unsafe } {
-        let fonts = Fonts.fake()
-        let v = View.new()
-        v.settings = true
-        let with_mascot = layout(v, mut fonts, 1.0, 1400, .Some(true))
-        v.settings = false
-        v.show_message(.Failed, NOTHING)
-        let without = layout(v, mut fonts, 1.0, 1400, .Some(true))
-        assert with_mascot.top > 0 && without.top == 0
-        // Anchored by the top edge: the sheet starts at the exact same y.
-        let down = Spot { up: false, edge: 300, room: 700 }
-        assert down.canvas_top(with_mascot.height.to_i32(), with_mascot.top.to_i32()) + with_mascot.top.to_i32() == 300
-        assert down.canvas_top(without.height.to_i32(), without.top.to_i32()) + without.top.to_i32() == 300
-        // Anchored by the bottom edge: the sheet ends at the exact same y.
-        let up = Spot { up: true, edge: 900, room: 800 }
-        assert up.canvas_top(with_mascot.height.to_i32(), with_mascot.top.to_i32()) + with_mascot.height.to_i32() == 900
-        assert up.canvas_top(without.height.to_i32(), without.top.to_i32()) + without.height.to_i32() == 900
-    }
 }
 
 test "fading a canvas scales premultiplied pixels cleanly" {
@@ -884,9 +823,9 @@ test "stepping through the meanings keeps the arrows in place and in sight" {
         v.picked = .Some(0)
         for up in [true, false] {
             v.page = 0
-            let .Some(first) = card(v, mut fonts, 1.0, 1400, up, false) else { assert false; return }
+            let .Some(first) = card(v, mut fonts, 1.0, 1400, up) else { assert false; return }
             v.page = 1
-            let .Some(second) = card(v, mut fonts, 1.0, 1400, up, false) else { assert false; return }
+            let .Some(second) = card(v, mut fonts, 1.0, 1400, up) else { assert false; return }
             assert second.height > first.height
             let places: Vec<i64> = []
             for s in [first, second] {
@@ -1020,44 +959,24 @@ test "the strip is as wide as its longest row, and has a button for each way it 
 test "the card stands beside the text where there is room, and never over it" {
     let m = Area { x: 1000, y: 0, w: 1920, h: 1080 }
     let text = Area { x: 1400, y: 600, w: 600, h: 200 }
-    let right = beside(m, text, 25, true, 460, 500, 260, 24, 12)
+    let right = beside(m, text, true, 460, 500, 260, 24, 12)
     assert right.x == 2012 && right.y == 300 && right.h == 500
-    let down = beside(m, text, 25, false, 460, 400, 260, 24, 12)
+    let down = beside(m, text, false, 460, 400, 260, 24, 12)
     assert down.x == 2012 && down.y == 600 && down.h == 400
     // The sheet makes way for it to the left, where that helps.
     assert with_room(m, 1660, 600, 472, 24) == 1660 && with_room(m, 1900, 600, 472, 24) == 1900
     assert with_room(m, 1460, 1000, 472, 24) == 1424 && with_room(m, 1800, 600, 1000, 24) == 1296
     assert with_room(Area { x: 0, y: 0, w: 1080, h: 1920 }, 200, 700, 472, 24) == 200
     // As tall as the room on its side.
-    assert beside(m, text, 25, false, 460, 900, 260, 24, 12).h == 456
+    assert beside(m, text, false, 460, 900, 260, 24, 12).h == 456
     let far = Area { x: 2300, y: 600, w: 600, h: 200 }
-    assert beside(m, far, 25, true, 460, 500, 260, 24, 12).x == 1828
+    assert beside(m, far, true, 460, 500, 260, 24, 12).x == 1828
     let tall = Area { x: 0, y: 0, w: 800, h: 1280 }
     let wide = Area { x: 100, y: 700, w: 600, h: 200 }
-    let over = beside(tall, wide, 25, true, 460, 500, 260, 24, 12)
+    let over = beside(tall, wide, true, 460, 500, 260, 24, 12)
     assert over.x == 100 && over.y + over.h == 688 && over.h == 500
-    let under = beside(tall, Area { x: 300, y: 100, w: 476, h: 200 }, 25, true, 460, 500, 260, 24, 12)
+    let under = beside(tall, Area { x: 300, y: 100, w: 476, h: 200 }, true, 460, 500, 260, 24, 12)
     assert under.y == 312 && under.x == 300 && under.h == 500
-}
-
-test "a card over the text stands as near as one under it, and takes the mascot along when it is in the way" {
-    provide { FreeType, Native, std.Unsafe } {
-        let fonts = Fonts.fake()
-        let v = shown()
-        let _ = v.act(.Word(0))
-        let text = Area { x: 100, y: 700, w: 600, h: 200 }
-        assert !covers_mascot(text, Area { x: 100, y: 188, w: 460, h: 500 }, 1.0) && covers_mascot(text, Area { x: 120, y: 188, w: 461, h: 500 }, 1.0)
-        // Beside the text or under it nothing is covered.
-        assert !covers_mascot(text, Area { x: 712, y: 400, w: 460, h: 500 }, 1.0) && !covers_mascot(text, Area { x: 200, y: 912, w: 460, h: 300 }, 1.0)
-        let strip = layout(v, mut fonts, 1.0, 1400, .Some(true))
-        let marks = strip.fixed.len()
-        strip.without_mascot()
-        assert strip.fixed.len() == marks - 1
-        let .Some(plain) = card(v, mut fonts, 1.0, 1400, true, false) else { assert false; return }
-        let .Some(with) = card(v, mut fonts, 1.0, 1400, true, true) else { assert false; return }
-        assert plain.top == 0 && with.top > 0 && with.height == plain.height + with.top && with.fixed.len() == plain.fixed.len() + 1
-        for i in 0..plain.hits.len() { assert with.hits[i].y == plain.hits[i].y + with.top }
-    }
 }
 
 test "a text counts as used once something was done with it" {
@@ -1077,7 +996,7 @@ test "both sheets are on one canvas, with nothing to click between them" {
         let v = shown()
         let _ = v.act(.Word(0))
         let text = layout(v, mut fonts, 1.0, 1400, .Some(true))
-        let .Some(c) = card(v, mut fonts, 1.0, 1400, true, false) else { assert false; return }
+        let .Some(c) = card(v, mut fonts, 1.0, 1400, true) else { assert false; return }
         let gap = text.width + 6
         let (tall, high) = (text.height, c.height)
         let b = board(Sheet { scene: text.clone(), x: 300, y: 500, height: tall }, .Some(Sheet { scene: c.clone(), x: 300 + text.width + 12, y: 480, height: high }))

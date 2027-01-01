@@ -5,7 +5,7 @@ import { levelChoice } from "./levels.js";
 // The overlay has the same themes under the same names. One choice counts everywhere: here, there and in the online copy.
 const THEMES = [
   ["grape", msg("Grape"), msg("Deep grape and candy colours. Light or dark, like your system.")],
-  ["tako", msg("Tako"), msg("Lunch-box red, like an octopus sausage. Light or dark, like your system.")],
+  ["tako", msg("Azuki"), msg("Red, like sweet beans. Light or dark, like your system.")],
   ["matcha", msg("Matcha"), msg("Green tea. Light or dark, like your system.")],
   ["milk", msg("Milk"), msg("Light all day, with ink letters.")],
   ["plain", msg("Plain"), msg("Calm and dark.")],

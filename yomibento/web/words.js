@@ -53,7 +53,7 @@ export default async function words(box, app, wanted) {
     count.textContent = total ? plural(total, "{n} word", "{n} words") : "";
     reconcile(list, loaded, row);
     list.querySelector(`[data-id="${CSS.escape(selected || "")}"] button`)?.setAttribute("aria-current", "true");
-    if (!total) list.replaceChildren(el("li", { class: "empty nothing" }, art(keep.q || keep.show !== "all" ? "face-think" : "words-empty"), keep.q || keep.show !== "all"
+    if (!total) list.replaceChildren(el("li", { class: "empty nothing" }, art("words-empty"), keep.q || keep.show !== "all"
       ? el("p", {}, t("No words match. Change the search or show all."))
       : el("p", {}, t("Words you save while playing, or add yourself, are kept here."), " ", el("a", { href: "#add" }, t("Add your first word")), ".")));
   }
@@ -66,7 +66,7 @@ export default async function words(box, app, wanted) {
   function close() {
     selected = null;
     layout.classList.remove("open");
-    detail.replaceChildren(el("div", { class: "soft placeholder" }, art("lunch-box", "ornament"), el("p", {}, t("Pick a word to see all its meanings, its kanji and where you met it."))));
+    detail.replaceChildren(el("div", { class: "soft placeholder" }, el("p", {}, t("Pick a word to see all its meanings, its kanji and where you met it."))));
     list.querySelector("[aria-current]")?.removeAttribute("aria-current");
     history.replaceState(null, "", "#words");
     scrollTo(0, left);

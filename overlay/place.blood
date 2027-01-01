@@ -8,10 +8,6 @@ pub struct Spot { pub up: bool, pub edge: i32, pub room: i32 }
 
 pub fn Spot.top(s: Spot, height: i32) -> i32 { if s.up { s.edge - height } else { s.edge } }
 
-/// Where the canvas's top lies for a scene whose sheet starts `top` pixels down from its canvas.
-/// Anchoring by the sheet keeps the strip still when switching to or from a theme without the mascot.
-pub fn Spot.canvas_top(s: Spot, height: i32, top: i32) -> i32 { if s.up { s.edge - height } else { s.edge - top } }
-
 /// Above the text when the strip fits there, else below it, else wherever it hides less of it.
 /// `height` is the strip as it starts; a side that also has `spare` for a picked word comes first.
 pub fn spot(monitor: Area, text: Option<Area>, height: i32, spare: i32, margin: i32, gap: i32) -> Spot {
@@ -38,10 +34,9 @@ pub fn with_room(monitor: Area, x: i32, wide: i32, side: i32, margin: i32) -> i3
     if x <= last || x - side >= monitor.x + margin || last < monitor.x + margin { x } else { last }
 }
 
-/// Where the card of a picked word goes, for the text's sheet at `text`, with room for `peek` pixels of the mascot at
-/// the monitor's top: beside it, on the right when there is room, and along the edge that stays put; else over or under it, away
+/// Where the card of a picked word goes, for the text's sheet at `text`: beside it, on the right when there is room, and along the edge that stays put; else over or under it, away
 /// from the game's text when that leaves the card `enough` room. It may be lower than `tall`, never over the sheet.
-pub fn beside(monitor: Area, text: Area, peek: i32, up: bool, wide: i32, tall: i32, enough: i32, margin: i32, gap: i32) -> Area {
+pub fn beside(monitor: Area, text: Area, up: bool, wide: i32, tall: i32, enough: i32, margin: i32, gap: i32) -> Area {
     let left = monitor.x + margin
     let right = monitor.x + monitor.w - margin
     let top = monitor.y + margin
@@ -59,7 +54,7 @@ pub fn beside(monitor: Area, text: Area, peek: i32, up: bool, wide: i32, tall: i
         h = std.num.min(h, std.num.max(bottom - start, enough))
         return Area { x, y: std.num.min(start, bottom - h), w: wide, h }
     }
-    let above = text.y - gap - std.num.max(top, monitor.y + peek)
+    let above = text.y - gap - top
     let under = bottom - text.y - text.h - gap
     let wanted = std.num.min(tall, enough)
     let over = if up { above >= wanted || above >= under } else { under < wanted && under < above }

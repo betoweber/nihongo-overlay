@@ -1,5 +1,5 @@
 // Kana practice and the chart, drawn on manuscript paper squares.
-import { api, art, el, heading, iconButton, ja, locale, maru, memory, msg, pair, pronounce, segmented, speakButton, t, toast } from "./common.js";
+import { api, el, heading, iconButton, ja, locale, maru, memory, msg, pair, pronounce, segmented, speakButton, t, toast } from "./common.js";
 import { hiragana, katakana } from "./kana-input.js";
 import { Order } from "./kana-order.js";
 
@@ -220,12 +220,10 @@ export default async function kana(box, app) {
     const result = el("p", { class: "soft result", role: "status" }, t("Type how it reads, then press Enter."));
     const button = el("button", { class: "primary" }, t("Check"));
     let answered = false;
-    const scene = art("kana");
-    const react = to => { scene.src = `art/face-${to}.svg`; };
     const bar = el("div", { class: "kana-bar" },
       el("span", { class: "kana-progress soft" }, t("{got} of {of} learned", { got, of: all.length })),
       el("button", { type: "button", onclick: () => setMode(true) }, pair("表", t("Chart & rows"))));
-    quiz.replaceChildren(bar, scene, square, el("form", { onsubmit: async e => {
+    quiz.replaceChildren(bar, square, el("form", { onsubmit: async e => {
       e.preventDefault();
       if (answered) return ask();
       const typed = input.value.trim().toLowerCase();
@@ -241,7 +239,6 @@ export default async function kana(box, app) {
       button.textContent = t("Next");
       const right = typed === romaji || typed === SAME[c];
       result.className = right ? "result" : "result error";
-      react(right ? "joy" : "oops");
       if (right) {
         square.classList.add("right");
         square.append(maru("big"));

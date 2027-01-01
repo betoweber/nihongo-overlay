@@ -104,8 +104,7 @@ pub fn App.draw(mut a: App) needs { Host } {
     // Nobody waits behind an error message.
     if a.view.phase == .Failed { a.game.resume() }
     let was_shown = a.stage.is_shown()
-    let prev_top = if a.board is .Some(prev) { prev.text.scene.top.to_i32() } else { 0 }
-    let prev_sheet_y = a.y + prev_top
+    let before = a.y
     let margin = (24.0 * a.scale).to_i64()
     let widest = a.monitor.w.to_i64() - margin * 2
     let reading = !a.view.settings && (a.view.phase == .Shown || a.view.phase == .Reading)
@@ -135,7 +134,7 @@ pub fn App.draw(mut a: App) needs { Host } {
     let scene = layout(a.view, mut a.fonts, a.scale, widest, up)
     let room = a.monitor.h.to_i64() - margin * 2
     if (reading || a.centre.is_some()) && a.spot is .Some(s) {
-        room = s.room.to_i64() + if s.up { 0 } else { std.num.min(scene.top, std.num.max((s.edge - a.monitor.y).to_i64(), 0)) }
+        room = s.room.to_i64()
     }
     let height = std.num.min(scene.height, room)
     a.scroll = std.num.clamp(a.scroll, 0, scene.height - height)
@@ -153,30 +152,24 @@ pub fn App.draw(mut a: App) needs { Host } {
     let y = a.monitor.y + a.monitor.h - height.to_i32() - margin.to_i32()
     if reading || a.centre.is_some() {
         // Until the text's place is known, a small sign at the top, away from where text usually is.
-        y = if a.spot is .Some(s) { s.canvas_top(height.to_i32(), scene.top.to_i32()) } else { a.monitor.y + margin.to_i32() }
+        y = if a.spot is .Some(s) { s.top(height.to_i32()) } else { a.monitor.y + margin.to_i32() }
     }
     let min_y = a.monitor.y
     let max_y = std.num.max(a.monitor.y + a.monitor.h - height.to_i32(), a.monitor.y)
     a.x = std.num.clamp(x, a.monitor.x, std.num.max(a.monitor.x + a.monitor.w - wide, a.monitor.x))
     a.y = std.num.clamp(y, min_y, max_y)
-    let new_sheet_y = a.y + scene.top.to_i32()
     let picked: Option<Sheet> = .None
-    if reading && card(a.view, mut a.fonts, a.scale, widest, up ?? true, false) is .Some(c) {
-        let sheet = Area { x: a.x, y: new_sheet_y, w: wide, h: height.to_i32() - scene.top.to_i32() }
-        let at = beside(a.monitor, sheet, scene.top.to_i32(), up ?? true, c.width.to_i32(), c.height.to_i32(), (260.0 * a.scale).to_i32(), margin.to_i32(), gap)
-        // Straight over the text the card takes the mascot's place, which moves up onto it.
-        if covers_mascot(sheet, at, a.scale) && card(a.view, mut a.fonts, a.scale, widest, up ?? true, true) is .Some(higher) {
-            scene.without_mascot()
-            c = move higher
-        }
-        let tall = at.h.to_i64() + c.top
+    if reading && card(a.view, mut a.fonts, a.scale, widest, up ?? true) is .Some(c) {
+        let sheet = Area { x: a.x, y: a.y, w: wide, h: height.to_i32() }
+        let at = beside(a.monitor, sheet, up ?? true, c.width.to_i32(), c.height.to_i32(), (260.0 * a.scale).to_i32(), margin.to_i32(), gap)
+        let tall = at.h.to_i64()
         a.card_scroll = std.num.clamp(a.card_scroll, 0, c.height - tall)
-        picked = .Some(Sheet { scene: move c, x: at.x.to_i64(), y: at.y.to_i64() - c.top, height: tall, scroll: a.card_scroll })
+        picked = .Some(Sheet { scene: move c, x: at.x.to_i64(), y: at.y.to_i64(), height: tall, scroll: a.card_scroll })
     }
     let whole = board(Sheet { scene: move scene, x: a.x.to_i64(), y: a.y.to_i64(), height, scroll: a.scroll }, move picked)
     let canvas = whole.paint(mut a.fonts, (24.0 * a.scale).to_i64(), a.stage.see_through())
     a.board = .Some(move whole)
-    let dy = prev_sheet_y - new_sheet_y
+    let dy = before - a.y
     let dist = if dy < 0 { 0 - dy } else { dy }
     if !was_shown {
         let shift = (10.0 * a.scale).to_i32()
@@ -245,13 +238,11 @@ priv fn App.mark(mut a: App) needs { Host } {
 /// text is there.
 priv fn App.stay(mut a: App, same: bool) {
     let .Some(b) = a.board else { return }
-    let top = b.text.scene.top.to_i32()
     let wide = b.text.scene.width.to_i32()
-    let y = a.y + top
-    let tall = b.text.height.to_i32() - top
+    let tall = b.text.height.to_i32()
     a.left = if same { .Some(a.x) } else { .None }
     a.right = if same { .None } else { .Some(a.x + wide) }
-    let covers = a.text_place() is .Some(t) && t.x < a.x + wide && t.x + t.w > a.x && t.y < y + tall && t.y + t.h > y
+    let covers = a.text_place() is .Some(t) && t.x < a.x + wide && t.x + t.w > a.x && t.y < a.y + tall && t.y + t.h > a.y
     if covers && a.settings.place.is_empty() && a.away.is_none() { a.spot = .None }
 }
 
@@ -288,9 +279,8 @@ priv fn App.drop(mut a: App) needs { Host } {
     a.grip = .None
     a.dragged = false
     let .Some(b) = a.board else { return }
-    let top = b.text.scene.top.to_i32()
     let moved = std.mem.take(mut a.moved)
-    let place = put_there(a.monitor, a.x, a.y + top, b.text.scene.width.to_i32(), b.text.height.to_i32() - top)
+    let place = put_there(a.monitor, a.x, a.y, b.text.scene.width.to_i32(), b.text.height.to_i32())
     if put_back(place, a.monitor) is .Some((centre, s)) {
         a.centre = .Some(centre)
         a.spot = .Some(s)

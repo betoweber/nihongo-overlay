@@ -107,41 +107,6 @@ priv fn header(v: View, mut fonts: Fonts, scale: f64) -> i64 needs { Letters } {
     if v.blocks.len() <= 1 { return scaled(scale, CORNER) }
     scaled(scale, CORNER) + scaled(scale, 32) * 2 + counted(v, mut fonts, scale) + scaled(scale, 8)
 }
-/// Room above the sheet, where the mascot peeks out.
-priv const PEEK: i64 = 25
-/// How far from the sheet's right side the mascot starts.
-priv const HEAD: i64 = 108
-/// Room the mascot takes beside a message.
-priv const BESIDE: i64 = 68
-
-/// The mascot's head over the sheet's edge.
-priv fn Page.peek(mut g: Page, art: Art) {
-    let w = g.p(52)
-    // The drawing is twice as wide as tall, and its bottom is the sheet's edge.
-    g.scene.fixed.push(.Mascot { x: g.scene.width - g.p(HEAD), y: g.scene.top - w / 2, w, art })
-}
-
-/// What the mascot thinks of the strip as it is.
-priv fn mood(v: View) -> Art {
-    if !v.note.is_empty() { return .PeekOops }
-    if v.phase == .Reading || v.translating { return .PeekThink }
-    if v.word() is .Some(w) && v.is_saved(w) { return .PeekJoy }
-    .PeekHappy
-}
-
-/// Whether the card at `card`, over the text's sheet at `text`, would cover the mascot on that sheet's edge.
-pub fn covers_mascot(text: Area, card: Area, scale: f64) -> bool {
-    card.y + card.h <= text.y && card.x + card.w > text.x + text.w - scaled(scale, HEAD + APART).to_i32()
-}
-
-/// The scene without its mascot, which sits on the card then.
-pub fn Scene.without_mascot(mut s: Scene) {
-    for item in std.mem.take(mut s.fixed) {
-        if item is .Mascot { .. } { continue }
-        s.fixed.push(item.clone())
-    }
-}
-
 /// How wide the card of a picked word is, and the room between it and the text.
 pub const CARD: i64 = 460
 pub const APART: i64 = 12
@@ -162,24 +127,19 @@ pub fn layout(v: View, mut fonts: Fonts, scale: f64, max_width: i64, up: Option<
     if v.phase == .Shown || v.phase == .Reading {
         let s = strip(v, c, mut fonts, scale, max_width, up ?? true, 0)
         // The menu opens over the sheet, which grows where it is too low to hold it.
-        let short = s.menu_top - s.top - scaled(scale, 16)
+        let short = s.menu_top - scaled(scale, 16)
         if short >= 0 { return move s }
         return strip(v, c, mut fonts, scale, max_width, up ?? true, 0 - short)
     }
     let widest = std.num.min(scaled(scale, 880), max_width)
     let pad = scaled(scale, 16)
     // The padding twice over and not 32 scaled: the two round apart, and a row would be a pixel short.
-    let width = std.num.clamp(std.num.max(fonts.width(say(v.prefs.language, v.message), scaled(scale, 17).to_u64().to_u32()) + header(v, mut fonts, scale), buttons_row(v, mut fonts, scale)) + scaled(scale, BESIDE) + pad * 2, std.num.min(scaled(scale, 440), widest), widest)
+    let width = std.num.clamp(std.num.max(fonts.width(say(v.prefs.language, v.message), scaled(scale, 17).to_u64().to_u32()) + header(v, mut fonts, scale), buttons_row(v, mut fonts, scale)) + pad * 2, std.num.min(scaled(scale, 440), widest), widest)
     let g = Page { scene: Scene { width, height: 0, fill: c.panel, rim: c.rim }, scale, y: pad, pad, inner: width - pad * 2, c, lang: v.prefs.language.clone() }
     g.message(v, mut fonts)
     g.corner(v, mut fonts)
     g.grip()
     g.scene.height = std.num.max(g.scene.height, g.y + pad)
-    let w = g.p(56)
-    // Wondering when there was nothing to read, sorry for a failure, glad to greet at the start.
-    let art: Art = if v.message == NOTHING { .FaceThink } else if v.phase == .Failed { .FaceOops }
-        else if v.off_button { .FaceJoy } else { .FaceHappy }
-    g.scene.items.push(.Mascot { x: pad, y: (g.y + pad - w) / 2, w, art })
     move g.scene
 }
 
@@ -194,8 +154,7 @@ priv fn strip(v: View, c: Colors, mut fonts: Fonts, scale: f64, max_width: i64, 
     asked.revealed = false
     let bar = probe.left(asked, mut fonts, 0, 0) + scaled(scale, 16) + probe.tools(v, mut fonts, 0, 0)
     let width = std.num.clamp(std.num.max(natural_width(v, mut fonts, scale), bar) + pad * 2, std.num.min(scaled(scale, 420), widest), widest)
-    let top = scaled(scale, PEEK)
-    let g = Page { scene: Scene { width, height: 0, top, fill: c.panel, rim: c.rim }, scale, y: top + pad + lead, pad, inner: width - pad * 2, c, lang: v.prefs.language.clone() }
+    let g = Page { scene: Scene { width, height: 0, fill: c.panel, rim: c.rim }, scale, y: pad + lead, pad, inner: width - pad * 2, c, lang: v.prefs.language.clone() }
     let lists = v.others && v.blocks.len() > 1
     if !up { g.bar(v, mut fonts, false); g.y += g.p(12) }
     // The list of texts stands at the bar, where the button is that opens it.
@@ -210,7 +169,6 @@ priv fn strip(v: View, c: Colors, mut fonts: Fonts, scale: f64, max_width: i64, 
     if up { g.y += g.p(12); g.bar(v, mut fonts, true) }
     g.grip()
     g.scene.height = std.num.max(g.scene.height, g.y + pad)
-    g.peek(mood(v))
     move g.scene
 }
 
@@ -218,7 +176,7 @@ priv fn strip(v: View, c: Colors, mut fonts: Fonts, scale: f64, max_width: i64, 
 priv fn Page.grip(mut g: Page) {
     let w = g.p(36)
     let h = std.num.max(g.p(3), 3)
-    g.scene.fixed.push(.Box { x: (g.scene.width - w) / 2, y: g.scene.top + g.p(3), w, h, r: h, color: g.c.rim, alpha: 255 })
+    g.scene.fixed.push(.Box { x: (g.scene.width - w) / 2, y: g.p(3), w, h, r: h, color: g.c.rim, alpha: 255 })
 }
 
 /// The words are on their way. What is known of the text already stands where its words will; else three
@@ -256,13 +214,11 @@ priv fn Page.waiting(mut g: Page, v: View, mut fonts: Fonts) needs { Letters } {
 priv fn panel(v: View, c: Colors, mut fonts: Fonts, scale: f64, max_width: i64) -> Scene needs { Letters } {
     let width = std.num.min(scaled(scale, PANEL_WIDTH), max_width)
     let pad = scaled(scale, 16)
-    let top = scaled(scale, PEEK)
-    let g = Page { scene: Scene { width, height: 0, top, fill: c.panel, rim: c.rim }, scale, y: top + pad, pad, inner: width - pad * 2, c, lang: v.prefs.language.clone() }
+    let g = Page { scene: Scene { width, height: 0, fill: c.panel, rim: c.rim }, scale, y: pad, pad, inner: width - pad * 2, c, lang: v.prefs.language.clone() }
     g.settings(v, mut fonts)
-    g.close(width - pad - g.p(32), top + pad)
+    g.close(width - pad - g.p(32), pad)
     g.scene.height = g.y + pad
     g.grip()
-    g.peek(if !v.problem.is_empty() { .PeekOops } else if v.listening.is_some() { .PeekThink } else { .PeekHappy })
     move g.scene
 }
 
@@ -272,12 +228,9 @@ priv fn pill(c: Colors, lang: str, mut fonts: Fonts, scale: f64) -> Scene needs 
     let px = scaled(scale, 17).to_u64().to_u32()
     let pad = scaled(scale, 16)
     let size = scaled(scale, 32)
-    let face = scaled(scale, 40)
-    let text = pad + face + scaled(scale, 10)
-    let width = text + name_width(mut fonts, label, px) + pad + size + scaled(scale, 12)
+    let width = pad + name_width(mut fonts, label, px) + pad + size + scaled(scale, 12)
     let g = Page { scene: Scene { width, height: scaled(scale, 56), fill: c.panel, rim: c.rim }, scale, y: 0, pad, inner: width - pad * 2, c, lang: lang.clone() }
-    g.scene.items.push(.Mascot { x: pad, y: (g.scene.height - face) / 2, w: face, art: .FaceThink })
-    let _ = g.name(mut fonts, text, scaled(scale, 34), px, c.ink, label)
+    let _ = g.name(mut fonts, pad, scaled(scale, 34), px, c.ink, label)
     g.close(width - scaled(scale, 12) - size, scaled(scale, 12))
     move g.scene
 }
@@ -312,9 +265,9 @@ priv fn buttons_row(v: View, mut fonts: Fonts, scale: f64) -> i64 needs { Letter
 }
 
 priv fn Page.message(mut g: Page, v: View, mut fonts: Fonts) needs { Letters } {
-    let x = g.pad + g.p(BESIDE)
+    let x = g.pad
     g.y += g.p(4)
-    let room = g.inner - header(v, mut fonts, g.scale) - g.p(BESIDE)
+    let room = g.inner - header(v, mut fonts, g.scale)
     g.wrapped(mut fonts, x, room, 24, 17, if v.phase == .Failed { g.c.bad } else { g.c.ink }, g.say(v.message))
     g.y += g.p(4)
     let buttons = notice_buttons(v)
@@ -338,7 +291,7 @@ priv fn Page.message(mut g: Page, v: View, mut fonts: Fonts) needs { Letters } {
 /// The buttons at the top right of a message, and the menu under them.
 priv fn Page.corner(mut g: Page, v: View, mut fonts: Fonts) needs { Letters } {
     // As far from the rim as the words are.
-    let y = g.scene.top + g.pad
+    let y = g.pad
     let right = g.scene.width - g.pad
     if v.phase == .Notice { g.close(right - g.p(32), y); return }
     let _ = g.tools(v, mut fonts, right, y)
@@ -745,13 +698,12 @@ priv fn Page.head(mut g: Page, v: View, mut fonts: Fonts) needs { Letters } {
 
 /// The picked word on a sheet of its own, beside the text, which stays where it is. It is as tall as the page it
 /// shows; the arrows to the other pages are at the edge that is held, as the text's buttons are.
-pub fn card(v: View, mut fonts: Fonts, scale: f64, max_width: i64, up: bool, mascot: bool) -> Option<Scene> needs { Letters } {
+pub fn card(v: View, mut fonts: Fonts, scale: f64, max_width: i64, up: bool) -> Option<Scene> needs { Letters } {
     let Some(w) = v.word() else { return .None }
     let c = theme_of(v.prefs.theme).colors
     let width = std.num.min(scaled(scale, CARD), max_width)
     let pad = scaled(scale, 16)
-    let top = if mascot { scaled(scale, PEEK) } else { 0 }
-    let g = Page { scene: Scene { width, height: 0, top, fill: c.panel, rim: c.rim }, scale, y: top + pad, pad, inner: width - pad * 2, c, lang: v.prefs.language.clone() }
+    let g = Page { scene: Scene { width, height: 0, fill: c.panel, rim: c.rim }, scale, y: pad, pad, inner: width - pad * 2, c, lang: v.prefs.language.clone() }
     let all = pages(w)
     let current = std.num.min(v.page, std.num.max(all.len(), 1) - 1)
     g.heading(v, mut fonts, w, current)
@@ -764,7 +716,6 @@ pub fn card(v: View, mut fonts: Fonts, scale: f64, max_width: i64, up: bool, mas
     // Under the part that scrolls, so that a long page does not push the arrows out of sight.
     if all.len() > 1 && up { g.y += g.p(14); g.pager(mut fonts, current, all.len()) }
     g.scene.height = g.y + pad
-    if mascot { g.peek(mood(v)) }
     .Some(move g.scene)
 }
 

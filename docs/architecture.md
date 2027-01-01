@@ -52,7 +52,7 @@ Writers replace a file (write to a temporary name, then rename) or append one wh
 - `shared.json`: the theme and the language, which are one choice for the overlay, Study and the online copy. Both programs read and replace it:
   `{"theme":"grape","theme_at":0,"language":"en","language_at":0}`. `_at` is when it was chosen (ms); syncing sends both, and Study's level and voice, and
   the latest choice wins. Study sees a change within a second, the overlay at its next reading. Missing (before 0.1.1): each program's old choice.
-  - `theme`: `grape`, `tako`, `matcha`, `milk` or `plain`.
+  - `theme`: `grape`, `tako` (shown as Azuki since 0.3.0), `matcha`, `milk` or `plain`.
   - `language`: `en` or `pt` (Brazilian Portuguese); missing or unknown means `en`. The worker and the
     programs under it write English; the overlay translates where it shows (`overlay/words.blood`). Meanings and line translations stay English.
 - `models/sugoi/`: the optional translation model (`model.bin` in 8 bits, see `yomibento/shrink.py`). `models/ocr/`: `det.onnx`, `rec.onnx` and `dict.txt`
@@ -87,10 +87,8 @@ Writers replace a file (write to a temporary name, then rename) or append one wh
   through the functions of `native/shell.h`. Drawing, layout and settings are the same everywhere.
   The text and the card of a picked word are two scenes on one canvas (`board.blood`), clear between them; `place.blood` says where each goes.
   The frame round the text on screen is a second small window that lets every click through.
-  On X11 the strip's window is cut to its picture (XShape): without a compositor that gives it its round corners, with one the clear band
-  beside the mascot, and between the text and the card, lets clicks through.
-  The mascot's drawings are SVG files in `yomibento/web/art/`, which Study shows as they are. The overlay paints the heads and bodies it needs
-  from `art.blood`, their paths as numbers; `python3 overlay/tools/art.py FOLDER` copies new drawings in and writes that file again.
+  On X11 the strip's window is cut to its picture (XShape): without a compositor that gives it its round corners, with one what is clear,
+  around the corners and between the text and the card, lets clicks through.
 - `third_party/jisho/`: the tokenizer of Jisho Lens (MIT, elianiva).
 
 ### Pictures of the screen

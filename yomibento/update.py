@@ -214,7 +214,8 @@ class Updates:
         if sys.platform == "win32":
             return [str(self.file), "/S"] + ["/NOTRANSLATION"] * (not translation)
         if sys.platform == "darwin":
-            return [[BREW, "update"], [BREW, "upgrade", "--cask", "yomibento"]]
+            # Its folder there has the name it was installed by, which was yomibento until 0.2.3.
+            return [[BREW, "update"], [BREW, "upgrade", "--cask", HOME.as_posix().split("/Caskroom/")[1].split("/")[0]]]
         return [[self.file, "--install"] + ["--no-translation"] * (not translation)]
 
     @staticmethod

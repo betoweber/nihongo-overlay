@@ -3,7 +3,7 @@
 
 Linux    dist/Ukiwa-x86_64.AppImage         (needs mksquashfs)
 Windows  dist/Ukiwa-Setup-x86_64.exe        (needs NSIS)
-macOS    dist/Ukiwa-macos-arm64-app.tar.gz  (Casks/yomibento.rb downloads it)
+macOS    dist/Ukiwa-macos-arm64-app.tar.gz  (Casks/ukiwa.rb downloads it)
 
 Each one carries a Python of its own and the same install.py as the source, which then downloads the
 models: they are large, and the translation model may not be passed on by others.

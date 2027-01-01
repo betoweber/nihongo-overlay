@@ -4,7 +4,7 @@ title: "Problem with a text"
 body:
   - type: markdown
     attributes:
-      value: In Yomibento, 報告 (Report a problem) sends this without an account, and only its makers see it. Here you may write in English, Portuguese or Japanese. Everybody can read what you send here.
+      value: In Ukiwa, 報告 (Report a problem) sends this without an account, and only its makers see it. Here you may write in English, Portuguese or Japanese. Everybody can read what you send here.
   - type: input
     id: kind
     attributes:
@@ -15,7 +15,7 @@ body:
     id: japanese
     attributes:
       label: Japanese text
-      description: As Yomibento shows it. Empty when it found none.
+      description: As Ukiwa shows it. Empty when it found none.
   - type: textarea
     id: translation
     attributes:
@@ -23,9 +23,9 @@ body:
   - type: input
     id: version
     attributes:
-      label: Version of Yomibento
+      label: Version of Ukiwa
   - type: textarea
     id: more
     attributes:
       label: More about it, and the picture
-      description: Optional. What it should be, and the game. Click here and press Ctrl+V to paste a picture you copied in Yomibento.
+      description: Optional. What it should be, and the game. Click here and press Ctrl+V to paste a picture you copied in Ukiwa.

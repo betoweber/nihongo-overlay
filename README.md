@@ -1,5 +1,5 @@
 <p align="center">
-  <picture><source media="(prefers-color-scheme: dark)" srcset="docs/pictures/hero-dark.webp"><img src="docs/pictures/hero-light.webp" alt="Yomibento: read your games, pack the words. A strip over a game explains the word 救ってくれない, and a phone shows the same line in Study." width="860"></picture>
+  <picture><source media="(prefers-color-scheme: dark)" srcset="docs/pictures/hero-dark.webp"><img src="docs/pictures/hero-light.webp" alt="Ukiwa: play in Japanese. A strip over a game explains the word 勇者, and a phone asks for the same word in Study." width="860"></picture>
 </p>
 
 <p align="center">
@@ -12,54 +12,56 @@
   <a href="#licence-and-credits">Credits</a>
 </p>
 
-Learn Japanese by playing games, from your first kana to fluency. *Yomi* is reading and a *bento* is a lunch box: you read in the game, pack
-the words, and enjoy them later. It is two programs that work alone and better together, on Linux, Windows and macOS:
+Learn Japanese by playing games, from your first kana to fluency. An *ukiwa* (浮き輪) is a swim ring: it holds you up in Japanese that is
+still too deep for you. It is two programs that work alone and better together, on Linux, Windows and macOS:
 
-- **Yomibento**, the overlay. A shortcut reads the screen and explains the line in a strip over the game.
-- **Yomibento Study**, the study app. It keeps your words and helps you remember them.
+- **Ukiwa**, the overlay. A shortcut reads the screen and explains the line in a strip over the game.
+- **Ukiwa Study**, the study app. It keeps your words and helps you remember them.
+
+Until version 0.2.3 it was called Yomibento. It updates itself as before and keeps your words and settings.
 
 ## Screenshots
 
 <table>
   <tr>
-    <td align="center" colspan="2"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/pictures/game-dark.webp"><img src="docs/pictures/game-light.webp" alt="The strip over a visual novel: two lines with their readings and the translation, and the card of the word 行きません" width="100%"></picture><br><sub><b>画面 In the game</b> · click a word for its meaning, and for the steps from its form to the dictionary's</sub></td>
+    <td align="center" colspan="2"><img src="docs/pictures/game.webp" alt="The strip over a game: a line with its readings and the translation, and the card of the word 救ってくれない" width="100%"><br><sub><b>画面 In the game</b> · click a word for its meaning, and for the steps from its form to the dictionary's</sub></td>
   </tr>
   <tr>
     <td align="center" width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/pictures/practice-dark.webp"><img src="docs/pictures/practice-light.webp" alt="A word to remember, with the line where it was met, beside the numbers of the day" width="100%"></picture><br><sub><b>練習 Practice</b> · your words come back just before you forget them</sub></td>
-    <td align="center" width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/pictures/lines-dark.webp"><img src="docs/pictures/lines-light.webp" alt="The Lines page, with the steps and the meaning of a word open under the line" width="100%"></picture><br><sub><b>台詞 Lines</b> · what you read, every word a click away</sub></td>
+    <td align="center" width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/pictures/lines-dark.webp"><img src="docs/pictures/lines-light.webp" alt="The Lines page, with the meaning of a word open under the line" width="100%"></picture><br><sub><b>台詞 Lines</b> · what you read, every word a click away</sub></td>
   </tr>
   <tr>
     <td align="center" width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/pictures/words-dark.webp"><img src="docs/pictures/words-light.webp" alt="The list of words beside the page of one word" width="100%"></picture><br><sub><b>言葉 Words</b> · each with the line where you met it</sub></td>
-    <td align="center" width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/pictures/kana-dark.webp"><img src="docs/pictures/kana-light.webp" alt="Kana practice with a hint open" width="100%"></picture><br><sub><b>かな Kana</b> · one letter at a time, with sound and hints</sub></td>
+    <td align="center" width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/pictures/kana-dark.webp"><img src="docs/pictures/kana-light.webp" alt="The letter あ shown with its sound, before it is asked for" width="100%"></picture><br><sub><b>かな Kana</b> · each letter and its sound first, then the question</sub></td>
   </tr>
 </table>
 
-<sub>The games in the pictures do not exist: their art was generated for this page. The strip over them is the real one.</sub>
+<sub>The game in the pictures does not exist: its art was generated for this page. The strip over them is the real one.</sub>
 
 ## Features
 
 ### In the game
 
-- **Any game, any window.** It reads the screen, so nothing needs setting up for each game.
+- **Any game.** It reads the window in front, so nothing needs setting up for each game.
 - **Every word explained.** Reading, meaning, grammar notes and kanji. 救ってくれない finds 救う and shows
   each step between the two, with what it means and how it sounds.
 - **As much text as you want.** Long texts come a few lines at a time: **−** and **+** take a line away or add the next one.
 - **As much help as you want.** Romaji, only kana, only on words you don't know yet, or none. The translation can wait until you ask.
 - **Hear it.** A natural Japanese voice says the word, without internet.
 - **One click saves a word**, together with the line it came from.
-- **Light.** It weighs almost nothing until you press the shortcut. It can also pause an offline game while you read.
+- **Light.** It weighs almost nothing until you press the shortcut. It can also pause an offline game while you read, if you say yes in that game.
 
 ### When you study
 
 - **Spaced review** of the words you saved, shown in the lines where you met them.
-- **Kana practice** with recorded sounds, a hint for each letter, words that use it, and a chart of what you know.
+- **Kana from the first letter.** Each one comes with its recorded sound before it is asked for, a row at a time, then in short words.
 - **The lines you read**, with the translation hidden until you want it.
 - **A Japanese keyboard** that turns kana into kanji like a phone's, and romaji typing.
 - **On your phone too**, with an online copy that only you can open.
 
 ### Make it yours
 
-- **Five themes**, four of colours and a plain one.
+- **Five themes**, four of colours and a plain one, light, dark or like your system.
 - **English or Brazilian Portuguese**, always with the Japanese name first. Dictionary meanings and translations are in English.
 
 ## Install
@@ -69,18 +71,18 @@ and translate with.
 
 | System | Install | Then open it from |
 | --- | --- | --- |
-| Windows 10 or 11, 64-bit | download [**Yomibento-Setup-x86_64.exe**](https://github.com/betoweber/yomibento/releases/latest/download/Yomibento-Setup-x86_64.exe) and open it | the Start menu |
-| 64-bit Linux: X11, KDE, GNOME, Sway and others with Wayland | download [**Yomibento-x86_64.AppImage**](https://github.com/betoweber/yomibento/releases/latest/download/Yomibento-x86_64.AppImage), allow it to run (Properties → Permissions) and open it | the application menu |
+| Windows 10 or 11, 64-bit | download [**Ukiwa-Setup-x86_64.exe**](https://github.com/betoweber/yomibento/releases/latest/download/Ukiwa-Setup-x86_64.exe) and open it | the Start menu |
+| 64-bit Linux: X11, KDE, GNOME, Sway and others with Wayland | download [**Ukiwa-x86_64.AppImage**](https://github.com/betoweber/yomibento/releases/latest/download/Ukiwa-x86_64.AppImage), allow it to run (Properties → Permissions) and open it | the application menu |
 | macOS 15 or newer on Apple silicon (M1 and later) | with [Homebrew](https://brew.sh), the two lines below in Terminal | the Applications folder in your home folder |
 
 ```sh
-brew tap betoweber/yomibento https://github.com/betoweber/yomibento
-brew install --cask yomibento
+brew tap betoweber/ukiwa https://github.com/betoweber/yomibento
+brew install --cask ukiwa
 ```
 
 Study looks for a new version once a day and can install it for you, right away or whenever you close it: **Settings → 更新 New versions**,
-where you can also turn that off. To remove Yomibento, use Windows' Settings, open the AppImage again or
-run `brew uninstall --cask yomibento`. Your words stay on the computer.
+where you can also turn that off. To remove Ukiwa, use Windows' Settings, open the AppImage again or
+run `brew uninstall --cask ukiwa`. Your words stay on the computer.
 
 Linux has to be recent: Ubuntu 24.04, Debian 13, Fedora 39, current SteamOS or newer.
 
@@ -89,7 +91,7 @@ The first time, some systems ask for something:
 - **macOS**: permission to record the screen. Allow it in System Settings and open the Overlay again. macOS asks again after each update.
 - **GNOME**: permission to take screenshots. It appears as soon as the Overlay opens; choose **Allow**.
 - **Sway, Hyprland and similar**: install `grim`, and add the shortcut to their configuration. For Sway:
-  `bindsym Ctrl+Alt+j exec yomibento toggle`.
+  `bindsym Shift+F8 exec yomibento toggle`.
 - **Windows**: the installer is not signed, so a blue warning may appear: **More info → Run anyway**.
 
 <details>
@@ -103,11 +105,14 @@ less) and `--remove` (removes the programs and keeps your data). On an Intel Mac
 
 ## Use
 
-1. Open **Yomibento**. It stays in the background.
-2. In the game, in a borderless window or full screen, with the whole line on screen, press **Ctrl + Alt + J** to capture the text (press it
-   again to close the strip, or click the refresh button on the strip to capture again). Another key is one click away in the Overlay's
-   settings. On a Mac, **Alt** is the **Option** key.
-3. Open **Yomibento Study** when you want to practise, from the menu of your system or with the book on the strip, which closes the strip. The words you saved in the game are already there.
+1. Open **Ukiwa Study**. The first time it asks how much help you want and has you save a first word, with the overlay open beside it.
+2. In the game, in a window or a borderless full screen, press **Shift + F8** when there is a line to read. Press it again for the next one; if
+   the text is still the same, the strip closes. On a Mac, and on some laptops, that is **Fn + Shift + F8**.
+3. Save the words you want to keep. Ukiwa Study brings them back just before you forget them. It opens from the menu of your system or with the
+   book on the strip.
+
+Next time, **Ukiwa** in the menu is the overlay alone. It stays in the background and weighs almost nothing. Another shortcut is one click away
+in its settings; if you had Yomibento, yours stays as it was.
 
 In the strip, click a word for its meaning, a loudspeaker to hear the line or the word, the two sheets to copy the line and **保存 Save** to keep it. Drag the strip anywhere, also
 to another monitor; **⋯ → Reset position** sends it back.
@@ -115,11 +120,12 @@ to another monitor; **⋯ → Reset position** sends it back.
 Study keeps the text that was open when you closed the strip, and every other one in which you clicked a word, listened or opened the translation.
 Texts you only step past are not kept.
 
-The Overlay's settings are in the **⋯** menu of the strip. You can also open **Yomibento** again while it runs: it shows buttons for
+The Overlay's settings are in the **⋯** menu of the strip. You can also open **Ukiwa** again while it runs: it shows buttons for
 its settings, for Study and for closing it. The shortcut and what starts with the computer are in Study's settings too.
 
 Close it before you play online. It injects nothing into the game and never reads its memory, but anti-cheat programs may dislike any
-window on top. Pausing the game is optional, off at first, and also only for offline games.
+window on top. Pausing the game is optional and off at first. Turned on, it asks once in each game, and a game is paused only if you
+said yes there.
 
 ## Your data
 
@@ -139,7 +145,7 @@ You choose:
   its address and the password in Study's settings. Each server keeps the data of one person. No domain? Cloudflare gives an address
   for free: [deploy/cloudflare](deploy/cloudflare/README.md).
 
-  When you update Yomibento, the server gets the same version from GitHub by itself. It says so in the settings when a new version needs more than that:
+  When you update Ukiwa, the server gets the same version from GitHub by itself. It says so in the settings when a new version needs more than that:
   then run `git pull` and the last line above again. To update it only by hand, add `YOMIBENTO_PROGRAM: ""` under `environment` in `deploy/compose.yml`.
 
 Reading and translating happen on your computer, and no picture of your screen stays on disk or leaves it by itself. The one exception is yours to make: when you report a problem with 報告, what that page shows is sent to a private place that only the makers see, once you press Send.
@@ -149,7 +155,7 @@ Reading and translating happen on your computer, and no picture of your screen s
 - Reading the screen, the kana readings and the automatic translation are sometimes wrong. Very decorated letters are the hardest.
 - On Windows, the strip may not appear over games in exclusive full screen. Use a borderless window.
 - On Wayland, the strip needs XWayland, which almost every system already has.
-- It reads whatever Japanese is on the screen, also outside the game: keep other windows from covering the line.
+- It reads only the window in front, and a button reads the whole screen. On Wayland outside KDE it always reads the whole screen.
 
 ## For developers
 
@@ -177,7 +183,7 @@ release, or when asked: `gh workflow run checks.yml --ref BRANCH`. A `v*` tag pu
 
 ## Licence and credits
 
-Yomibento is free software: you can use, study, share and change it under the [GNU Affero General Public License](LICENSE), version 3 or later,
+Ukiwa is free software: you can use, study, share and change it under the [GNU Affero General Public License](LICENSE), version 3 or later,
 with [a few additional terms](ADDITIONAL-TERMS.md). If you pass on a modified version, or let other people use one over a network, you must
 offer them its source code under the same licence. Versions up to 0.2.3 came out under the MIT licence and stay under it.
 

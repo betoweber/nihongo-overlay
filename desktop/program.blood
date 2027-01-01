@@ -1,0 +1,133 @@
+/// Which program a process is: the same answer each time it runs, and another one for any other program. What a person
+/// decides about a game is kept under it, so when in doubt two runs are two programs, and never two programs one.
+namespace yomibento.desktop
+
+/// What the system tells of a running program.
+pub struct Facts {
+    /// The file that runs.
+    pub path: str = ""
+    pub args: Vec<str> = []
+    /// The folder it runs in, where known.
+    pub folder: str = ""
+    /// As NAME=VALUE, where known.
+    pub environment: Vec<str> = []
+}
+
+pub struct Program {
+    /// It has paths of this computer in it, so it stays there.
+    pub id: str
+    /// Where a guard against cheating would lie.
+    pub folders: Vec<str>
+}
+
+/// These run one game or another, which only their arguments tell. Without the digits at the end.
+priv const RUNTIMES: str = " java javaw python pythonw node electron nw mono dotnet ruby perl lua luajit love box fexinterpreter "
+/// These too, or one is chosen in them: then they are the program. The beginnings of their names.
+priv const EMULATORS: str = "retroarch dolphin pcsx2 rpcs3 ppsspp cemu yuzu suyu ryujinx duckstation epsxe snes9x bsnes ares mesen fceux mgba visualboyadvance citra azahar lime3ds melonds desmume mupen64plus simple64 project64 flycast redream xemu xenia vita3k shadps4 mame fbneo mednafen scummvm dosbox easyrpg"
+/// What lies beside a game that is guarded against cheating, in small letters.
+priv const GUARDS: str = " easyanticheat easyanticheat_eos start_protected_game.exe battleye beservice.exe gameguard anticheatexpert eaanticheat.gameservicelauncher.exe xigncode punkbuster "
+
+/// The last part of a path of any system.
+priv fn last_part(path: str) -> str {
+    let parts = path.replace("\\", "/").split("/")
+    parts[parts.len() - 1].clone()
+}
+
+priv fn folder_of(path: str) -> str {
+    let name = last_part(path)
+    if name.len() >= path.len() { "" } else { path[0..path.len() - name.len() - 1].clone() }
+}
+
+/// The name in small letters, without `.exe`.
+priv fn plain_name(path: str) -> str {
+    let name = lower(last_part(path))
+    if name.ends_with(".exe") { name[0..name.len() - 4].clone() } else { name }
+}
+
+priv fn is_wine(path: str) -> bool { plain_name(path).starts_with("wine") }
+
+priv fn is_runtime(path: str) -> bool {
+    let name = std.bytes.of_str(plain_name(path))
+    while name.len() > 0 && (name[name.len() - 1] == '.' || name[name.len() - 1] >= '0' && name[name.len() - 1] <= '9') { name.truncate(name.len() - 1) }
+    listed(RUNTIMES, std.text.from_utf8(name) ?? "")
+}
+
+priv fn is_emulator(path: str) -> bool {
+    let name = plain_name(path)
+    for e in EMULATORS.split(" ") { if name.starts_with(e) { return true } }
+    false
+}
+
+/// Whether the file alone does not say which game it is, so that the arguments are needed.
+pub fn runs_others(path: str) -> bool { is_wine(path) || is_runtime(path) || is_emulator(path) }
+
+priv fn is_whole(path: str) -> bool { path.starts_with("/") || path.starts_with("\\") || path.len() > 2 && path[1..2] == ":" }
+
+/// A path from an argument; empty when it starts from a folder we do not know.
+priv fn whole_path(path: str, folder: str) -> str {
+    if is_whole(path) { path.clone() } else if folder.is_empty() { "" } else { "$folder/$path" }
+}
+
+pub fn Facts.value(f: Facts, name: str) -> str {
+    for line in f.environment { if line.starts_with("$name=") { return line[name.len() + 1..line.len()].clone() } }
+    ""
+}
+
+/// Nothing when it cannot be told from another.
+pub fn program_of(f: Facts) -> Option<Program> {
+    let path = f.path.replace(" (deleted)", "")
+    if path.is_empty() { return .None }
+    let folders: Vec<str> = []
+    let marks: Vec<str> = []
+    // Steam's number for a game, and for what was added to it by hand.
+    let steam = f.value("SteamAppId")
+    if steam.is_empty() || steam == "0" { steam = f.value("SteamGameId") }
+    if !steam.is_empty() && steam != "0" {
+        marks.push("steam $steam")
+        let installed = f.value("STEAM_COMPAT_INSTALL_PATH")
+        if !installed.is_empty() { folders.push(installed) }
+    }
+    marks.push(f.value("FLATPAK_ID"))
+    if is_wine(path) {
+        // All of them run the same file of Wine; the game's own is in the command.
+        let game = ""
+        for a in f.args { if game.is_empty() && lower(a).ends_with(".exe") { game = whole_path(a, f.folder) } }
+        if game.is_empty() { return .None }
+        marks.push(f.value("WINEPREFIX"))
+        if !f.folder.is_empty() { folders.push(f.folder.clone()) }
+        path = game
+    } else if is_runtime(path) {
+        // The first one only: what follows may be different each time, or secret.
+        let game = ""
+        for i in 1..f.args.len() { if game.is_empty() && !f.args[i].starts_with("-") { game = whole_path(f.args[i], f.folder) } }
+        if game.is_empty() { return .None }
+        marks.push(game)
+    } else if is_emulator(path) && f.args.len() > 1 && !f.args[f.args.len() - 1].starts_with("-") {
+        marks.push(f.args[f.args.len() - 1].clone())
+    }
+    // An AppImage is unpacked somewhere else each time.
+    if path.starts_with("/tmp/.mount_") && !f.value("APPIMAGE").is_empty() { path = "${f.value("APPIMAGE")}/${last_part(path)}" }
+    let beside = folder_of(path)
+    if !beside.is_empty() {
+        folders.push(beside.clone())
+        // Unreal's games lie three folders deep: Game/Binaries/Win64.
+        if lower(last_part(folder_of(beside))) == "binaries" { folders.push(folder_of(folder_of(folder_of(beside)))) }
+    }
+    let id = ""
+    for mark in marks {
+        if mark.is_empty() { continue }
+        id.push(mark)
+        id.push("|")
+    }
+    id.push(path)
+    .Some(Program { id: move id, folders })
+}
+
+/// Whether the files beside the game say that it is guarded against cheating. Nobody asks the game itself.
+pub fn Program.is_guarded(p: Program) -> bool needs { std.sys.Fs } {
+    for folder in p.folders {
+        let found = try { std.sys.Fs.list(folder)? } catch { _ => continue }
+        for entry in found { if listed(GUARDS, entry.name) { return true } }
+    }
+    false
+}

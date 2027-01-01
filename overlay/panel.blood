@@ -165,7 +165,7 @@ pub fn Page.settings(mut g: Page, v: View, mut fonts: Fonts) needs { Letters } {
     let right = g.pad + g.inner
     g.switch(mut fonts, left, v.prefs.freeze, "Pause the game while the strip is open (experimental)", .Freeze)
     g.y += g.p(UNDER)
-    g.wrapped(mut fonts, left, right - left, 20, 15, g.c.soft, g.say("Only for offline games. Turn it off before playing anything online."))
+    g.wrapped(mut fonts, left, right - left, 20, 15, g.c.soft, g.say("You are asked once for each game. Say yes only to offline games."))
 
     let keys = g.section(mut fonts, g.c.romaji, "Shortcut  ショートカット")
     match v.keys {

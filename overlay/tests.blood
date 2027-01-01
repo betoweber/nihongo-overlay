@@ -413,8 +413,8 @@ test "stepping goes down the screen, whatever the reader thought likeliest" {
 }
 
 test "only a program that covers its monitor is stopped" {
-    let .Some(game) = front_from("4120\tDISPLAY1\t1\tVA-11 Hall A.exe\t0 0 10000 10000") else { assert false; return }
-    assert game.pid == 4120 && game.is_game()
+    let .Some(game) = front_from("4120\tDISPLAY1\t1\tC:\\Games\\VA-11 Hall A.exe\t0 0 10000 10000") else { assert false; return }
+    assert game.pid == 4120 && game.program == "VA-11 Hall A.exe" && game.is_game()
     for text in ["4120\tDISPLAY1\t0\tVA-11 Hall A.exe", "4120\tDISPLAY1\t1\tchrome.exe", "501\tDISPLAY1\t1\tGoogle Chrome", "501\tDISPLAY1\t1\tFinder", "4120\tDISPLAY1\t1\tExplorer.EXE", "4120\tDISPLAY1\t1\tsteam.exe", "4120\tDISPLAY1\t1\t", "4\tDISPLAY1\t1\tx.exe"] {
         let .Some(other) = front_from("$text\t0 0 10000 10000") else { assert false; return }
         assert !other.is_game()
@@ -1128,5 +1128,57 @@ test "a problem can be told beside a translation, in the menu, and where nothing
         assert offers(layout(none, mut fonts, 1.0, 1400, .None).hits, .Report)
         none.show_message(.Failed, "The reader could not be started.")
         assert !offers(layout(none, mut fonts, 1.0, 1400, .None).hits, .Report)
+    }
+}
+
+test "a game is paused only after a yes of its own" {
+    provide { std.sys.Host, std.Unsafe } {
+        provide { Sys, Native } {
+            try {
+                let scratch = std.r#test.TempDir.with_prefix("yomibento-programs")?
+                defer scratch.close()?
+                let dir = "${scratch.path()}/new"
+                // As after an update from the one switch for all games: nobody was asked about any.
+                assert save_settings(dir, Settings {}, Settings { freeze: true }, 10)
+                assert may_pause(dir, "steam 1|/a").is_none()
+                assert keep_pause(dir, "steam 1|/a", true) && keep_pause(dir, "/b \"q\"", false)
+                assert may_pause(dir, "steam 1|/a") == Option.Some(true) && may_pause(dir, "/b \"q\"") == Option.Some(false)
+                assert may_pause(dir, "steam 1|/b").is_none()
+                // Changed in the menu.
+                assert keep_pause(dir, "steam 1|/a", false) && may_pause(dir, "steam 1|/a") == Option.Some(false)
+                std.sys.Fs.write("$dir/programs.json", std.bytes.of_str("{broken"))?
+                assert may_pause(dir, "steam 1|/a").is_none()
+            } catch { std.sys.IoError { .. } => assert false }
+        }
+    }
+}
+
+priv fn has(s: Scene, act: Act) -> bool {
+    for h in s.fixed_hits { if h.act == act { return true } }
+    for h in s.hits { if h.act == act { return true } }
+    for h in s.bar_hits { if h.act == act { return true } }
+    false
+}
+
+test "the strip asks about a game with two answers, and the menu changes them" {
+    provide { FreeType, Native, std.Unsafe } {
+        let fonts = Fonts.fake()
+        for widest in [1400i64, 420] {
+            let v = shown()
+            v.pausing = .Ask
+            let s = layout(v, mut fonts, 1.0, widest, .Some(true))
+            assert has(s, .Pause(true)) && has(s, .Pause(false))
+            for h in s.hits { assert h.x >= 0 && h.x + h.w <= s.width && h.y + h.h <= s.height }
+        }
+        for state in [Pausing.Nothing, Pausing.Yes, Pausing.No] {
+            let v = shown()
+            v.pausing = state
+            assert !has(layout(v, mut fonts, 1.0, 1400, .Some(true)), .Pause(true))
+            let _ = v.act(.Menu)
+            let s = layout(v, mut fonts, 1.0, 1400, .Some(true))
+            assert has(s, .Pause(true)) == (state == .No) && has(s, .Pause(false)) == (state == .Yes)
+        }
+        let v = shown()
+        assert v.act(.Pause(true)) is .Pause(yes) && yes
     }
 }

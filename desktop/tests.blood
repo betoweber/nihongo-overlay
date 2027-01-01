@@ -162,3 +162,66 @@ test "panels are left out of the picture" {
     let desk = parse_report("screen\tA\t0\t0\t1920\t1080\t1\t1\nbar\t0\t1040\t1920\t40")?
     assert desk.bars.len() == 1 && desk.bars[0].y == 1040
 }
+
+priv fn id_of(path: str, move args: Vec<str>, folder: str, move environment: Vec<str>) -> str {
+    if program_of(Facts { path: path.clone(), args, folder: folder.clone(), environment }) is .Some(p) { p.id.clone() } else { "" }
+}
+
+test "a program is known by its file, and by its game where one file runs many" {
+    assert id_of("/games/a/a.x86_64", ["./a.x86_64", "-full"], "/games/a", []) == "/games/a/a.x86_64"
+    assert id_of("", ["a"], "/games", []) == ""
+    let wine = "/home/a/proton/files/bin/wine64-preloader"
+    let elden = id_of(wine, ["Z:\\common\\ELDEN\\Game\\eldenring.exe"], "/common/ELDEN/Game", ["SteamAppId=1245620", "WINEPREFIX=/c/1245620/pfx"])
+    assert elden == "steam 1245620|/c/1245620/pfx|Z:\\common\\ELDEN\\Game\\eldenring.exe"
+    // Two games made with the same tool, one in each folder or prefix.
+    let one = id_of(wine, ["Game.exe"], "/games/one", ["WINEPREFIX=/home/a/.wine"])
+    let two = id_of(wine, ["Game.exe"], "/games/two", ["WINEPREFIX=/home/a/.wine"])
+    assert !one.is_empty() && one != two
+    assert id_of(wine, ["C:\\G\\Game.exe"], "", ["WINEPREFIX=/p1"]) != id_of(wine, ["C:\\G\\Game.exe"], "", ["WINEPREFIX=/p2"])
+    assert id_of(wine, ["Game.exe"], "", []) == "" && id_of(wine, [], "/games", []) == ""
+    // Added to Steam by hand: only the long number.
+    assert id_of(wine, ["C:\\G.exe"], "", ["SteamAppId=0", "SteamGameId=99887766554433"]).starts_with("steam 99887766554433|")
+}
+
+test "java, python and emulators are not one game" {
+    let java = "/usr/lib/jvm/bin/java"
+    assert id_of(java, ["java", "-Xmx2G", "-jar", "/g/one.jar"], "/g", []) != id_of(java, ["java", "-Xmx2G", "-jar", "/g/two.jar"], "/g", [])
+    // What changes from one start to the next, or is nobody's business, is not in it.
+    let craft = id_of(java, ["java", "-cp", "/mc/client.jar", "net.minecraft.Main", "--accessToken", "secret"], "/mc", [])
+    assert craft == "/mc/client.jar|$java"
+    assert id_of(java, ["java", "-version"], "/g", []) == ""
+    assert id_of("/usr/bin/python3.14", ["python3", "main.py"], "/g/one", []) == "/g/one/main.py|/usr/bin/python3.14"
+    assert id_of("C:\\Python313\\python.exe", ["python.exe", "main.py"], "", []) == ""
+    let arch = "/usr/bin/retroarch"
+    assert id_of(arch, ["retroarch", "-L", "snes.so", "/roms/a.sfc"], "/", []) != id_of(arch, ["retroarch", "-L", "snes.so", "/roms/b.sfc"], "/", [])
+    assert id_of(arch, ["retroarch"], "/", []) == arch
+    assert runs_others("C:\\x\\javaw.exe") && runs_others("/usr/bin/wine") && !runs_others("/games/a/a.x86_64")
+}
+
+test "an AppImage and a Flatpak stay the same program" {
+    for mount in ["/tmp/.mount_gameAb12", "/tmp/.mount_gameZz99"] {
+        assert id_of("$mount/usr/bin/game", ["game"], "/", ["APPIMAGE=/home/a/Game.AppImage"]) == "/home/a/Game.AppImage/game"
+    }
+    // Started from a launcher that is one: the game is not the launcher.
+    assert id_of("/games/a/a", ["a"], "/", ["APPIMAGE=/home/a/Heroic.AppImage"]) == "/games/a/a"
+    assert id_of("/app/bin/game", ["game"], "/", ["FLATPAK_ID=org.a.One"]) != id_of("/app/bin/game", ["game"], "/", ["FLATPAK_ID=org.a.Two"])
+}
+
+test "a guard against cheating is seen beside the game" {
+    provide { std.sys.Host } {
+        try {
+            let dir = std.r#test.TempDir.with_prefix("yomibento-guard")?
+            defer dir.close()?
+            let root = "${dir.path()}/Game"
+            std.sys.Fs.make_dir_all("$root/Deep/Binaries/Win64")?
+            let .Some(deep) = program_of(Facts { path: "$root/Deep/Binaries/Win64/game.exe" }) else { assert false; return }
+            assert !deep.is_guarded()
+            std.sys.Fs.make_dir_all("$root/EasyAntiCheat")?
+            assert deep.is_guarded()
+            let .Some(near) = program_of(Facts { path: "$root/game.x86_64" }) else { assert false; return }
+            assert near.is_guarded()
+            let .Some(other) = program_of(Facts { path: "$root/Deep/game.x86_64" }) else { assert false; return }
+            assert !other.is_guarded()
+        } catch { std.sys.IoError { .. } => assert false }
+    }
+}

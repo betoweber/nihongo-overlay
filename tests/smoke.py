@@ -112,6 +112,8 @@ def main():
             return []
         return [json.loads(line) for line in config.INBOX.read_text("utf-8").splitlines()]
 
+    programs = config.DATA / "programs.json"
+    programs.unlink(missing_ok=True)
     config.INBOX.unlink(missing_ok=True)
     (config.DATA / "overlay.json").write_text('{"freeze":true,"introduced":true}', "utf-8")
     window = subprocess.Popen([sys.executable, str(HERE), "game", str(heart)])
@@ -146,7 +148,7 @@ def main():
         full = strip()
         (out / "now.png").replace(out / "2-line.png")
         check(f"the strip is on screen ({full:.0%})", full > 0.08)
-        check("the game is paused", not alive())
+        check("a game nobody said yes to goes on", alive())
         # The same text is still there, so the shortcut closes the strip, and without stopping the game again.
         subprocess.run([program, "toggle"], timeout=20)
         time.sleep(0.6)
@@ -160,6 +162,10 @@ def main():
         print("      ", line["text"], "|", line["translation"])
         check("the text", line["text"] == LINE)
         check("the translation", "careful" in line["translation"].lower())
+        # No answer was a no. From here on it is a yes, as the menu would make it.
+        told = json.loads(programs.read_text("utf-8")) if programs.exists() else {"programs": []}
+        check(f"the game is known by its file {told}", len(told["programs"]) == 1 and not told["programs"][0]["pause"] and "smoke.py" in told["programs"][0]["id"])
+        programs.write_text(json.dumps({"programs": [p | {"pause": True} for p in told["programs"]]}), "utf-8")
         # With another text on the screen, the open strip reads that one.
         subprocess.run([program, "read"], timeout=20)
         until("no line was read", 25, lambda: strip() > 0.08)
@@ -193,6 +199,7 @@ def main():
             if p and p.poll() is None:
                 p.kill()
         config.INBOX.unlink(missing_ok=True)
+        programs.unlink(missing_ok=True)
     sys.exit("\n".join(["", "FAILED:"] + failed) if failed else 0)
 
 

@@ -9,13 +9,14 @@ pub fn Game.running() -> Game { Game { frozen: yomibento.desktop.Frozen.none() }
 
 /// The window in front, as Windows and macOS tell it.
 /// `part` is where it is on its monitor: left, top, width and height in ten-thousandths of it.
-pub struct Front { pub pid: u32, pub monitor: str, pub covers: bool, pub program: str, pub part: Vec<i64> = [] }
+pub struct Front { pub pid: u32, pub monitor: str, pub covers: bool, pub program: str, pub path: str = "", pub part: Vec<i64> = [] }
 
 pub fn front_from(text: str) -> Option<Front> {
     let f = text.split("\t")
     if f.len() != 5 { return .None }
     let pid = try { std.num.parse_u64(f[0])? } catch { _ => return .None }
-    .Some(Front { pid: pid.to_u32(), monitor: f[1].clone(), covers: f[2] == "1", program: f[3].clone(), part: [try { std.num.parse_i64(p)? } catch { _ => 0 } for p in f[4].split(" ")] })
+    let way = f[3].replace("\\", "/").split("/")
+    .Some(Front { pid: pid.to_u32(), monitor: f[1].clone(), covers: f[2] == "1", program: way[way.len() - 1].clone(), path: f[3].clone(), part: [try { std.num.parse_i64(p)? } catch { _ => 0 } for p in f[4].split(" ")] })
 }
 
 /// Whether it may be stopped: a program that covers its monitor and that nothing else relies on.
@@ -26,8 +27,8 @@ pub fn Front.is_game(f: Front) -> bool {
 }
 
 priv fn front() -> Option<Front> needs { Native } {
-    let buffer = Vec.filled<u8>(1024, 0)
-    let n = Native.front(mut buffer.items.slice_mut(0, 1024))
+    let buffer = Vec.filled<u8>(4096, 0)
+    let n = Native.front(mut buffer.items.slice_mut(0, 4096))
     front_from(answer(buffer.view_of(), n))
 }
 
@@ -102,14 +103,41 @@ pub fn capture(monitor: str, path: str) -> Result<(u64, u64), str> needs { Host 
     } catch { yomibento.desktop.Unavailable { message } => .Err(message.clone()) }
 }
 
-/// Stops the game in front. A window that must not be stopped is left alone.
-pub fn Game.freeze(mut g: Game) needs { Host } {
+/// What Windows and macOS tell of the program in front: its file and, only where that is not enough, its command.
+priv fn Front.facts(f: Front) -> yomibento.desktop.Facts needs { Native } {
+    let told = yomibento.desktop.Facts { path: f.path.clone() }
+    if !yomibento.desktop.runs_others(f.path) { return move told }
+    let buffer = Vec.filled<u8>(65536, 0)
+    let n = Native.details(f.pid, mut buffer.items.slice_mut(0, 65536))
+    let parts = answer(buffer.view_of(), n).split("\u{C}")
+    told.args = parts[0].split("\n")
+    if parts.len() > 1 { told.environment = parts[1].split("\n") }
+    move told
+}
+
+/// What a program is known by, unless it is guarded against cheating: that one is left alone whatever anybody says.
+priv fn known(facts: yomibento.desktop.Facts) -> Option<str> needs { std.sys.Fs } {
+    let .Some(p) = yomibento.desktop.program_of(facts) else { return .None }
+    if p.is_guarded() { .None } else { .Some(p.id.clone()) }
+}
+
+/// What the game in front is known by (`yomibento.desktop.Program.id`), if it may be stopped at all.
+pub fn game_in_front() -> Option<str> needs { Host } {
+    if !(std.os.target() is .Linux) { return if front() is .Some(f) && f.is_game() { known(f.facts()) } else { .None } }
+    try {
+        let .Some(w) = yomibento.desktop.active_window()? else { return .None }
+        if yomibento.desktop.may_freeze(w) { known(yomibento.desktop.facts_of(w.pid)) } else { .None }
+    } catch { yomibento.desktop.Unavailable { .. } => .None }
+}
+
+/// Stops the game in front if it is the one known by `id`. A window that must not be stopped is left alone.
+pub fn Game.freeze(mut g: Game, id: str) needs { Host } {
     if !(std.os.target() is .Linux) {
-        if front() is .Some(f) && f.is_game() { let _ = Native.freeze(f.pid) }
+        if front() is .Some(f) && f.is_game() && known(f.facts()) is .Some(it) && it == id { let _ = Native.freeze(f.pid) }
         return
     }
     try {
-        if yomibento.desktop.active_window()? is .Some(w) { g.frozen = yomibento.desktop.freeze(w)? }
+        if yomibento.desktop.active_window()? is .Some(w) && known(yomibento.desktop.facts_of(w.pid)) is .Some(it) && it == id { g.frozen = yomibento.desktop.freeze(w)? }
     } catch {
         yomibento.desktop.Unavailable { .. } => {}
         _ => {}

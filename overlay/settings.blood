@@ -139,6 +139,33 @@ pub fn tell_introduction(data: str, step: str) -> bool needs { Host } {
     true
 }
 
+/// What was decided about the programs the overlay was used in. Only on this computer: neither the online copy nor a
+/// report gets it.
+@derive(std.Json)
+priv struct Programs { pub programs: Vec<Decided> = [] }
+
+/// `id` is `yomibento.desktop.Program.id`.
+@derive(std.Json)
+priv struct Decided { pub id: str, pub pause: bool = false }
+
+priv fn programs_in(data: str) -> Programs needs { std.sys.Fs } {
+    try { std.json.decode<Programs>(read_or_empty("$data/programs.json"))? } catch { _ => Programs {} }
+}
+
+/// Whether this game may be paused; nothing when nobody was asked yet.
+pub fn may_pause(data: str, id: str) -> Option<bool> needs { std.sys.Fs } {
+    for p in programs_in(data).programs { if p.id == id { return .Some(p.pause) } }
+    .None
+}
+
+pub fn keep_pause(data: str, id: str, pause: bool) -> bool needs { Sys, Native, std.sys.Fs } {
+    try { std.sys.Fs.make_dir_all(data)? } catch { std.sys.IoError { .. } => return false }
+    let all: Vec<Decided> = []
+    for p in programs_in(data).programs { if p.id != id { all.push(p.clone()) } }
+    all.push(Decided { id: id.clone(), pause })
+    replace("$data/programs.json", std.json.encode(Programs { programs: all }))
+}
+
 /// What to multiply the monitor's scale by.
 pub fn size_factor(size: str) -> f64 {
     match size {

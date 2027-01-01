@@ -40,3 +40,24 @@ pub fn processes() -> Vec<Process> needs { Posix, std.sys.Fs } {
     } catch { std.sys.IoError { .. } => {} }
     out
 }
+
+/// The parts of a file of /proc that end with a NUL each.
+priv fn parts_of(path: str) -> Vec<str> needs { std.sys.Fs } {
+    let all = try { std.sys.Fs.read(path)? } catch { _ => return [] }
+    let out: Vec<str> = []
+    let from: u64 = 0
+    for i in 0..all.len() {
+        if all[i] != 0 { continue }
+        out.push(std.text.from_utf8_lossy(all.view_of()[from..i]))
+        from = i + 1
+    }
+    out
+}
+
+/// What Linux tells of a program of ours; empty for one of another user.
+pub fn facts_of(pid: u32) -> Facts needs { Posix, std.sys.Fs } {
+    Facts { path: link_target("/proc/$pid/exe"), args: parts_of("/proc/$pid/cmdline"), folder: link_target("/proc/$pid/cwd"), environment: parts_of("/proc/$pid/environ") }
+}
+
+/// Whether this window's program may be stopped at all.
+pub fn may_freeze(w: Window) -> bool needs { Posix, std.sys.Fs } { refusal(w, Posix.getpid().to_u32(), processes().view_of()).is_none() }

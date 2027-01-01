@@ -47,14 +47,15 @@ priv fn not_shown() -> Vec<str> {
         yomibento-toggle.desktop Hidden=true X-GNOME-Autostart-enabled=false
         org.gnome.settings-daemon.plugins.media-keys.custom-keybinding:/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/yomibento-toggle/
         CLIPBOARD TARGETS text/plain;charset=utf-8 org.kde.klipper org.kde.klipper.klipper setClipboardContents
-        XResQueryClientIds XResGetClientPid XResClientIdsDestroy STRING CARDINAL"
+        XResQueryClientIds XResGetClientPid XResClientIdsDestroy STRING CARDINAL
+        .exe SteamAppId SteamGameId STEAM_COMPAT_INSTALL_PATH FLATPAK_ID WINEPREFIX wine APPIMAGE /tmp/.mount_ binaries {}= {}/{}"
     for line in names.split("\n") { for n in line.trim().split(" ") { out.push(n.clone()) } }
     move out
 }
 
 /// Text in bulk for another program, known by how it starts.
 priv fn not_shown_start() -> Vec<str> {
-    ["SELECT ", "PRAGMA ", "{\"", "[$", "[{}", "\nvar ", "callDBus(", "yomibento          start", " systemd init", " firefox ", " konsole ", " steam ", "あ=a ", "ふぁ=fa "]
+    ["SELECT ", "PRAGMA ", "{\"", "[$", "[{}", "\nvar ", "callDBus(", "yomibento          start", " systemd init", " firefox ", " konsole ", " steam ", " java ", "retroarch ", " easyanticheat ", "steam {", "/proc/", "あ=a ", "ふぁ=fa "]
 }
 
 priv fn letter(b: u8) -> bool { b >= 'a' && b <= 'z' || b >= 'A' && b <= 'Z' }

@@ -16,7 +16,7 @@ ENTRY    = {id: int, kanji: [str], kana: [str], common: bool,
 
 GET    /api/state                  {hosted: bool, sync: {on: bool, error?: str, version?: str (of the online copy, "" when it does not say),
                                     update?: ""|updating (it is getting this version)|rebuild (it cannot, by itself)}, level: ""|beginner|intermediate|advanced,
-                                    theme: grape|tako|matcha|milk|plain, appearance: auto|light|dark, language: en|pt, version: str, update: ""|str (a newer version there is),
+                                    theme: grape|tako|matcha|milk|plain, appearance: auto|light|dark, language: en|pt, new: bool (no language was chosen yet), version: str, update: ""|str (a newer version there is),
                                     overlay: bool (the overlay is installed; false when hosted),
                                     report: bool (a problem was told in the overlay and its page has not been left yet),
                                     progress: {words, known, strong, due, kana, sentences, reviews, streak}}
@@ -34,6 +34,8 @@ GET    /api/computer               {listens: desktop|ours|unbound|"" (who listen
 PATCH  /api/computer               {key?, overlay?, study?} -> the same + {done: bool}
 POST   /api/computer/listen        {on: bool} -> {}   for up to 20 seconds the shortcut does not read the screen; then
 GET    /api/computer/pressed       {pressed: bool} says whether it was pressed
+POST   /api/computer/intro         {on: bool} -> {step}   the introduction begins, with the overlay open beside it, or ends
+GET    /api/computer/intro         {step: ""|ready|taken|line|word|nothing|closed}: what the overlay did last (local only)
 
 GET    /api/update                 {version, latest: ""|str, page: URL, by_itself: bool (it can be installed from here), checked: unix seconds or 0,
                                     state: idle|checking|downloading|ready|installing|restarting|failed, done: percent, error: str} (local only)
@@ -547,7 +549,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._events()
         if route == ("GET", "state"):
             settings = config.load()
-            return self._json({"hosted": app.hosted, "sync": app.sync_state, "progress": store.progress(), **{name: config.chosen(settings, name) for name in ("level", "theme", "appearance", "language")}, "version": update.VERSION, "update": app.updates.facts()["latest"] if app.updates else "",
+            return self._json({"hosted": app.hosted, "sync": app.sync_state, "progress": store.progress(), **{name: config.chosen(settings, name) for name in ("level", "theme", "appearance", "language")}, "new": not settings.get("language_at"), "version": update.VERSION, "update": app.updates.facts()["latest"] if app.updates else "",
                                "overlay": not app.hosted and bool(config.overlay_program()), "report": bool(app.report), "speech": speech.available()})
         if route == ("GET", "speak"):
             text = query.get("text", "").strip()[:400]
@@ -567,6 +569,10 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(app.settings())
         if route == ("GET", "computer") and item == "pressed" and not app.hosted:
             return self._json({"pressed": startup.pressed()})
+        if head == "computer" and item == "intro" and not app.hosted:
+            if method == "POST":
+                startup.introduce(body.get("on") is True)
+            return self._json({"step": startup.introduced()})
         if route == ("POST", "computer") and item == "listen" and not app.hosted:
             startup.listen(body.get("on") is True)
             return self._json({})

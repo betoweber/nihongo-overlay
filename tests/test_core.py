@@ -464,7 +464,7 @@ class Local(unittest.TestCase):
         self.assertIn(json.loads(self.read("config.json"))["level"], ("advanced", "beginner"))
         self.assertIs(server.get("/api/settings", {"level": "advanced", "sync_url": ""}, "PATCH")["sync_password"], True)
         state = server.get("/api/state")
-        self.assertEqual(sorted(state), ["appearance", "hosted", "language", "level", "overlay", "progress", "report", "speech", "sync", "theme", "update", "version"])
+        self.assertEqual(sorted(state), ["appearance", "hosted", "language", "level", "new", "overlay", "progress", "report", "speech", "sync", "theme", "update", "version"])
         self.assertEqual(state["level"], "advanced")
 
     def test_theme(self):
@@ -527,6 +527,8 @@ if [ "$1" = key ]; then
   echo "desktop $(cat key)"
 elif [ "$1" = reading ]; then
   echo "$2" >reading
+elif [ "$1" = background ] || [ "$1" = close ]; then
+  echo "$1" >>asked
 else
   [ -z "$2" ] || echo "$2" >starts
   cat starts
@@ -563,6 +565,21 @@ fi
         self.assertTrue(self.server.get("/api/computer/pressed")["pressed"])
         self.server.get("/api/computer/listen", {"on": False})
         self.assertFalse((self.data / "shortcut.wait").exists())
+        # The introduction: the overlay runs beside it and tells how far one came, until it ends or is skipped.
+        self.assertEqual(self.server.get("/api/computer/intro"), {"step": ""})
+        self.assertEqual(self.server.get("/api/computer/intro", {"on": True}), {"step": ""})
+        since = self.read("intro.wait")
+        self.assertAlmostEqual(int(since) / 1000, time.time(), delta=10)
+        for _ in range(100):
+            if (self.data / "asked").exists():
+                break
+            time.sleep(0.05)
+        self.assertEqual(self.read("asked"), "background\n")
+        (self.data / "intro.wait").write_text(since + " line")
+        self.assertEqual(self.server.get("/api/computer/intro"), {"step": "line"})
+        self.assertEqual(self.server.get("/api/computer/intro", {"on": False}), {"step": ""})
+        self.assertFalse((self.data / "intro.wait").exists())
+        self.assertEqual(self.read("asked"), "background\nclose\n")
         # An overlay from before 0.1.1 knows neither.
         fake.write_text("#!/bin/sh\necho 'use: yomibento' >&2\nexit 2\n")
         self.assertEqual(self.server.get("/api/computer"), {"listens": "", "key": "", "overlay": None, "study": False})
@@ -959,7 +976,7 @@ class Portuguese(unittest.TestCase):
     """web/pt.js against everything the app can say in English."""
 
     # Text in the code that is not to be translated: names, and a list of romaji.
-    AS_IT_IS = {"Ukiwa Study", "X-Yomibento", "Content-Type", "English", "Português (Brasil)",
+    AS_IT_IS = {"Ukiwa", "Ukiwa Study", "Hero, won't you save this village?", "Fn+", "X-Yomibento", "Content-Type", "English", "Português (Brasil)",
                 "ky sh ch ny hy my ry gy j by py", "result error", "Ctrl", "Alt", "Shift", "Meta",
                 "Wikimedia Commons", "CC BY 4.0", "JMdict", "Tatoeba", "CC BY 2.0 FR", "CC BY-SA 4.0", "CC BY 3.0", "PaddleOCR", "Kellenok", "Sugoi V4", "Koniwa", "Kokoro-82M", "GNU AGPL 3.0"}
 

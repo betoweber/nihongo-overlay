@@ -1,6 +1,27 @@
 // Brazilian Portuguese. The key is the English text as the code or the server says it.
 // The object is plain JSON, so that Python can read it too.
 export default {
+  "Play in Japanese": "Jogue em japonês",
+  "Press a key in any game, and the line opens with its reading, meaning and sound.": "Aperte um atalho em qualquer jogo e a fala aparece com leitura, significado e som.",
+  "Save words from your games on the computer, and review them here.": "Salve palavras dos jogos no computador e revise aqui.",
+  "Start": "Começar",
+  "Skip": "Pular",
+  "Step {n} of {of}": "Passo {n} de {of}",
+  "Press it to read this line": "Aperte para ler esta fala",
+  "Press": "Aperte",
+  "Click": "Clique",
+  "Another shortcut": "Outro atalho",
+  "Another program already uses this shortcut.": "Outro programa já usa este atalho.",
+  "It did not find the line. Keep this window in front and press again.": "Não achou a fala. Deixe esta janela na frente e aperte de novo.",
+  "Nothing happened? Another program may have this shortcut.": "Não aconteceu nada? Talvez outro programa use este atalho.",
+  "Nothing happened? On a laptop, try Fn + {keys}.": "Não aconteceu nada? Em notebook, tente Fn + {keys}.",
+  "Tap a word": "Toque em uma palavra",
+  "This is a line from a game.": "Esta é uma fala de um jogo.",
+  "Your first word": "Sua primeira palavra",
+  "It is in Ukiwa Study now, and comes back just before you forget it.": "Ela já está no Ukiwa Study e volta pouco antes de você esquecer.",
+  "It comes back just before you forget it. Words you save on the computer arrive here too.": "Ela volta pouco antes de você esquecer. As palavras salvas no computador também chegam aqui.",
+  "Learn the letters": "Aprender as letras",
+  "Practise": "Praticar",
   "Practice": "Praticar",
   "Words": "Palavras",
   "Add": "Adicionar",
@@ -505,5 +526,9 @@ export default {
   "Type this word in romaji": "Digite esta palavra em romaji",
   "A word with this kana": "Uma palavra com este kana",
   "Previous word": "Palavra anterior",
-  "Next word": "Próxima palavra"
+  "Next word": "Próxima palavra",
+  "village": "aldeia",
+  "hero": "herói",
+  "to save": "salvar",
+  "Back": "Voltar"
 };

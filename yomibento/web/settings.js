@@ -2,6 +2,7 @@
 import { api, el, heading, msg, pair, plural, pronounce, segmented, t, toast, told } from "./common.js";
 import { levelChoice } from "./levels.js";
 import { looksChoice } from "./looks.js";
+import { catchKeys, keycaps } from "./shortcut.js";
 
 // Kokoro's Japanese voices, and the sentence each one introduces itself with.
 const VOICES = { jf_alpha: msg("Woman 1"), jf_gongitsune: msg("Woman 2"), jf_nezumi: msg("Woman 3"), jf_tebukuro: msg("Woman 4"), jm_kumo: msg("Man") };
@@ -34,15 +35,6 @@ const section = (title, jp, ...body) => el("section", { class: "setting" }, el("
 const UPDATES = [["auto", msg("Automatic"), msg("New versions are installed when you close Study.")],
   ["ask", msg("Just tell me"), msg("Study looks once a day and says when there is a new version.")],
   ["off", msg("Off"), msg("Study does not look for new versions.")]];
-
-// The pressed keys as the overlay writes them, or nothing while they are not a whole shortcut: a letter or
-// digit with Ctrl, Alt or Meta, or a function key.
-function shortcut(e) {
-  const typed = /^[a-z0-9]$/i.test(e.key) ? e.key.toUpperCase() : /^(?:Key|Digit)(.)$/.exec(e.code)?.[1];
-  const key = typed || (e.code === "Space" ? "space" : /^F[1-9]\d?$/.test(e.key) ? e.key : "");
-  const held = [["Ctrl", e.ctrlKey], ["Alt", e.altKey], ["Shift", e.shiftKey], ["Meta", e.metaKey]].filter(x => x[1]).map(x => x[0]);
-  return key && (key[0] === "F" && key.length > 1 || e.ctrlKey || e.altKey || e.metaKey) ? [...held, key].join("+") : "";
-}
 
 export default async function settings(box, app) {
   const hosted = app.state.hosted;
@@ -130,39 +122,11 @@ export default async function settings(box, app) {
   }
 
   function listen() {
-    const stop = () => {
+    listening = catchKeys(computer.key, keys => {
       listening = null;
-      clearTimeout(timer);
-      clearInterval(look);
-      api("computer/listen", { on: false }).catch(() => {});
-      removeEventListener("keydown", pressed, true);
-      removeEventListener("blur", cancel);
-    };
-    const cancel = () => { stop(); drawKeys(); };
-    const pressed = e => {
-      e.preventDefault();
-      e.stopImmediatePropagation();
-      if (e.key === "Escape") return cancel();
-      const keys = shortcut(e);
-      if (!keys) return;
-      if (keys === computer.key) return same();
-      stop();
-      choose(keys);
-    };
-    const same = () => {
-      said = { text: t("This is already the shortcut."), wrong: true };
-      cancel();
-    };
-    const timer = setTimeout(cancel, 15000);
-    // The desktop keeps the shortcut in use to itself: the overlay says when it was pressed.
-    api("computer/listen", { on: true }).catch(() => {});
-    const look = setInterval(async () => {
-      const { pressed } = await api("computer/pressed").catch(() => ({}));
-      if (pressed && listening === stop) same();
-    }, 250);
-    addEventListener("keydown", pressed, true);
-    addEventListener("blur", cancel);
-    listening = stop;
+      if (keys === computer.key) said = { text: t("This is already the shortcut."), wrong: true };
+      if (keys && keys !== computer.key) choose(keys); else drawKeys();
+    });
     said = null;
     drawKeys();
   }
@@ -172,7 +136,7 @@ export default async function settings(box, app) {
       : el("div", { class: "shortcut" },
         el("p", {}, t("Capture text or close")),
         listening ? el("p", { class: "waiting", role: "status" }, t("Press the new keys… (Esc cancels)"))
-          : el("p", { class: "keycaps" }, computer.key.split("+").filter(Boolean).map(k => el("kbd", {}, k))),
+          : keycaps(computer.key),
         listening ? null : el("button", { type: "button", onclick: listen }, t("Change")),
         said && el("p", { class: "said " + (said.wrong ? "error" : "soft"), role: "status" }, said.text)));
 

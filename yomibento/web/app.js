@@ -1,6 +1,6 @@
 // The frame around the pages: navigation, first start, sign-in and live updates.
 import { $, api, art, el, ja, keepOffline, memory, msg, offline, pair, speak, t, toast, told, trouble } from "./common.js";
-import { levelChoice } from "./levels.js";
+import introduction from "./intro.js";
 import practice from "./practice.js";
 import words from "./words.js";
 import add from "./add.js";
@@ -18,10 +18,11 @@ const NAME = "Ukiwa Study", KANA = "うきわ", TAGLINE = msg("Read your games. 
 // The product's logo, where it presents itself.
 const logo = () => el("img", { class: "logo", src: "icon.svg", alt: "" });
 const main = $("#main"), nav = $("#nav");
-let current = null, view = null, turn = 0, live = null;
+let current = null, view = null, turn = 0, live = null, introducing = false;
 
 const app = {
   state: null,
+  dress,
   romaji: () => app.state.level === "beginner",
   kana: () => app.state.level !== "advanced",
   async refresh() {
@@ -46,7 +47,7 @@ dress({ theme: memory.get("look") || "grape", appearance: memory.get("theme") })
 
 function menu() {
   const { progress, sync, hosted } = app.state;
-  nav.hidden = !app.state.level; // the first start has no menu yet
+  nav.hidden = introducing;
   nav.setAttribute("aria-label", t("Pages"));
   nav.replaceChildren(
     el("a", { class: "brand", href: "#practice" }, logo(), ja(KANA)),
@@ -61,7 +62,7 @@ const title = page => document.title = `${t(page[2])} · ${NAME}`;
 
 // Another language: draw what is on screen again, where it is.
 async function relabel() {
-  if (!app.state.level) return welcome();
+  if (introducing) return view.redraw();
   menu();
   title([...PAGES, REPORT].find(p => p[0] === current) || PAGES[0]);
   if (view?.redraw) return view.redraw();
@@ -101,7 +102,7 @@ async function show() {
 
 // A problem was told in the overlay.
 function toReport() {
-  if (!app.state.level) return;
+  if (introducing) return;
   if (current === "report") show();
   else location.hash = "report";
 }
@@ -120,7 +121,7 @@ function listen() {
     const facts = JSON.parse(e.data);
     if (app.state.update !== facts.latest) {
       app.state.update = facts.latest;
-      if (app.state.level) menu();
+      menu();
     }
     view?.updated?.(facts);
   });
@@ -145,16 +146,20 @@ function alone(...content) {
   main.replaceChildren(el("div", { class: "alone" }, ...content));
 }
 
-function welcome() {
-  alone(logo(), el("div", {}, el("p", { class: "name" }, pair(KANA, NAME)), el("p", { class: "soft" }, t(TAGLINE))), el("h1", {}, pair("ヒントはどのくらい？", t("How much help do you want?"))),
-    el("p", { class: "soft" }, t("You can change this in Settings.")),
-    levelChoice("", async level => {
-      try {
-        await api("settings", { level }, "PATCH");
-        await app.refresh();
-        if (location.hash === "#practice") show(); else location.hash = "practice";
-      } catch (e) { toast(e.message); }
-    }));
+// The first start: in the computer's language, until one is chosen.
+async function welcome() {
+  introducing = true;
+  if (app.state.new && navigator.language.startsWith("pt")) {
+    await api("settings", { language: "pt" }, "PATCH").catch(() => {});
+    await app.refresh().catch(() => {});
+  }
+  menu();
+  document.title = NAME;
+  view = introduction(main, app, page => {
+    introducing = false;
+    view = null;
+    if (location.hash === "#" + page) show(); else location.hash = page;
+  });
 }
 
 function login() {
@@ -183,7 +188,7 @@ async function start() {
   show();
 }
 
-addEventListener("hashchange", () => app.state?.level && show());
+addEventListener("hashchange", () => app.state && !introducing && show());
 addEventListener("keydown", e => {
   if (!e.defaultPrevented && !e.isComposing) view?.keys?.(e);
 });

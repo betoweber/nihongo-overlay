@@ -147,6 +147,13 @@ test "a notice about the shortcut has its own buttons" {
     }
 }
 
+test "Study's introduction is told how far one came, while it waits" {
+    assert introduction("1000 line", "word", 2000) is .Some(a) && a == "1000 word"
+    assert introduction("1000", "ready", 2000) is .Some(b) && b == "1000 ready"
+    assert introduction("", "line", 2000).is_none() && introduction("1000", "line", 2_000_000).is_none()
+    assert met_study(r#"{"level":"beginner","theme":"grape"}"#) && !met_study(r#"{"level":""}"#) && !met_study("")
+}
+
 test "saved words and which are known" {
     let s = saved_from("12\n34 known\n\nx\n")
     assert s.all.len() == 2 && s.known.contains(34) && !s.known.contains(12)

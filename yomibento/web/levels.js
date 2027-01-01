@@ -1,4 +1,4 @@
-// How much help you get with reading, in Study and in the strip over the game. Used at first start and in Settings.
+// How much help you get with reading, in Study and in the strip over the game. Used in the introduction and in Settings.
 import { el, ja, msg, t } from "./common.js";
 
 // 勇者 as the strip writes it: with its kana, and with romaji.

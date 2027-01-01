@@ -113,7 +113,7 @@ def main():
         return [json.loads(line) for line in config.INBOX.read_text("utf-8").splitlines()]
 
     config.INBOX.unlink(missing_ok=True)
-    (config.DATA / "overlay.json").write_text('{"freeze":true}', "utf-8")
+    (config.DATA / "overlay.json").write_text('{"freeze":true,"introduced":true}', "utf-8")
     window = subprocess.Popen([sys.executable, str(HERE), "game", str(heart)])
     overlay = None
     failed = []

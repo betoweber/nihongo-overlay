@@ -6,6 +6,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Added
+
+- **A short introduction** for whoever opens Ukiwa for the first time: what it is, how much help you want, and the first word, read from a test line with the real shortcut and saved. Study and the overlay open together, in the language of your computer. You can choose the theme, light or dark, from the first screen, and skip the rest at any time. Whoever already used Study does not see it.
+
 ### Changed
 
 - **Yomibento is now called Ukiwa**, with a new logo. An installed copy updates itself as before, and your words, settings and shortcut stay as they are: only the names and icons you see are new. The commands are still `yomibento` and `yomibento-study`.

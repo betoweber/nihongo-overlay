@@ -107,6 +107,8 @@ pub fn App.greet(mut a: App, quiet: bool) needs { Host } {
     let own = a.listens == .Desktop
     let kept: Option<str> = if own { a.keeper.key() } else { .None }
     let key = kept.clone() ?? a.settings.read_key.clone()
+    // Study's introduction says it in its own page.
+    if quiet && a.tell_start() { return }
     if a.listens == .Ours && !a.keys.contains(0) { a.ask_about(.Taken, "Another program already uses ${spaced(key)}."); return }
     if kept is .Some(k) && k.is_empty() {
         if !quiet { a.ask_about(.Taken, "Ukiwa has no shortcut at the moment.") }
@@ -122,6 +124,23 @@ pub fn App.greet(mut a: App, quiet: bool) needs { Host } {
     }
     let works = a.listens != .Unbound
     if !quiet { a.notice(welcome(own, a.listens == .Unbound, a.keys.contains(0), key), false, if works { 6 } else { 12 }) }
+}
+
+/// The first of the two that is opened brings the other: for somebody new it begins with Study's introduction.
+pub fn App.introduce(mut a: App) -> bool needs { Host } {
+    // The old shortcut was written down for whoever had the overlay before 0.3.0.
+    if a.settings.introduced || a.settings.read_key == OLD_KEY || met_study(read_or_empty("${a.data}/config.json")) { return false }
+    let before = a.settings.clone()
+    a.settings.introduced = true
+    let _ = save_settings(a.data, before, a.settings, now_ms())
+    if std.os.target() is .Linux && study_program().is_none() { return false }
+    a.open_study()
+}
+
+/// Tells the introduction whether the shortcut will work. False when there is none to tell.
+priv fn App.tell_start(a: App) -> bool needs { Host } {
+    let works = if a.listens == .Desktop { (a.keeper.key() ?? "?").len() > 0 } else { a.listens == .Ours && a.keys.contains(0) }
+    tell_introduction(a.data, if works { "ready" } else { "taken" })
 }
 
 /// A notice that stays until it is answered, or until something is read.
@@ -420,6 +439,7 @@ pub fn App.close(mut a: App) needs { Host } {
     if !a.image.is_empty() { remove_file(a.image) }
     a.image = ""
     a.was = .None
+    if a.view.phase == .Shown { let _ = tell_introduction(a.data, "closed") }
     a.until = 0
     a.hide()
     let voice = a.view.voice
@@ -553,7 +573,13 @@ pub fn App.hear(mut a: App) needs { Host } {
             if a.pause() { a.view.note = HELD }
         }
         changed = true
-        if a.view.apply(reply) {
+        let before = a.view.phase
+        let over = a.view.apply(reply)
+        if a.view.phase != before {
+            if a.view.phase == .Shown { let _ = tell_introduction(a.data, "line") }
+            if a.view.phase == .Failed { let _ = tell_introduction(a.data, "nothing") }
+        }
+        if over {
             a.waiting = false
         }
     }
@@ -583,6 +609,8 @@ pub fn App.command(mut a: App, command: str) needs { Host } {
         "quit" => a.quit = true
         "hello" => { a.load_settings(); a.notice("Ukiwa is already running.", true, 10) }
         "settings" => a.open_settings()
+        "close" => a.close()
+        "background" => { let _ = a.tell_start() }
         "reload" => a.reload()
         _ => {}
     }
@@ -612,6 +640,7 @@ priv fn App.click(mut a: App, x: i64, y: i64) needs { Host } {
     if act is .Word(_) || act is .Page(_) { a.card_scroll = 0 }
     let before: Option<Line> = if a.view.used { a.view.line.clone() } else { .None }
     let effect = a.view.act(act)
+    if act is .Word(_) { let _ = tell_introduction(a.data, if a.view.picked.is_some() { "word" } else { "line" }) }
     a.said_at = 0
     match effect {
         .Redraw => a.draw()

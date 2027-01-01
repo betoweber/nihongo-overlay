@@ -2,8 +2,8 @@
 # brew install --cask ukiwa
 # packaging/release.sh writes the version and the checksum.
 cask "ukiwa" do
-  version "0.2.3"
-  sha256 "1299d043c8d2ecdf383dce03aea7ff632627fdc8bf6e758f7ea5099ba2b984f8"
+  version "0.3.0"
+  sha256 "b0e9ab2ba890e9e6afac58f08574781a69e89aa67ae5701c1d5fff9d77d7f241"
 
   url "https://github.com/betoweber/yomibento/releases/download/v#{version}/Ukiwa-macos-arm64-app.tar.gz"
   name "Ukiwa"

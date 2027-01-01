@@ -151,6 +151,9 @@ pub fn with_rule(p: str, reason: str) -> str {
         "negative conditional" => "if ${negative(p)}",
         "want" => "want to $p",
         "too much" | "excess" => "over-$p",
+        "do for me" => "$p (for me)",
+        "do for someone" | "do for someone (casual)" | "do for someone (humble)" => "$p (for someone)",
+        "have someone do" | "have someone do (humble)" => "have (someone) $p",
         _ => p.clone(),
     }
 }

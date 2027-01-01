@@ -1,5 +1,5 @@
 // Kana practice and the chart, drawn on manuscript paper squares.
-import { api, art, el, heading, iconButton, ja, locale, maru, memory, msg, pair, pronounce, segmented, speakButton, t, toast } from "./common.js";
+import { api, art, el, heading, iconButton, ja, locale, maru, memory, msg, pair, pronounce, saveButton, segmented, speakButton, t, toast } from "./common.js";
 import { convert, hiragana, katakana } from "./kana-input.js";
 import { Order } from "./kana-order.js";
 import { Lesson, rowOf } from "./lesson.js";
@@ -143,7 +143,7 @@ export default async function kana(box, app) {
   }
 
   function keep(id, word, kana) {
-    const button = el("button", { type: "button", "aria-label": t("Save {word}", { word }), disabled: true, onclick: async () => {
+    const button = saveButton(t("Save {word}", { word }), { disabled: true, onclick: async () => {
       button.disabled = true;
       try {
         await api("words", { entry: id, word, kana });
@@ -151,11 +151,12 @@ export default async function kana(box, app) {
         toast(t("Saved {word}", { word }));
         app.refresh();
       } catch (e) { button.disabled = false; toast(e.message); }
-    } }, t("Save"));
+    } });
     const done = () => {
       button.disabled = true;
-      button.textContent = "✓";
-      button.setAttribute("aria-label", t("Saved {word}", { word }));
+      button.classList.add("saved");
+      button.title = t("Saved {word}", { word });
+      button.setAttribute("aria-label", button.title);
     };
     api("entry/" + id).then(e => e.saved ? done() : button.disabled = false, () => button.remove());
     return button;

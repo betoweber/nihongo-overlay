@@ -1,6 +1,6 @@
 // The introduction: what this is, how much help one wants, and the first word, read with the real shortcut and the
 // real strip where there is one. The overlay tells how far it came (startup.py).
-import { api, el, icon, iconButton, ja, msg, pair, ruby, speakButton, t, toast } from "./common.js";
+import { api, el, icon, iconButton, ja, msg, pair, ruby, saveButton, speakButton, t, toast } from "./common.js";
 import { levelChoice } from "./levels.js";
 import { looksChoice } from "./looks.js";
 import { catchKeys, keycaps } from "./shortcut.js";
@@ -182,10 +182,10 @@ export default function introduction(main, app, end) {
         tapped && el("div", { class: "line-word", "data-kind": tapped[2] },
           el("div", { class: "card-word" }, ruby(...word, "headword"), speakButton(word[1])),
           el("p", {}, t(tapped[4])),
-          el("button", { type: "button", class: "primary", onclick: async e => {
+          saveButton(t("Save {word}", { word: word[0] }), { class: "primary", onclick: async e => {
             e.currentTarget.disabled = true;
             try { await api("words", { entry: tapped[3], word: word[0], kana: word[1], sentence: TEXT, translation: TRANSLATION }); await refresh(); } catch (x) { toast(x.message); draw(); }
-          } }, pair("保存", t("Save"))))));
+          } }))));
   }
 
   function first(body, foot) {

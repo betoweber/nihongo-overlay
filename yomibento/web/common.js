@@ -257,6 +257,7 @@ const DRAWN = {
   report: "M6 21V4.5M6 5h12.5l-3 4.5 3 4.5H6",
   close: "M6 6l12 12M18 6L6 18",
   back: "M19 12H5M11 6l-6 6 6 6",
+  save: "M5 4h11l4 4v11a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1zM8.5 4v4.5h6V4M8 20v-6h8v6",
 };
 export function icon(name) {
   const ns = "http://www.w3.org/2000/svg", svg = document.createElementNS(ns, "svg");
@@ -277,6 +278,11 @@ export function speakButton(text, label) {
 }
 // A round button for what everybody knows by its picture; `label` is its name on hover and for a screen reader.
 export const iconButton = (name, label, { class: more = "", ...props }) => el("button", { type: "button", class: "round " + more, "aria-label": label, title: label, ...props }, icon(name));
+
+// 保存 keeps a word, and turns into 保存済み. Both stand in the button, one of them unseen, so that it never changes its size.
+const saveFace = () => [["save", "保存"], ["done", "保存済み"]].map(([drawn, text]) => el("span", { "aria-hidden": "true" }, icon(drawn), ja(text)));
+export const saveButton = (label, { class: more = "", ...props }) => el("button", { type: "button", class: "save-word " + more, "aria-label": label, title: label, ...props }, saveFace());
+export const savedLink = (id, more = "") => el("a", { class: "button saved save-word " + more, href: "#words/" + id, "aria-label": t("Saved. Open"), title: t("Saved. Open") }, saveFace());
 
 async function toClipboard(text) {
   try { return await navigator.clipboard.writeText(text); } catch { /* refused, or not a secure address */ }

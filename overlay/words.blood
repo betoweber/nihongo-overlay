@@ -105,8 +105,6 @@ priv fn exact(english: str) -> str {
         "Report a problem  報告" => "Relatar um problema  報告",
 
         // The word card.
-        "Save  保存" => "Salvar  保存",
-        "Saved  保存済み" => "Salva  保存済み",
         "No dictionary entry." => "Não há verbete no dicionário.",
         "Less common word" => "Palavra pouco comum",
         "1 strokes" => "1 traço",

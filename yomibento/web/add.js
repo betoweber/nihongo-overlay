@@ -1,5 +1,5 @@
 // Find a word in the dictionary, or write one yourself.
-import { api, debounce, el, heading, ja, pair, speakButton, t, toast } from "./common.js";
+import { api, debounce, el, heading, ja, pair, saveButton, savedLink, speakButton, t, toast } from "./common.js";
 import { kanaField } from "./kana-input.js";
 import { senses } from "./entry.js";
 
@@ -19,17 +19,17 @@ export default async function add(box, app) {
   function result(entry, first) {
     const word = entry.kanji[0] && !entry.senses[0].misc?.includes("uk") ? entry.kanji[0] : entry.kana[0];
     const button = entry.saved
-      ? el("a", { class: "button saved", href: "#words/" + entry.id }, t("Saved. Open"))
-      : el("button", { class: first ? "primary" : "", "aria-label": t("Save {word}", { word }), onclick: async () => {
+      ? savedLink(entry.id)
+      : saveButton(t("Save {word}", { word }), { class: first ? "primary" : "", onclick: async () => {
         button.disabled = true;
         try {
           await api("words", { entry: entry.id });
           entry.saved = true;
-          button.replaceWith(el("a", { class: "button saved just-saved", href: "#words/" + entry.id }, t("Saved. Open")));
+          button.replaceWith(savedLink(entry.id, "just-saved"));
           toast(t("Saved {word}", { word }));
           app.refresh();
         } catch (e) { button.disabled = false; toast(e.message); }
-      } }, t("Save"));
+      } });
     return el("li", {},
       el("div", { class: "result-word" }, ja(word, "headword"), entry.kana[0] !== word && ja(entry.kana[0], "soft"),
         speakButton(entry.kana[0], t("Listen")),

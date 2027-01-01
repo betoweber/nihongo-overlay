@@ -130,6 +130,8 @@ kbd{display:inline-block;min-width:1.7em;padding:0 6px;border:1px solid;border-r
 @keyframes nudge{40%{translate:-4px 0}}
 .round:is(:hover,:focus-visible):not(:disabled) [data-icon=translate]{scale:1.14}
 .round:not(.copy):active:not(:disabled) .icon.icon{scale:.8}
+.save-word{display:inline-grid;place-items:center}.save-word>span{grid-area:1/1;display:flex;align-items:center;gap:7px}.save-word .icon{width:20px;height:20px;stroke-width:2}
+.save-word.saved>span:first-child,.save-word:not(.saved)>span:last-child{visibility:hidden}.save-word.saved:disabled{opacity:1;background:var(--t-mint);border-color:var(--mint)}
 .button.just-saved{animation:saved-in .35s var(--ease)}
 @keyframes saved-in{from{scale:.85;opacity:.3}}
 .speak.speaking,.voices button.speaking,.reading-chip.speaking,.group td.genko.speaking{border-color:var(--accent);background:var(--t-lilac);color:var(--accent);animation:speak-pulse .85s ease-in-out infinite}

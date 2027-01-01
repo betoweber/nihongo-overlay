@@ -229,7 +229,7 @@ h1 .tr{margin:0;padding:0 14px 1px;border-radius:999px;background:var(--t);color
 @container (max-width:460px){.kb-toggle{width:var(--tap);padding:0}.kb-toggle span{display:none}}
 .kb-toggle[aria-expanded=true],.kb-toggle[aria-expanded=true]:hover{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
 .kana-field label :lang(ja){font-size:1.2em;font-weight:700}
-.segmented :lang(ja){font-size:1.1em}
+.segmented :lang(ja){font-size:1.1em;white-space:nowrap}
 .field-box{flex:1 1 150px;min-width:0}
 .suggest-anchor{position:relative;height:0;margin-top:-6px;z-index:10}
 .field-box input:not([type=checkbox]){font-size:18px}

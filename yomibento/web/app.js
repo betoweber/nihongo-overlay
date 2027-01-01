@@ -23,7 +23,7 @@ let current = null, view = null, turn = 0, live = null;
 const app = {
   state: null,
   romaji: () => app.state.level === "beginner",
-  kana: () => !["advanced", "fluent"].includes(app.state.level),
+  kana: () => app.state.level !== "advanced",
   async refresh() {
     Object.assign(app.state, await api("state"));
     dress();
@@ -146,8 +146,8 @@ function alone(...content) {
 }
 
 function welcome() {
-  alone(logo(), el("div", {}, el("p", { class: "name" }, pair(KANA, NAME)), el("p", { class: "soft" }, t(TAGLINE))), el("h1", {}, pair("日本語はどのくらい読めますか", t("How much Japanese do you read?"))),
-    el("p", { class: "soft" }, t("This sets how much help you see. You can change it in Settings.")),
+  alone(logo(), el("div", {}, el("p", { class: "name" }, pair(KANA, NAME)), el("p", { class: "soft" }, t(TAGLINE))), el("h1", {}, pair("ヒントはどのくらい？", t("How much help do you want?"))),
+    el("p", { class: "soft" }, t("You can change this in Settings.")),
     levelChoice("", async level => {
       try {
         await api("settings", { level }, "PATCH");

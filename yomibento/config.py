@@ -28,7 +28,7 @@ PORT = int(os.environ.get("YOMIBENTO_PORT", "8777"))
 WEB = Path(__file__).parent / "web"
 
 DEFAULTS = {"level": "", "sync_url": "", "sync_password": "", "theme": "grape", "appearance": "auto", "language": "en", "voice": "jf_alpha", "updates": "ask"}
-LEVELS = ("beginner", "intermediate", "advanced", "fluent")
+LEVELS = ("beginner", "intermediate", "advanced")  # how much help: web/levels.js
 THEMES = ("grape", "tako", "matcha", "milk", "plain")  # their colours are in web/app.css
 APPEARANCES = ("auto", "light", "dark")  # of Study's pages; auto: like the system
 UPDATES = ("auto", "ask", "off")  # new versions: install them, say so, do not look
@@ -39,6 +39,8 @@ VOICES = ("jf_alpha", "jf_gongitsune", "jf_nezumi", "jf_tebukuro", "jm_kumo")
 # shared.json, so that the overlay has them too. Each has `<name>_at`, when it was chosen (ms).
 CHOICES = {"theme": THEMES, "appearance": APPEARANCES, "language": LANGUAGES, "level": ("", *LEVELS), "voice": VOICES}
 WITH_OVERLAY = ("theme", "language")
+# What could be chosen before, and what is nearest to it now.
+BEFORE = {"level": {"fluent": "advanced"}}  # until 0.3.0; it changed nothing that "advanced" does not
 
 
 def plasma():
@@ -116,6 +118,7 @@ def take(given):
         mine, changes = load(), {}
         for name, known in CHOICES.items():
             value, at = (given or {}).get(name) or (None, 0)
+            value = nearest(name, value)
             if type(at) is int and at > _at(mine, name) and value in known:
                 changes |= {name: value, name + "_at": at}
         if changes:
@@ -144,7 +147,12 @@ def adopt(hosted):
 
 def chosen(settings, name):
     """One of the CHOICES, or the usual one when what is there is not among them."""
-    return settings[name] if settings[name] in CHOICES[name] else DEFAULTS[name]
+    value = nearest(name, settings[name])
+    return value if value in CHOICES[name] else DEFAULTS[name]
+
+
+def nearest(name, value):
+    return BEFORE.get(name, {}).get(value, value) if isinstance(value, str) else value
 
 
 def words():

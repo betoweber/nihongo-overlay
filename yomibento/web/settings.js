@@ -247,7 +247,7 @@ export default async function settings(box, app) {
     box.prepend(heading("設定", t("Settings")));
     if (!list.isConnected) box.append(list);
     list.replaceChildren(...[
-      section(t("Your level"), "レベル", levelChoice(s.level, level => set({ level }))),
+      section(t("How much help"), "ヒント", levelChoice(s.level, level => set({ level }))),
       languages(),
       looks(),
       s.voices.length > 1 ? voices() : null,

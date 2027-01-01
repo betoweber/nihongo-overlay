@@ -190,7 +190,6 @@ h1 .tr{margin:0;padding:0 14px 1px;border-radius:999px;background:var(--t);color
 .alone>.logo{width:128px;height:128px}
 .name{font:600 22px var(--round)}
 .alone form{width:min(360px,100%);text-align:left}
-.alone .levels{grid-template-columns:repeat(auto-fit,minmax(min(340px,100%),1fr));text-align:left}
 .problem{display:grid;gap:16px;justify-items:center;text-align:center;padding-top:24px}
 .stacked{display:grid;gap:8px}
 .stacked .actions{margin-top:8px}
@@ -596,6 +595,23 @@ progress::-moz-progress-bar{background:var(--mint);border-radius:7px}
 .levels button:nth-child(4){--l:var(--pink);background:var(--t-pink)}
 .levels button:hover{border-color:var(--l);translate:0 -2px}
 .levels button[aria-pressed=true]{border-color:var(--accent);background:var(--t-primary)}
+/* How much help: the same word three ways, on the sheet of the strip. */
+.helps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;width:100%}
+.helps button{display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto 1fr;justify-items:stretch;align-content:start;gap:0;min-height:0;padding:0;overflow:hidden;border:3px solid var(--line);border-radius:24px;font-family:inherit;font-weight:400;text-align:center}
+.helps button:hover{border-color:var(--edge);translate:0 -2px}
+.helps button[aria-pressed=true]{border-color:var(--accent);background:var(--t-primary)}
+.taste{display:grid;place-items:center;height:132px;background:var(--nav);color:var(--nav-ink);border-bottom:1px solid var(--line)}
+.taste>span{display:grid;justify-items:center;padding:5px 14px 8px;border-radius:12px;background:var(--nav-hover);box-shadow:inset 0 -4px 0 var(--sky);line-height:1.3}
+.taste .word{font-size:38px;font-weight:500;line-height:1.25}
+.taste .kana{font-size:16px;color:var(--nav-soft)}
+.taste .ro{font:600 16px/1.3 var(--round);color:var(--primary)}
+.help-name{display:grid;align-content:start;gap:2px;padding:12px 12px 16px}
+.help-name :lang(ja){font-size:21px;font-weight:700;line-height:1.4}
+.help-name .soft{font-size:14px}
+.alone .helps{max-width:960px;margin-inline:auto;gap:16px}
+.alone .taste{height:184px}
+.alone .taste .word{font-size:50px}
+.alone .taste :is(.kana,.ro){font-size:20px}
 .level-jp{font-size:24px;font-weight:700;line-height:1.4}
 .level-name{font:600 18px var(--round)}
 .levels .soft{font-size:13px}
@@ -723,6 +739,14 @@ progress::-moz-progress-bar{background:var(--mint);border-radius:7px}
   .word-row .s{font-size:11px}
   .word-head .headword{font-size:44px}
   .result-word .headword{font-size:26px}
+  .helps,.alone .helps{grid-template-columns:minmax(0,1fr);gap:12px}
+  .helps button{grid-template-columns:128px minmax(0,1fr);grid-template-rows:minmax(112px,1fr);text-align:left}
+  .taste,.alone .taste{height:100%;border-bottom:0;border-right:1px solid var(--line)}
+  .taste>span{padding:4px 11px 6px}
+  .taste .word,.alone .taste .word{font-size:32px}
+  .taste :is(.kana,.ro),.alone .taste :is(.kana,.ro){font-size:14px}
+  .help-name{align-content:center;padding:10px 14px}
+  .help-name :lang(ja){font-size:19px}
   .level-jp{font-size:20px}
   .level-name{font-size:16px}
 }

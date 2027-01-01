@@ -452,12 +452,12 @@ class Local(unittest.TestCase):
         self.assertIs(server.get("/api/settings")["sync_password"], True)
         self.assertEqual(server.status("/api/settings", {"level": "expert"}, "PATCH"), 400)
         with ThreadPoolExecutor(8) as many:  # two windows saving at once
-            list(many.map(lambda i: server.get("/api/settings", {"level": ("fluent", "beginner")[i % 2], "sync_url": "x" * i}, "PATCH"), range(60)))
-        self.assertIn(json.loads(self.read("config.json"))["level"], ("fluent", "beginner"))
-        self.assertIs(server.get("/api/settings", {"level": "fluent", "sync_url": ""}, "PATCH")["sync_password"], True)
+            list(many.map(lambda i: server.get("/api/settings", {"level": ("advanced", "beginner")[i % 2], "sync_url": "x" * i}, "PATCH"), range(60)))
+        self.assertIn(json.loads(self.read("config.json"))["level"], ("advanced", "beginner"))
+        self.assertIs(server.get("/api/settings", {"level": "advanced", "sync_url": ""}, "PATCH")["sync_password"], True)
         state = server.get("/api/state")
         self.assertEqual(sorted(state), ["appearance", "hosted", "language", "level", "overlay", "progress", "report", "speech", "sync", "theme", "update", "version"])
-        self.assertEqual(state["level"], "fluent")
+        self.assertEqual(state["level"], "advanced")
 
     def test_theme(self):
         server = self.start()
@@ -470,6 +470,19 @@ class Local(unittest.TestCase):
         (Path(self.folder.name) / "shared.json").write_text('{"theme": "neon"}')
         self.assertEqual(server.get("/api/settings")["theme"], "grape")
         self.assertEqual(server.get("/api/state")["theme"], "grape")
+
+    def test_the_level_that_is_no_more(self):
+        """Until 0.3.0 there was "fluent" too: whoever chose it has the nearest one, and keeps it when syncing."""
+        (self.data / "config.json").write_text('{"level": "fluent", "level_at": 77}', "utf-8")
+        server = self.start()
+        self.assertEqual((server.get("/api/state")["level"], server.get("/api/settings")["level"]), ("advanced", "advanced"))
+        with mock.patch.multiple(config, CONFIG=self.data / "config.json", SHARED=self.data / "shared.json"):
+            self.assertEqual(config.choices()["level"], ["advanced", 77])
+            # From a copy that is still older, and has it too.
+            config.save({"level": "beginner"})
+            self.assertTrue(config.take({"level": ["fluent", 9 ** 15]}))
+            self.assertEqual(config.load()["level"], "advanced")
+        self.assertEqual(server.status("/api/settings", {"level": "fluent"}, "PATCH"), 400)
 
     def test_light_or_dark(self):
         server = self.start()
@@ -504,6 +517,8 @@ if [ "$1" = key ]; then
   [ "$2" = Ctrl+Alt+Q ] && {{ echo "desktop $(cat key)"; exit 1; }}
   [ -z "$2" ] || echo "$2" >key
   echo "desktop $(cat key)"
+elif [ "$1" = reading ]; then
+  echo "$2" >reading
 else
   [ -z "$2" ] || echo "$2" >starts
   cat starts
@@ -527,6 +542,10 @@ fi
         self.assertFalse(entry.exists())
         for body in ({"key": 5}, {"study": "yes"}):
             self.assertEqual(self.server.status("/api/computer", body, "PATCH"), 400)
+        # How much help the strip gives goes with the level.
+        for level, reading in {"intermediate": "kana", "advanced": "none", "beginner": "romaji"}.items():
+            self.server.get("/api/settings", {"level": level}, "PATCH")
+            self.assertEqual(self.read("reading"), reading + "\n")
         # The shortcut in use, pressed while the page waits for a new one.
         self.server.get("/api/computer/listen", {"on": True})
         self.assertFalse(self.server.get("/api/computer/pressed")["pressed"])

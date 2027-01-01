@@ -6,6 +6,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Changed
+
+- **A licence that keeps Yomibento open.** It is now the GNU AGPL, version 3 or later: you can still use, share and change the program for free, and whoever passes on a modified version must share its source too. Versions up to 0.2.3 stay under the MIT licence. Study has a link to the source code in **Settings → 出典 Sources**.
+
 ## [0.2.3] - 2027-01-01
 
 ### Changed

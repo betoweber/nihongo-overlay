@@ -166,6 +166,9 @@ python packaging/bundle.py     # the package for this system, from dist/
 ```
 
 `main` changes only through pull requests that pass the checks, one for each change, with a title such as `fix(kana): …` or `feat(overlay): …`.
+By sending a contribution you agree to publish it under the licence of the project, with its additional terms, and confirm that you have the right to
+do so. Say in the pull request when something comes from another project, and under which licence.
+
 A release is a pull request of its own, with the version in `packaging/version.txt` and what is new in [CHANGELOG.md](CHANGELOG.md). Once its
 checks have passed, run `packaging/release.sh --homebrew` and push. After the merge, run `packaging/release.sh` on `main`.
 
@@ -174,7 +177,13 @@ release, or when asked: `gh workflow run checks.yml --ref BRANCH`. A `v*` tag pu
 
 ## Licence and credits
 
-The code is MIT ([LICENSE](LICENSE)). What comes with it or is downloaded has licences of its own:
+Yomibento is free software: you can use, study, share and change it under the [GNU Affero General Public License](LICENSE), version 3 or later,
+with [a few additional terms](ADDITIONAL-TERMS.md). If you pass on a modified version, or let other people use one over a network, you must
+offer them its source code under the same licence. Versions up to 0.2.3 came out under the MIT licence and stay under it.
+
+The name and the logo are not part of that permission: see [TRADEMARKS.md](TRADEMARKS.md).
+
+What comes with it or is downloaded has licences of its own:
 
 - **Automatic translation**: the Sugoi V4 model by MingShiba, which the installers for Windows and Linux let you leave out. Its
   [terms](https://huggingface.co/entai2965/sugoi-v4-ja-en-ctranslate2/blob/main/LICENSE) allow **research only, not commercial use**.

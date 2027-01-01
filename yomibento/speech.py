@@ -6,6 +6,7 @@ from collections import OrderedDict
 import ctypes
 import io
 import os
+import re
 import shutil
 import struct
 import subprocess
@@ -20,7 +21,7 @@ from . import config
 SAMPLE_RATE = 24000
 MAX_CACHE = 128
 
-# Studio human recordings (MIT, just-gojuon) for all 104 isolated kana, stored in web/audio/.
+# One person's recordings of the 104 kana, in web/audio/ with their credit (CREDITS.txt).
 KANA_CLIP = {
     "あ": "a", "い": "i", "う": "u", "え": "e", "お": "o",
     "か": "ka", "き": "ki", "く": "ku", "け": "ke", "こ": "ko",
@@ -48,6 +49,9 @@ KANA_CLIP = {
     "じゃ": "zya", "じゅ": "zyu", "じょ": "zyo",
     "びゃ": "bya", "びゅ": "byu", "びょ": "byo",
     "ぴゃ": "pya", "ぴゅ": "pyu", "ぴょ": "pyo",
+    # Other kana with the same sound.
+    "ゐ": "i", "ゑ": "e", "ぢゃ": "zya", "ぢゅ": "zyu", "ぢょ": "zyo",
+    "ぁ": "a", "ぃ": "i", "ぅ": "u", "ぇ": "e", "ぉ": "o", "ゃ": "ya", "ゅ": "yu", "ょ": "yo", "ゎ": "wa",
 }
 
 # Kokoro-82M v1.0 tokenizer vocabulary (subset used for Japanese IPA).
@@ -182,7 +186,9 @@ def chosen():
 
 
 def kana_clip(text):
-    name = KANA_CLIP.get(to_hiragana(text.strip()))
+    """The recording of a kana that stands alone, also as え？ or 「あ…」; nothing for a word."""
+    alone = re.fullmatch(r"\W*(\w+)\W*", text)
+    name = KANA_CLIP.get(to_hiragana(alone[1])) if alone else None
     if not name:
         return None
     path = config.WEB / "audio" / f"{name}.mp3"
@@ -371,14 +377,13 @@ def speak(text, voice=config.DEFAULTS["voice"]):
 
 def speak_audio(text):
     """Returns (content_type, bytes) for Japanese kana/word pronunciation."""
-    voice = chosen()
-    model, styles = _model_paths(voice)
-    ready = _ort_lib_path().is_file() and model.is_file() and styles.is_file()
-    # The recordings are a woman's: with another voice chosen, single kana are made in that voice too.
-    clip = kana_clip(text) if voice == config.DEFAULTS["voice"] or not ready else None
+    # Whatever voice is chosen: Kokoro cannot be understood when it says a single kana.
+    clip = kana_clip(text)
     if clip:
         return "audio/mpeg", clip
-    if not ready:
+    voice = chosen()
+    model, styles = _model_paths(voice)
+    if not (_ort_lib_path().is_file() and model.is_file() and styles.is_file()):
         return None, None
     wav = speak(text, voice)
     return ("audio/wav", wav) if wav else (None, None)

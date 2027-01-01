@@ -43,8 +43,17 @@ def cask():
     sh("git", "init", "-q", tap)
 
 
+def one_line(*options):
+    """The line for a terminal on Linux, with the script of the download page and the file we just built."""
+    with (ROOT / "site/install.sh").open("rb") as script:
+        sh("sh", "-s", "--", *options, stdin=script, env=os.environ | {"UKIWA_FROM": DIST.as_uri()})
+
+
 def install(installer=None):
     """Returns the folder the package lives in."""
+    if sys.platform == "linux" and not installer:
+        one_line()
+        return config.DATA / "app"
     installer = installer or DIST / bundle.SYSTEM[sys.platform][4]
     if sys.platform == "win32":
         folder = Path(os.environ["LOCALAPPDATA"]) / "Programs/Yomibento"
@@ -76,7 +85,7 @@ def remove(folder):
     elif sys.platform == "darwin":
         sh("brew", "uninstall", "--cask", "yomibento")
     else:
-        sh(DIST / "Ukiwa-x86_64.AppImage", "--remove", env=os.environ | {"APPIMAGE_EXTRACT_AND_RUN": "1"})
+        one_line("--remove")
 
 
 def update(python, before=None, after=None):

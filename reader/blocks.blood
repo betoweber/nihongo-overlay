@@ -275,3 +275,35 @@ pub fn blocks(move seen: Vec<Seen>) -> Vec<Found> {
     }
     move out
 }
+
+/// How much of `wanted` is in `text`, out of 100: each two letters that stand together count, so a letter misread
+/// does not hide the rest.
+priv fn alike(text: str, wanted: str) -> u64 {
+    let whole = text.replace("\n", "")
+    let all: u64 = 0
+    let there: u64 = 0
+    let before = ""
+    for c: u32 in wanted.chars() {
+        let letter = ""
+        std.text.push_scalar(mut letter, c)
+        if !before.is_empty() {
+            all += 1
+            if whole.contains("$before$letter") { there += 1 }
+        }
+        before = move letter
+    }
+    if all == 0 { 0 } else { there * 100 / all }
+}
+
+/// The one text that is `wanted`; everything found where that is not there.
+pub fn only(move found: Vec<Found>, wanted: str) -> Vec<Found> {
+    let best: u64 = 0
+    let at: u64 = 0
+    for i in 0..found.len() {
+        let much = alike(found[i].text, wanted)
+        if much > best { best = much; at = i }
+    }
+    if best < 60 { return move found }
+    let one = Found { text: found[at].text.clone(), lines: found[at].lines.clone(), around: found[at].around }
+    [move one]
+}

@@ -233,6 +233,22 @@ test "an icon that looks like a kanji is not text" {
     assert surely("Settings", 0.9, 1.0)
 }
 
+fn intro_page() -> Vec<Found> {
+    blocks([seen("押してみよう", 300, 100, 600), seen("勇者よ、この村を救ってくれないか。", 262, 400, 1162), seen("勇者をクリック", 262, 700, 562)])
+}
+
+test "only the line of the introduction is read on its page" {
+    let line = "勇者よ、この村を救ってくれないか。"
+    assert intro_page().len() == 3
+    let one = only(intro_page(), line)
+    assert one.len() == 1 && one[0].text == line && one[0].around.top == 400
+    // One letter misread, and the line wrapped.
+    let worse = only(blocks([seen("猫がいる", 100, 100, 400), seen("勇者よ、この材を", 262, 400, 762), seen("救ってくれないか。", 262, 450, 762)]), line)
+    assert worse.len() == 1 && worse[0].lines.len() == 2
+    // In a game there is no such line, and without one asked for all of it is read.
+    assert only(blocks([seen("猫がいる", 100, 100, 400), seen("村へ行こう", 262, 400, 562)]), line).len() == 2 && only(intro_page(), "").len() == 3
+}
+
 test "vertical columns join from the right" {
     let found = blocks([
         Seen { text: "山際、少し明かりて", at: Rect { left: 100, top: 100, right: 140, bottom: 500 } },

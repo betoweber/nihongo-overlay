@@ -565,6 +565,10 @@ fi
         self.assertTrue(self.server.get("/api/computer/pressed")["pressed"])
         self.server.get("/api/computer/listen", {"on": False})
         self.assertFalse((self.data / "shortcut.wait").exists())
+        # Both programs know the introduction's line: the overlay reads only that one while it goes on.
+        line = re.search(r'TEST_LINE: str = "(.+)"', (ROOT / "overlay/settings.blood").read_text("utf-8"))[1]
+        words = re.search(r"const LINE = (.+?);\n", (config.WEB / "intro.js").read_text("utf-8"), re.S)[1]
+        self.assertEqual("".join(re.findall(r'\["([^"]+)"', words)), line)
         # The introduction: the overlay runs beside it and tells how far one came, until it ends or is skipped.
         self.assertEqual(self.server.get("/api/computer/intro"), {"step": ""})
         self.assertEqual(self.server.get("/api/computer/intro", {"on": True}), {"step": ""})

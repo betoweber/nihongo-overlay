@@ -150,6 +150,7 @@ test "a notice about the shortcut has its own buttons" {
 test "Study's introduction is told how far one came, while it waits" {
     assert introduction("1000 line", "word", 2000) is .Some(a) && a == "1000 word"
     assert introduction("1000", "ready", 2000) is .Some(b) && b == "1000 ready"
+    assert only_text("1000 ready", 2000).starts_with("勇者よ") && only_text("", 2000) == "" && only_text("1000", 2_000_000) == ""
     assert introduction("", "line", 2000).is_none() && introduction("1000", "line", 2_000_000).is_none()
     assert met_study(r#"{"level":"beginner","theme":"grape"}"#) && !met_study(r#"{"level":""}"#) && !met_study("")
 }

@@ -90,6 +90,8 @@ pub struct ReadRequest {
     pub top: i64 = 0
     pub wide: i64 = 0
     pub tall: i64 = 0
+    /// Read only this where it is on the picture.
+    pub only: str = ""
     pub translate: bool
 }
 

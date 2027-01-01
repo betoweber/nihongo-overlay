@@ -117,7 +117,7 @@ export default async function report(box, app) {
     try {
       await api("report", { kind, japanese: text.value, translation: translation.value, more: more.value, picture: picture ? packed() : "" });
       forget();
-      box.replaceChildren(heading("報告", t("Report a problem")), el("div", { class: "finish", role: "status" }, el("div", { class: "cheer" }, art("face-joy")),
+      box.replaceChildren(heading("報告", t("Report a problem")), el("div", { class: "finish", role: "status" }, el("div", { class: "cheer" }, art("nothing-due")),
         el("h2", { lang: "ja" }, "ありがとう！"), el("p", { class: "lead" }, t("Your report was sent. Thank you!")),
         el("div", { class: "actions" }, el("a", { class: "button primary", href: "#lines" }, pair("台詞", t("Lines"))))));
     } catch (e) { toast(e.message); } finally { busy(false); }

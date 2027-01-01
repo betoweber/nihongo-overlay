@@ -1,88 +1,25 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
-  <!-- words-empty.svg: Open empty Japanese lacquered bento box with chopsticks and smiling octopus sausage -->
-
-  <!-- Outer light sticker rim (#FFF8EC) -->
-  <g fill="none" stroke="#FFF8EC" stroke-width="26" stroke-linecap="round" stroke-linejoin="round">
-    <!-- Tilted bento lid behind box -->
-    <path d="M52 246 L94 126 C100 108 118 98 136 102 L262 128 C280 132 290 148 284 166 L246 266 Z"/>
-    <!-- Bento box base -->
-    <path d="M36 270 C36 244 56 226 84 226 L238 226 C266 226 286 244 286 270 L280 374 C278 402 256 420 228 420 L94 420 C66 420 44 402 42 374 Z"/>
-    <!-- Chopsticks resting across bottom-left -->
-    <line x1="26" y1="432" x2="226" y2="396" stroke-width="32"/>
-    <line x1="34" y1="452" x2="230" y2="412" stroke-width="32"/>
-    <!-- Octopus sausage mascot -->
-    <g transform="translate(362 292) scale(0.58)" stroke-width="45">
-      <path d="M-94-6C-134 28-178 46-212 38-186 82-132 90-82 52"/>
-      <path d="M94-6C134 28 178 46 212 38 186 82 132 90 82 52"/>
-      <path d="M-106 8V-64C-106-140-62-178 0-178S106-140 106-64V8C106 64 128 118 162 152 108 172 50 140 22 88 12 70 6 58 0 58S-12 70-22 88C-50 140-108 172-162 152-128 118-106 64-106 8Z"/>
-    </g>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 160" width="240" height="160">
+  <g transform="rotate(-3 84 66)">
+    <rect x="12" y="26" width="148" height="90" rx="22" fill="#3436B8"/>
+    <rect x="12" y="20" width="148" height="88" rx="22" fill="#4B4DED"/>
+    <path d="M34 26H138" fill="none" stroke="#7678FF" stroke-width="4" stroke-linecap="round"/>
+    <rect x="46" y="33" width="80" height="58" rx="11" fill="#261D47"/>
+    <path d="M54 78L80 39" fill="none" stroke="#3B316B" stroke-width="6" stroke-linecap="round" opacity="0.55"/>
+    <path d="M56 50H80" fill="none" stroke="#ABAEFF" stroke-width="6" stroke-linecap="round"/>
+    <path d="M56 65H104" fill="none" stroke="#ABAEFF" stroke-width="6" stroke-linecap="round" opacity="0.65"/>
+    <path d="M56 77H84" fill="none" stroke="#ABAEFF" stroke-width="5" stroke-linecap="round" opacity="0.45"/>
+    <rect x="89" y="43" width="29" height="13" rx="6.5" fill="#3A3066" stroke="#FFC531" stroke-width="2.5" stroke-dasharray="5 4"/>
+    <path d="M29 53V71M20 62H38" fill="none" stroke="#ABAEFF" stroke-width="6.5" stroke-linecap="round"/>
+    <circle cx="145" cy="54" r="5" fill="#FF8FA3"/>
+    <circle cx="137" cy="68" r="5" fill="#6BD9C7"/>
+  </g>
+  <g transform="rotate(3 166 108)">
+    <rect x="108" y="72" width="116" height="76" rx="20" fill="#E09A14"/>
+    <rect x="108" y="66" width="116" height="76" rx="20" fill="#FFC531"/>
+    <path d="M128 73H204" fill="none" stroke="#FFE380" stroke-width="4" stroke-linecap="round"/>
+    <path d="M128 95H176" fill="none" stroke="#261D47" stroke-width="10" stroke-linecap="round"/>
+    <path d="M128 117H158" fill="none" stroke="#261D47" stroke-width="7.5" stroke-linecap="round" opacity="0.42"/>
+    <path d="M198 105V125M188 115H208" fill="none" stroke="#261D47" stroke-width="7" stroke-linecap="round"/>
   </g>
 
-  <!-- Tilted Bento Lid (red lacquer rim + warm gold top + teal elastic strap) -->
-  <path d="M52 246 L94 126 C100 108 118 98 136 102 L262 128 C280 132 290 148 284 166 L246 266 Z"
-        fill="#FFD65C" stroke="#261D47" stroke-width="14" stroke-linejoin="round"/>
-  <!-- Lid inner lip -->
-  <path d="M74 236 L108 138 C113 124 126 118 140 121 L248 143 C261 146 268 158 263 171 L232 252 Z"
-        fill="#FFF3D6"/>
-  <!-- Teal bento strap across lid -->
-  <path d="M168 109 L198 115 L154 246 L124 240 Z" fill="#1F6B5E" stroke="#261D47" stroke-width="10" stroke-linejoin="round"/>
-
-  <!-- Bento Box Outer Shell (classic Japanese red lacquer) -->
-  <path d="M36 270 C36 244 56 226 84 226 L238 226 C266 226 286 244 286 270 L280 374 C278 402 256 420 228 420 L94 420 C66 420 44 402 42 374 Z"
-        fill="#D93829" stroke="#261D47" stroke-width="14" stroke-linejoin="round"/>
-  <!-- Upper rim of the box (gives clear 3D open-box depth) -->
-  <rect x="44" y="232" width="234" height="148" rx="28" fill="#F04A3A" stroke="#261D47" stroke-width="10"/>
-
-  <!-- Open Empty Interior (warm cream bento tray) -->
-  <rect x="58" y="246" width="206" height="120" rx="20" fill="#FFF3D6" stroke="#261D47" stroke-width="10"/>
-  <!-- Subtle inner depth shadow along top wall -->
-  <path d="M64 268 C64 256 72 251 82 251 L240 251 C250 251 258 256 258 268 L258 278 L64 278 Z" fill="#F0DEC0"/>
-
-  <!-- Traditional bento compartments: wooden divider (T-shaped classic bento layout) -->
-  <!-- Vertical divider -->
-  <rect x="164" y="248" width="14" height="116" rx="4" fill="#E8A95B" stroke="#261D47" stroke-width="8"/>
-  <!-- Horizontal divider on right side (makes 1 big rice compartment + 2 side-dish compartments!) -->
-  <rect x="172" y="302" width="90" height="13" rx="4" fill="#E8A95B" stroke="#261D47" stroke-width="8"/>
-
-  <!-- Soft sparkle inside empty tray to feel inviting, not broken -->
-  <path d="M112 294 L116 306 L128 310 L116 314 L112 326 L108 314 L96 310 L108 306 Z" fill="#E8C794"/>
-  <circle cx="216" cy="278" r="5" fill="#E8C794"/>
-  <circle cx="216" cy="338" r="5" fill="#E8C794"/>
-
-  <!-- Front box latch / accent -->
-  <rect x="136" y="392" width="50" height="12" rx="6" fill="#FFD65C" stroke="#261D47" stroke-width="6"/>
-
-  <!-- Wooden Chopsticks (Hashi) resting in front -->
-  <line x1="26" y1="432" x2="226" y2="396" stroke="#261D47" stroke-width="18" stroke-linecap="round"/>
-  <line x1="26" y1="432" x2="226" y2="396" stroke="#E8A95B" stroke-width="8" stroke-linecap="round"/>
-  <line x1="26" y1="432" x2="62" y2="425.5" stroke="#1F6B5E" stroke-width="8" stroke-linecap="round"/>
-
-  <line x1="34" y1="452" x2="230" y2="412" stroke="#261D47" stroke-width="18" stroke-linecap="round"/>
-  <line x1="34" y1="452" x2="230" y2="412" stroke="#F4C078" stroke-width="8" stroke-linecap="round"/>
-  <line x1="34" y1="452" x2="70" y2="444.5" stroke="#1F6B5E" stroke-width="8" stroke-linecap="round"/>
-
-  <!-- Smiling Octopus Sausage Mascot (Tako-san) -->
-  <g transform="translate(362 292) scale(0.58)">
-    <ellipse cx="0" cy="92" rx="64" ry="34" fill="#F4B8A0" stroke="#261D47" stroke-width="25"/>
-    <path d="M-94-6C-134 28-178 46-212 38-186 82-132 90-82 52Z" fill="#FFE2CC"/>
-    <path d="M-90-10C-132 26-178 46-212 38-174 60-130 56-86 22Z" fill="#F04A3A"/>
-    <path d="M-94-6C-134 28-178 46-212 38-186 82-132 90-82 52" fill="none" stroke="#261D47" stroke-width="25" stroke-linecap="round" stroke-linejoin="round"/>
-    <path d="M94-6C134 28 178 46 212 38 186 82 132 90 82 52Z" fill="#FFE2CC"/>
-    <path d="M90-10C132 26 178 46 212 38 174 60 130 56 86 22Z" fill="#F04A3A"/>
-    <path d="M94-6C134 28 178 46 212 38 186 82 132 90 82 52" fill="none" stroke="#261D47" stroke-width="25" stroke-linecap="round" stroke-linejoin="round"/>
-    <path d="M-106 8V-64C-106-140-62-178 0-178S106-140 106-64V8C106 64 128 118 162 152 108 172 50 140 22 88 12 70 6 58 0 58S-12 70-22 88C-50 140-108 172-162 152-128 118-106 64-106 8Z" fill="#F04A3A"/>
-    <path d="M-4 58C-14 68-24 90-42 116-68 152-114 170-162 152-116 142-74 116-48 72-34 50-18 40-6 46-2 48-2 54-4 58Z" fill="#FFE2CC"/>
-    <path d="M4 58C14 68 24 90 42 116 68 152 114 170 162 152 116 142 74 116 48 72 34 50 18 40 6 46 2 48 2 54 4 58Z" fill="#FFE2CC"/>
-    <path d="M-106 8V-64C-106-140-62-178 0-178S106-140 106-64V8C106 64 128 118 162 152 108 172 50 140 22 88 12 70 6 58 0 58S-12 70-22 88C-50 140-108 172-162 152-128 118-106 64-106 8Z" fill="none" stroke="#261D47" stroke-width="25" stroke-linejoin="round"/>
-    <path d="M0 42V58" stroke="#261D47" stroke-width="18" stroke-linecap="round"/>
-    <path d="M-76-74C-76-116-56-146-24-154" fill="none" stroke="#FFF8EC" stroke-width="23" stroke-linecap="round"/>
-    <circle cx="-76" cy="-46" r="11" fill="#FFF8EC"/>
-    <ellipse cx="-68" cy="-20" rx="22" ry="13" fill="#FF8FB1"/>
-    <ellipse cx="64" cy="-20" rx="22" ry="13" fill="#FF8FB1"/>
-    <ellipse cx="-48" cy="-50" rx="15" ry="17" fill="#261D47"/>
-    <circle cx="-54" cy="-56" r="5.5" fill="#FFF8EC"/>
-    <ellipse cx="36" cy="-50" rx="15" ry="17" fill="#261D47"/>
-    <circle cx="30" cy="-56" r="5.5" fill="#FFF8EC"/>
-    <path d="M-20-34Q-6-22 8-34" fill="none" stroke="#261D47" stroke-width="14" stroke-linecap="round"/>
-  </g>
 </svg>

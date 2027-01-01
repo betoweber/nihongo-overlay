@@ -1,18 +1,18 @@
 /* Candy colours on paper by day and on a deep sheet by night, the same themes as the overlay's.
-   Text on a candy colour is --night (--on-primary on --primary). Vermilion (--shu) is for marks and errors only. */
+   Text on a candy colour is --night (--on-primary on --primary). Crimson (--shu) is for marks and errors only. */
 @font-face{font-family:Fredoka;font-weight:600;font-display:swap;src:url(fredoka.woff2) format("woff2")}
 /* Light or dark: a colour written var(--day,a) var(--dusk,b) takes the one whose switch is `initial`. */
 :root{--day:initial;--dusk: ;color-scheme:light}
 @media (prefers-color-scheme:dark){:root:not([data-theme=light]){--day: ;--dusk:initial;color-scheme:dark}}
 :root[data-theme=dark]{--day: ;--dusk:initial;color-scheme:dark}
 
-/* The themes. Grape is the usual one; Milk is always light and Plain, without the mascot, always dark. */
-:root,[data-look=grape]{--bg:var(--day,#fdf7ee) var(--dusk,#121027);--surface:var(--day,#ffffff) var(--dusk,#1f1b3e);--ink:var(--day,#251f45) var(--dusk,#fbf8ff);--soft:var(--day,#5c5480) var(--dusk,#bab3e0);
-  --line:var(--day,#e8def0) var(--dusk,#38336a);--edge:var(--day,#cfc3e4) var(--dusk,#564e9a);--accent:var(--day,#5941c4) var(--dusk,#cbadff);--on-accent:var(--day,#ffffff) var(--dusk,#1c1838);
-  --shu:var(--day,#bd2f1c) var(--dusk,#ff937d);--wash:var(--day,#f0eaff) var(--dusk,#2d2760);--t-primary:var(--day,#fff0bc) var(--dusk,#453a1d);--t-pink:var(--day,#ffe0ea) var(--dusk,#4a2441);
+/* The themes. Grape is the usual one; Milk is always light and Plain always dark. */
+:root,[data-look=grape]{--bg:var(--day,#fdf8ef) var(--dusk,#110f26);--surface:var(--day,#ffffff) var(--dusk,#1d1b41);--ink:var(--day,#261d47) var(--dusk,#fafaff);--soft:var(--day,#59567f) var(--dusk,#b6b6e0);
+  --line:var(--day,#e3e3f4) var(--dusk,#323269);--edge:var(--day,#c6c7ec) var(--dusk,#4f51a3);--accent:var(--day,#4b4ded) var(--dusk,#abaeff);--on-accent:var(--day,#ffffff) var(--dusk,#1b1940);
+  --shu:var(--day,#c0284f) var(--dusk,#ff8fa6);--wash:var(--day,#ededff) var(--dusk,#292960);--t-primary:var(--day,#fff0bc) var(--dusk,#453a1d);--t-pink:var(--day,#ffe0ea) var(--dusk,#4a2441);
   --t-mint:var(--day,#d3f5e8) var(--dusk,#143f42);--t-sky:var(--day,#dbf0ff) var(--dusk,#1b365b);--t-lilac:var(--day,#ece2ff) var(--dusk,#352b6a);--t-orange:var(--day,#ffe7d0) var(--dusk,#48301d);
-  --primary:#ffd65c;--on-primary:#1c1838;--primary-deep:#d9a521;--pink:#ff8fb1;--mint:#6be3b8;--sky:#8cd3ff;--lilac:#cbadff;--orange:#ffb168;--night:#1c1838;
-  --nav:#1c1838;--nav-ink:#fbf8ff;--nav-soft:#bab3e0;--nav-hover:#2e2859;--nav-bad:#ff937d;--nav-tint:100%}
+  --primary:#ffc531;--on-primary:#261d47;--primary-deep:#d9990f;--pink:#ff8fb1;--mint:#6be3b8;--sky:#8cd3ff;--lilac:#cbadff;--orange:#ffb168;--night:#1b1940;
+  --nav:#1b1940;--nav-ink:#fafaff;--nav-soft:#b6b6e0;--nav-hover:#2a2a63;--nav-bad:#ff8fa6;--nav-tint:100%}
 :root[data-look=tako],[data-look=tako]{--bg:var(--day,#fff5ef) var(--dusk,#230b0e);--surface:var(--day,#ffffff) var(--dusk,#351217);--ink:var(--day,#3a1216) var(--dusk,#fff6ef);--soft:var(--day,#7a474a) var(--dusk,#e6bdb2);
   --line:var(--day,#f3ded6) var(--dusk,#5f272c);--edge:var(--day,#e4bdb2) var(--dusk,#8a3f43);--accent:var(--day,#a8301c) var(--dusk,#ffab91);--on-accent:var(--day,#ffffff) var(--dusk,#2a0a0d);
   --shu:var(--day,#b4232a) var(--dusk,#ffb1a1);--wash:var(--day,#ffece6) var(--dusk,#47181d);--t-primary:var(--day,#ffe1d6) var(--dusk,#5a2418);--t-pink:var(--day,#ffe0ee) var(--dusk,#551f3a);
@@ -25,9 +25,9 @@
   --t-mint:var(--day,#d5f5e8) var(--dusk,#14433a);--t-sky:var(--day,#ddf0fa) var(--dusk,#1a3a4a);--t-lilac:var(--day,#ede4ff) var(--dusk,#322a55);--t-orange:var(--day,#ffecd2) var(--dusk,#47321a);
   --primary:#bde37c;--on-primary:#14240f;--primary-deep:#84ad45;--pink:#ffa0b8;--mint:#78e6c4;--sky:#90d6f5;--lilac:#d0b6ff;--orange:#ffb36b;--night:#14240f;
   --nav:#17301f;--nav-ink:#f6fbef;--nav-soft:#bcd2b1;--nav-hover:#264a30;--nav-bad:#ff9f8b;--nav-tint:100%}
-:root[data-look=milk],[data-look=milk]{--bg:#fbf8f2;--surface:#ffffff;--ink:#231d45;--soft:#564e7c;--line:#e9e3f6;--edge:#cfc6ea;--accent:#5941c4;--on-accent:#ffffff;
+:root[data-look=milk],[data-look=milk]{--bg:#fbf8f2;--surface:#ffffff;--ink:#231d45;--soft:#564e7c;--line:#e9e3f6;--edge:#cfc6ea;--accent:#4b4ded;--on-accent:#ffffff;
   --shu:#b0261c;--wash:#f0ebfa;--t-primary:#ebe5ff;--t-pink:#ffe6ee;--t-mint:#ddf6ec;--t-sky:#e3f2ff;--t-lilac:#efe8ff;--t-orange:#ffeedb;
-  --primary:#5941c4;--on-primary:#ffffff;--primary-deep:#3a2889;--pink:#ffb3c9;--mint:#a5ecd2;--sky:#b5e0ff;--lilac:#d9c6ff;--orange:#ffd0a1;--night:#231d45;
+  --primary:#4b4ded;--on-primary:#ffffff;--primary-deep:#3436b8;--pink:#ffb3c9;--mint:#a5ecd2;--sky:#b5e0ff;--lilac:#d9c6ff;--orange:#ffd0a1;--night:#231d45;
   --nav:#ffffff;--nav-ink:#231d45;--nav-soft:#564e7c;--nav-hover:#f0ebfa;--nav-bad:#b0261c;--nav-tint:35%;color-scheme:light}
 :root[data-look=plain],[data-look=plain]{--bg:#111316;--surface:#1b1e23;--ink:#f2f3f5;--soft:#b4bac4;--line:#32363e;--edge:#4b515b;--accent:#c9ced8;--on-accent:#17191d;
   --shu:#f29c90;--wash:#262a31;--t-primary:#2b2e35;--t-pink:#382a31;--t-mint:#1f332c;--t-sky:#202d3b;--t-lilac:#2e2a3a;--t-orange:#38302a;
@@ -65,12 +65,8 @@ input:not([type=checkbox],[type=radio]):focus-visible,select:focus-visible,texta
 h2[tabindex]:focus{outline:none}
 *{scrollbar-width:thin;scrollbar-color:var(--edge) transparent}
 
-/* The mascot's drawings */
-.art{display:block;width:176px;max-width:100%;height:auto;aspect-ratio:1;flex:none}
-.art.ornament{width:80px}
-/* Looks over a card: the drawing's bottom is the card's edge. */
-.art.peek{position:absolute;z-index:2;bottom:100%;right:24px;width:108px;aspect-ratio:2;margin-bottom:-1px;pointer-events:none}
-.art[src*="/face-"]{width:112px}
+/* The drawings, all 3 wide by 2 high */
+.art{display:block;width:176px;max-width:100%;height:auto;aspect-ratio:3/2;flex:none}
 .nothing{display:grid;justify-items:center;gap:12px;text-align:center}
 .nothing p{max-width:30em}
 
@@ -217,7 +213,6 @@ h1 .tr{margin:0;padding:0 14px 1px;border-radius:999px;background:var(--t);color
 @keyframes fall{from{translate:0 -60px;rotate:0deg;opacity:0}20%{opacity:1}}
 @keyframes page-in{from{opacity:0;translate:0 10px}to{opacity:1;translate:0 0}}
 @keyframes card-in{from{opacity:0;translate:0 14px;scale:.98}to{opacity:1;translate:0 0;scale:1}}
-@keyframes peek-pop{from{opacity:0;translate:0 12px}to{opacity:1;translate:0 0}}
 @keyframes appear{from{opacity:0}to{opacity:1}}
 @keyframes reveal{from{opacity:0;translate:0 8px}to{opacity:1;translate:0 0}}
 @keyframes pop-in{0%{opacity:0;scale:.92}70%{scale:1.02}100%{opacity:1;scale:1}}
@@ -278,8 +273,7 @@ progress{flex:1;height:14px;border:0;border-radius:7px;background:var(--line);ap
 progress::-webkit-progress-bar{background:var(--line);border-radius:7px}
 progress::-webkit-progress-value{background:var(--mint);border-radius:7px;transition:width .25s var(--ease)}
 progress::-moz-progress-bar{background:var(--mint);border-radius:7px}
-.card-box{position:relative;margin-top:52px;animation:card-in .26s var(--ease) both}
-.card-box .art.peek{animation:peek-pop .32s var(--ease) .06s both}
+.card-box{position:relative;animation:card-in .26s var(--ease) both}
 .face{display:grid;grid-template-columns:minmax(0,1fr);justify-items:center;align-content:center;gap:16px;text-align:center;min-height:min(360px,42vh);padding:28px 16px;background:var(--surface);border:2px solid var(--line);border-bottom-width:6px;border-radius:32px;overflow-wrap:anywhere}
 .prompt .headword{font-size:clamp(56px,8vw,96px);font-weight:500;line-height:1.5}
 .prompt.long .headword{font-size:clamp(28px,4vw,44px)}
@@ -324,7 +318,6 @@ progress::-moz-progress-bar{background:var(--mint);border-radius:7px}
 .figures+.figures div:nth-child(3){--f:var(--t-mint);--e:var(--mint)}
 .figures div.streak{--f:var(--t-pink);--e:var(--pink);grid-template-columns:1fr auto 1fr;column-gap:14px}
 .figures .streak dt>*,.figures .streak dd{grid-column:2}
-.figures .streak .art{grid-column:3;grid-row:1/4;place-self:center start;width:72px}
 .sitting{margin-top:8px}
 .sitting ol{display:grid;gap:6px;margin-top:8px}
 .sitting li{display:flex;justify-content:space-between;gap:12px;align-items:center;padding:0 6px 0 14px;border-radius:14px;background:var(--surface);border:2px solid var(--line);font-size:14px}
@@ -338,8 +331,8 @@ progress::-moz-progress-bar{background:var(--mint);border-radius:7px}
 .finish .actions{justify-content:center;margin-top:8px}
 .cheer{display:flex;justify-content:center;align-items:flex-end;padding:8px 0}
 .cheer>.art{width:224px;animation:hop .6s ease-out both}
-/* Tucked beside the mascot. */
-.seal{position:relative;width:78px;height:78px;margin:0 -62px 8px -16px;display:grid;place-items:center;border-radius:50%;background:var(--surface);rotate:-10deg}
+/* On the corner of the drawing. */
+.seal{position:relative;width:78px;height:78px;margin:0 -24px -14px -54px;display:grid;place-items:center;border-radius:50%;background:var(--surface);rotate:-10deg}
 .seal svg{position:absolute;inset:0}
 .seal span{font-size:32px;font-weight:700;color:var(--shu)}
 .confetti{display:var(--confetti,block);position:absolute;inset:0;overflow:hidden;pointer-events:none}
@@ -396,7 +389,6 @@ progress::-moz-progress-bar{background:var(--mint);border-radius:7px}
 .added{font-size:13px}
 .edit{display:grid;gap:8px;padding:18px;border-radius:24px;background:var(--surface);border:2px solid var(--line)}
 .placeholder{display:grid;justify-items:center;align-content:center;gap:12px;text-align:center;min-height:320px;padding:36px 28px;border-radius:28px;border:2px dashed var(--line);background:color-mix(in srgb,var(--surface) 45%,transparent)}
-.placeholder .art{margin:0 auto 4px}
 /* When the word list is empty, show a single clean column without an orphaned detail placeholder. */
 .words-page:has(.empty) .placeholder .art{display:none}
 @media (min-width:1080px){
@@ -520,10 +512,9 @@ progress::-moz-progress-bar{background:var(--mint);border-radius:7px}
 .kana-progress{font:600 15px var(--round);padding:6px 14px;border-radius:999px;background:var(--surface);border:2px solid var(--line)}
 /* One column: the bar, the square, the answer and the hint are all --kana wide, 12px apart. */
 .quiz{--kana:min(clamp(264px,46vh,364px),100vw - 32px);display:grid;grid-template-columns:var(--kana);justify-content:center;justify-items:center;align-content:center;gap:12px;text-align:center;min-height:min(68vh,560px);padding:8px 0}
-.quiz>.art{width:112px}
 .quiz .kana-bar{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
 .quiz .kana-bar>*{display:flex;align-items:center;justify-content:center;min-height:var(--tap);padding:6px 12px;white-space:nowrap;font:600 14px/1.3 var(--round)}
-@media (max-height:860px){.quiz{--kana:min(clamp(264px,40vh,364px),100vw - 32px)}.quiz>.art{width:80px}}
+@media (max-height:860px){.quiz{--kana:min(clamp(264px,40vh,364px),100vw - 32px)}}
 .quiz .big{width:100%;font-size:calc(var(--kana)*.58);line-height:1;border-radius:32px;border-bottom-width:6px;animation:pop-in .24s var(--ease) both}
 .quiz .big.right{border-color:var(--mint);animation:check-pop .28s var(--ease)}
 .quiz .big.wrong{border-color:var(--shu);animation:shake .34s ease}
@@ -688,9 +679,7 @@ progress::-moz-progress-bar{background:var(--mint);border-radius:7px}
   .setting{padding:22px 16px}
   .group{padding:6px}
   .group th{width:52px}
-  .seal{margin-right:-52px}
   .art{width:152px}
-  .art.peek{width:100px;right:16px}
   .alone>.art{width:176px}
   .cheer>.art{width:192px}
   .alone{min-height:calc(100vh - 32px);padding:0}

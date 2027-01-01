@@ -18,7 +18,7 @@ const PAGES = [["practice", "練習", msg("Practice"), practice], ["words", "言
 // Opened by the overlay, or from a line; not in the menu.
 const REPORT = ["report", "報告", msg("Report a problem"), report];
 const NAME = "Yomibento Study", KANA = "よみべんとう", TAGLINE = msg("Read your games. Pack the words.");
-// The product's logo, where it presents itself. Inside the pages it is the mascot's drawings.
+// The product's logo, where it presents itself.
 const logo = () => el("img", { class: "logo", src: "icon.svg", alt: "" });
 const main = $("#main"), nav = $("#nav");
 let current = null, view = null, turn = 0, live = null;
@@ -82,7 +82,7 @@ async function show() {
   main.replaceChildren(box);
   scrollTo(0, 0);
   // Only when the answer is slow in coming.
-  const wait = el("div", { class: "problem", role: "status" }, art("thinking"), el("p", { class: "soft" }, t("One moment…")));
+  const wait = el("div", { class: "problem", role: "status" }, el("p", { class: "soft" }, t("One moment…")));
   const slow = setTimeout(() => box.childElementCount || box.append(wait), 500);
   try {
     const made = await page[3](box, app, argument && decodeURIComponent(argument));
@@ -145,7 +145,7 @@ function alone(...content) {
 }
 
 function welcome() {
-  alone(art("welcome"), el("div", {}, el("p", { class: "name" }, pair(KANA, NAME)), el("p", { class: "soft" }, t(TAGLINE))), el("h1", {}, pair("日本語はどのくらい読めますか", t("How much Japanese do you read?"))),
+  alone(logo(), el("div", {}, el("p", { class: "name" }, pair(KANA, NAME)), el("p", { class: "soft" }, t(TAGLINE))), el("h1", {}, pair("日本語はどのくらい読めますか", t("How much Japanese do you read?"))),
     el("p", { class: "soft" }, t("This sets how much help you see. You can change it in Settings.")),
     levelChoice("", async level => {
       try {

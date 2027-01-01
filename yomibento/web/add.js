@@ -1,5 +1,5 @@
 // Find a word in the dictionary, or write one yourself.
-import { api, art, debounce, el, heading, ja, pair, speakButton, t, toast } from "./common.js";
+import { api, debounce, el, heading, ja, pair, speakButton, t, toast } from "./common.js";
 import { kanaField } from "./kana-input.js";
 import { senses } from "./entry.js";
 
@@ -10,8 +10,8 @@ export default async function add(box, app) {
   const hint = t("Type a word to see its meanings, then save it.");
   const status = el("p", { class: "soft", role: "status" }, hint);
   const results = el("ul", { class: "results" });
-  const note = el("div", { class: "found-note" }, art("thinking"), status);
-  const say = (text, drawing) => { status.textContent = text; note.firstChild.src = `art/${drawing}.svg`; };
+  const note = el("div", { class: "found-note" }, status);
+  const say = text => { status.textContent = text; };
   const query = el("input", { type: "search", id: "dictionary", placeholder: t("neko, 猫 or cat"), value: kept, maxlength: 100 });
   const find = debounce(search, 280);
   query.addEventListener("input", find);
@@ -40,7 +40,7 @@ export default async function add(box, app) {
   // `pick` is the id of a chosen suggestion: it goes first.
   async function search(pick) {
     const q = (kept = query.value.trim()), mine = ++turn;
-    if (!q) { results.replaceChildren(); say(hint, "thinking"); return; }
+    if (!q) { results.replaceChildren(); say(hint); return; }
     try {
       // A last n still waiting for its vowel is searched as ん.
       const [found, picked] = await Promise.all([
@@ -49,8 +49,8 @@ export default async function add(box, app) {
       if (mine !== turn) return;
       const entries = picked ? [{ ...picked, saved: !!picked.saved }, ...found.filter(e => e.id !== pick)] : found;
       results.replaceChildren(...entries.map((e, i) => result(e, i === 0)));
-      say(entries.length ? "" : t("Nothing found. Check the spelling, or write the word yourself."), "face-think");
-    } catch (e) { if (mine === turn) say(e.message, "oops"); }
+      say(entries.length ? "" : t("Nothing found. Check the spelling, or write the word yourself."));
+    } catch (e) { if (mine === turn) say(e.message); }
   }
 
   const word = el("input", { name: "word", required: true, maxlength: 60 }), reading = el("input", { name: "kana", maxlength: 60 });

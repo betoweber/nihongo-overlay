@@ -543,18 +543,20 @@ fi
 
     def test_drawings_and_nothing_else_from_a_folder(self):
         server = self.start()
-        with urllib.request.urlopen(server.url + "/art/welcome.svg", timeout=20) as drawing:
+        with urllib.request.urlopen(server.url + "/art/oops.svg", timeout=20) as drawing:
             self.assertEqual(drawing.headers["Content-Type"].split(";")[0], "image/svg+xml")
             self.assertIn(b"<svg", drawing.read(200))
         for path in ("/art/../server.py", "/art/../../store.py", "/art/..%2F..%2Fstore.py", "/art/%2e%2e/index.html",
-                     "/art/../index.html", "/art/x/welcome.svg", "/art/welcome.js", "/art/", "/art", "/other/welcome.svg"):
+                     "/art/../index.html", "/art/x/oops.svg", "/art/oops.js", "/art/", "/art", "/other/oops.svg"):
             self.assertEqual(server.status(path), 404, path)
-        # Every drawing a page asks for is there.
+        # Every drawing a page asks for is there, and no other.
         web = ROOT / "yomibento/web"
         code = "".join(f.read_text("utf-8") for f in web.glob("*.js"))
-        named = set(re.findall(r'"(welcome|words-empty|lines-empty|review-done|nothing-due|streak|kana|thinking|offline|oops|lunch-box|(?:peek|face)-[a-z]+)"', code))
-        for name in named | {f"{kind}-{mood}" for kind in ("peek", "face") for mood in ("joy", "oops")}:
-            self.assertTrue((web / "art" / (name + ".svg")).is_file(), name)
+        asked = set(re.findall(r'"([a-z-]+)"', " ".join(re.findall(r"\bart\((.*)", code))))
+        drawn = {f.stem for f in (web / "art").glob("*.svg")}
+        self.assertEqual(drawn, drawn & asked)
+        for name in re.findall(r'\bart\("([a-z-]+)"', code):
+            self.assertIn(name, drawn)
 
     def test_study_loads_nothing_heavy(self):
         code = "import sys, yomibento.__main__, yomibento.server; print(*sys.modules)"

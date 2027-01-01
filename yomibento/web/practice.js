@@ -47,7 +47,6 @@ export default async function practice(box, app) {
     const stat = (n, jp, label) => el("div", {}, el("dt", {}, pair(jp, label)), el("dd", {}, number(n || 0)));
     const streak = stat(p.streak, "連続", p.streak === 1 ? t("day in a row") : t("days in a row"));
     streak.className = "streak";
-    if (p.streak) streak.append(art("streak"));
     side.replaceChildren(
       el("h2", {}, pair("今日", t("Today"))),
       el("dl", { class: "figures" }, stat(queue.length + waiting, "復習", t("to review")), stat(past.length, "回答", t("answered")), streak),
@@ -72,8 +71,7 @@ export default async function practice(box, app) {
       el("div", { class: "actions" }, link("#add", t("Add a word"), true), app.kana() && link("#kana", t("Practise kana")), p.words > 0 && link("#words", t("Look through your words")), total > 0 && last && el("button", { onclick: undo }, t("Undo last answer")))));
   }
 
-  // `after` is the answer just given: the mascot takes it in before wondering about the next word.
-  function card(after) {
+  function card() {
     revealed = false;
     const w = queue[0];
     today();
@@ -87,15 +85,13 @@ export default async function practice(box, app) {
         el("progress", { max: all, value: past.length, "aria-label": t("Progress") }),
         el("span", { class: "soft" }, t("{n} left", { n: number(queue.length + waiting) })),
         iconButton("undo", t("Undo the last answer (U or Ctrl+Z)"), { onclick: undo, disabled: !last })),
-      el("div", { class: "card-box" }, art(after === 1 ? "peek-oops" : after >= 3 ? "peek-joy" : "peek-think", "peek"), el("div", { class: "face" },
+      el("div", { class: "card-box" }, el("div", { class: "face" },
         el("div", { class: "prompt" + (w.word.length > 8 ? " long" : "") }, ja(w.word, "headword")),
         sentence,
         el("p", { class: "soft question" }, t("Try to remember: how is it read, and what does it mean?")),
         answer)),
       actions));
     stage.querySelector("button.show").focus({ preventScroll: true });
-    const peek = stage.querySelector(".peek");
-    if (after) setTimeout(() => revealed || (peek.src = "art/peek-think.svg"), 1400);
   }
 
   function reveal() {
@@ -103,7 +99,6 @@ export default async function practice(box, app) {
     if (!w || revealed) return;
     revealed = true;
     stage.querySelector(".question").remove();
-    stage.querySelector(".peek").src = "art/peek-happy.svg";
     stage.querySelector(".prompt .headword").replaceWith(ruby(w.word, w.kana, "headword"));
     stage.querySelector(".answer").append(
       el("div", { class: "answer-hear" }, speakButton(w.kana || w.word, t("Listen")), app.romaji() && w.romaji ? el("p", { class: "romaji" }, w.romaji) : ""),
@@ -132,7 +127,7 @@ export default async function practice(box, app) {
         waiting = total - queue.length;
       }
       await app.refresh();
-      card(g);
+      card();
       if (g >= 3) stage.append(maru("flash"));
     } catch (e) {
       toast(e.message);

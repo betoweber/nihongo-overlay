@@ -328,8 +328,8 @@ pub fn parts(pixels: [u32], width: u64, height: u64) -> Vec<u8> {
 
 /// Cuts the strip's window to what is there in its picture, before the picture is put: a part that
 /// was hidden would lose what is drawn on it. Without a compositor the window takes the picture's
-/// shape, round corners and all; with one, only the mouse does, so that a click on the clear band
-/// beside the mascot reaches the game. `last` is the shape the window has.
+/// shape, round corners and all; with one, only the mouse does, so that a click between the
+/// text and the card reaches the game. `last` is the shape the window has.
 pub fn Conn.cut(c: Conn, w: Win, pixels: [u32], width: u64, height: u64, mut last: Vec<u8>) needs { Xlib } {
     let shape = parts(pixels, width, height)
     let same = shape.len() == last.len()

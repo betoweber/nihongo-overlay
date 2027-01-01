@@ -84,7 +84,7 @@ export function ruby(word, kana, cls = "") {
   return span;
 }
 
-// One of the mascot's drawings in art/.
+// One of the drawings in art/.
 export const art = (name, cls = "") => el("img", { class: "art " + cls, src: `art/${name}.svg`, alt: "", loading: "lazy" });
 
 // The drawing for a lost connection has to be here before the connection is lost.

@@ -51,6 +51,9 @@ pub struct App {
     pub waiting: bool = false
     pub retried: bool = false
     pub heard: u64 = 0
+    /// What the strip said when the shortcut was pressed again, until the screen is known to say something
+    /// else: the same text closes it. Nothing is shown meanwhile, unless it takes long.
+    pub was: Option<str>
     /// When a passing notice goes away, or 0.
     pub until: u64 = 0
     /// The lines of this reading that Study has been given, and the last one before it.
@@ -97,6 +100,36 @@ priv fn App.grab_keys(mut a: App) needs { Host } {
     a.stage.ungrab()
     a.keys = []
     if a.stage.grab(0, a.settings.read_key) { a.keys.push(0) }
+}
+
+/// What stands on the screen when the program starts. `quiet` when nobody opened it: only what needs an answer.
+pub fn App.greet(mut a: App, quiet: bool) needs { Host } {
+    let own = a.listens == .Desktop
+    let kept: Option<str> = if own { a.keeper.key() } else { .None }
+    let key = kept.clone() ?? a.settings.read_key.clone()
+    if a.listens == .Ours && !a.keys.contains(0) { a.ask_about(.Taken, "Another program already uses ${spaced(key)}."); return }
+    if kept is .Some(k) && k.is_empty() {
+        if !quiet { a.ask_about(.Taken, "Ukiwa has no shortcut at the moment.") }
+        return
+    }
+    // Not on a Mac, where F8 is also the key that plays music and takes Fn to be itself.
+    if key == OLD_KEY && a.listens != .Unbound && !a.settings.offered && (std.os.target() is .Linux || std.os.target() is .Windows) {
+        let before = a.settings.clone()
+        a.settings.offered = true
+        let _ = save_settings(a.data, before, a.settings, now_ms())
+        a.ask_about(.Offer, "New: ${spaced(NEW_KEY)} reads the screen with one hand.")
+        return
+    }
+    let works = a.listens != .Unbound
+    if !quiet { a.notice(welcome(own, a.listens == .Unbound, a.keys.contains(0), key), false, if works { 6 } else { 12 }) }
+}
+
+/// A notice that stays until it is answered, or until something is read.
+priv fn App.ask_about(mut a: App, what: Ask, text: str) needs { Host } {
+    a.notice(text, false, 0)
+    a.until = 0
+    a.view.ask = what
+    a.draw()
 }
 
 /// Lays the view out again and shows it: clear of the game's text while reading, else at the bottom.
@@ -373,7 +406,9 @@ pub fn App.fail(mut a: App, text: str) needs { Host } {
     // The worker may never have taken the picture.
     if !a.image.is_empty() { remove_file(a.image) }
     if a.view.line.is_none() { a.view.show_message(.Failed, text) }
-    if a.stage.is_shown() { a.draw() }
+    let hidden = a.was.is_some()
+    a.was = .None
+    if a.stage.is_shown() || hidden { a.draw() }
 }
 
 /// Closes the strip; a reading still under way is left to finish unheard.
@@ -384,6 +419,7 @@ pub fn App.close(mut a: App) needs { Host } {
     // No picture of the screen stays, also when the worker never took it.
     if !a.image.is_empty() { remove_file(a.image) }
     a.image = ""
+    a.was = .None
     a.until = 0
     a.hide()
     let voice = a.view.voice
@@ -412,11 +448,15 @@ priv fn App.add_to_inbox(a: App, record: str) -> bool needs { Host } {
 }
 
 /// A new picture of the screen, read by the worker. `again` is from the open strip, which stays where it is.
-pub fn App.read(mut a: App, again: bool) needs { Host } {
+pub fn App.read(mut a: App, again: bool) needs { Host } { a.read_after(again, .None) }
+
+/// The same, where the strip closes if the text on the screen still is `was`.
+priv fn App.read_after(mut a: App, again: bool, was: Option<str>) needs { Host } {
     if !again { a.away = .None }
     a.load_settings()
     let shown = a.stage.is_shown()
     a.close()
+    a.was = was.clone()
     if a.logged.len() > 1 { a.logged = [a.logged[a.logged.len() - 1].clone()] }
     // The compositor needs a few frames to take the strip off before the picture.
     if shown { std.sys.Clock.sleep(std.time.millis(150)) }
@@ -428,9 +468,7 @@ pub fn App.read(mut a: App, again: bool) needs { Host } {
         a.draw()
         return
     }
-    // A game holding the pointer would keep the strip from being clicked once stopped.
-    let held = a.settings.freeze && a.stage.pointer_held()
-    if a.settings.freeze && !held { a.game.freeze() }
+    let held = a.was.is_none() && a.pause()
     a.id += 1
     // A name of its own, so a reading still under way cannot take this one's picture.
     a.image = "${runtime_dir()}/yomibento-${a.id}.rgba"
@@ -444,6 +482,7 @@ pub fn App.read(mut a: App, again: bool) needs { Host } {
         .Ok(found) => found
         .Err(why) => {
             remove_file(a.image)
+            a.was = .None
             a.view.show_message(.Failed, why)
             a.draw()
             return
@@ -452,11 +491,22 @@ pub fn App.read(mut a: App, again: bool) needs { Host } {
     a.picture_width = size.0
     a.picture_height = size.1
     a.view.start()
-    if held { a.view.note = "The game holds the mouse, so it was not paused." }
+    if held { a.view.note = HELD }
     a.scroll = 0
-    a.draw()
+    if a.was.is_none() { a.draw() }
     a.request = std.json.encode(ReadRequest { id: a.id, image: a.image.clone(), width: size.0, height: size.1, translate: a.settings.translation != "off" })
     a.ask()
+}
+
+priv const HELD: str = "The game holds the mouse, so it was not paused."
+
+/// Stops the game, if the settings say so. True when it was left alone: a game holding the pointer would
+/// keep the strip from being clicked once stopped.
+priv fn App.pause(mut a: App) -> bool needs { Host } {
+    if !a.settings.freeze { return false }
+    if a.stage.pointer_held() { return true }
+    a.game.freeze()
+    false
 }
 
 priv fn has_models(data: str) -> bool needs { Host } {
@@ -492,16 +542,23 @@ pub fn App.hear(mut a: App) needs { Host } {
         return
     }
     let changed = false
+    let hidden = a.was.is_some()
     for text in lines {
         let .Some(reply) = parse_reply(text) else { continue }
         if !a.waiting || reply.id != a.id { continue }
         a.heard = std.sys.Clock.now()
+        if reply.event == "blocks" && a.was is .Some(was) {
+            if same_text(was, if reply.blocks.is_empty() { "" } else { reply.blocks[0] }) { a.close(); return }
+            a.was = .None
+            if a.pause() { a.view.note = HELD }
+        }
         changed = true
         if a.view.apply(reply) {
             a.waiting = false
         }
     }
-    if changed && a.stage.is_shown() { a.draw() }
+    if hidden && a.view.phase == .Failed { a.was = .None }
+    if changed && (a.stage.is_shown() || hidden && a.was.is_none()) { a.draw() }
 }
 
 /// What a command from the socket or a grabbed key asks for.
@@ -516,8 +573,12 @@ pub fn App.command(mut a: App, command: str) needs { Host } {
                 a.draw()
                 return
             }
-            if command == "toggle" && a.stage.is_shown() && a.view.phase != .Notice { a.close() }
-            else { a.read(false) }
+            let open = a.was.is_some() || a.stage.is_shown() && a.view.phase != .Notice
+            if command == "read" || !open { a.read(false) }
+            // Pressed once more before it was done, or over something else than a text.
+            else if a.was.is_some() || a.view.settings || a.view.phase == .Reading || a.view.phase == .Failed && a.view.message != NOTHING { a.close() }
+            // The game may say something new by now.
+            else { a.read_after(true, .Some(if a.view.blocks.is_empty() { "" } else { a.view.blocks[0].clone() })) }
         }
         "quit" => a.quit = true
         "hello" => { a.load_settings(); a.notice("Ukiwa is already running.", true, 10) }
@@ -579,12 +640,20 @@ priv fn App.click(mut a: App, x: i64, y: i64) needs { Host } {
             a.draw()
         }
         .Report => a.report()
+        .Switch => {
+            if a.use_keys(NEW_KEY) { a.notice(welcome(true, false, true, NEW_KEY), false, 6) }
+            else { a.ask_about(.Taken, "Another program already uses ${spaced(NEW_KEY)}.") }
+        }
         .Settings => a.open_settings()
         .Keep => {
             a.keep_settings()
             a.draw()
         }
         .Listen => {
+            if !a.view.settings {
+                a.open_settings()
+                a.view.listening = .Some(0)
+            }
             if a.stage.take_keys(a.listens == .Desktop && (std.sys.Env.var("WAYLAND_DISPLAY") ?? "").len() > 0, a.x, a.y) { a.listen_until = std.sys.Clock.now() + 15 * SECOND }
             else {
                 a.view.listening = .None
@@ -671,21 +740,24 @@ priv fn App.new_shortcut(mut a: App, mods: u32, name: str) needs { Host } {
     if text.is_empty() && name != "Escape" { return }
     a.stop_listening()
     if text == a.view.key { a.view.problem = SAME_KEYS }
-    else if !text.is_empty() && a.listens == .Desktop {
-        a.view.problem = if a.keeper.change(text) { "" } else { "Another program already uses $text." }
-        a.view.key = a.keeper.key() ?? ""
-    } else if !text.is_empty() {
-        let before = a.view.prefs.clone()
-        a.view.prefs.read_key = text.clone()
-        a.keep_settings()
-        if !a.keys.contains(0) {
-            a.view.prefs = move before
-            a.keep_settings()
-            a.view.problem = "Another program already uses $text."
-        }
-        a.view.key = a.settings.read_key.clone()
+    else if !text.is_empty() {
+        if !a.use_keys(text) { a.view.problem = "Another program already uses ${spaced(text)}." }
+        a.view.key = if a.listens == .Desktop { a.keeper.key() ?? "" } else { a.settings.read_key.clone() }
     }
     a.draw()
+}
+
+/// Takes this shortcut from now on. False, with the old one back, when somebody else has it.
+priv fn App.use_keys(mut a: App, text: str) -> bool needs { Host } {
+    if a.listens == .Desktop && !a.keeper.change(text) { return false }
+    let before = a.view.prefs.clone()
+    a.view.prefs.offered = true
+    if a.listens != .Desktop { a.view.prefs.read_key = text.clone() }
+    a.keep_settings()
+    if a.listens == .Desktop || a.keys.contains(0) { return true }
+    a.view.prefs = move before
+    a.keep_settings()
+    false
 }
 
 /// `yomibento-study study` from `PATH`, from ~/.local/bin or from beside this program; elsewhere the app from the menu.
@@ -806,6 +878,7 @@ pub fn App.patience(a: App) -> i32 needs { Host } {
         let past = std.sys.Clock.now() - a.copied_at
         return if past < TICK_NS || past >= TICK_STAYS { 16 } else { std.num.min((TICK_STAYS - past) / 1_000_000 + 1, 1000).to_i64().to_i32() }
     }
+    if a.was.is_some() && !a.stage.is_shown() { return 200 }
     if a.until == 0 && a.listen_until == 0 && !a.waiting && !a.game.frozen() { return -1 }
     1000
 }
@@ -891,6 +964,8 @@ pub fn App.tick(mut a: App) needs { Host } {
         a.stop_listening()
         a.draw()
     }
+    // Not at once: most times the strip closes, and a word about reading would only flash by.
+    if a.was.is_some() && !a.stage.is_shown() && now > a.heard + SECOND { a.draw() }
     if a.waiting && now > a.heard + 30 * SECOND {
         a.worker.stop()
         a.fail("The reader took too long. Press the shortcut to try again.")

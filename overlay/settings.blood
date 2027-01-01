@@ -1,12 +1,18 @@
 /// The files the overlay shares with Study (see docs/architecture.md).
 namespace yomibento.overlay
 
+/// The shortcut of a new installation, and the one until 0.3.0, which stays for those who had it (install.py).
+pub const NEW_KEY: str = "Shift+F8"
+pub const OLD_KEY: str = "Ctrl+Alt+J"
+
 @derive(std.Json)
 pub struct Settings {
     pub reading: str = "romaji"
     pub translation: str = "show"
     pub freeze: bool = false
-    pub read_key: str = "Ctrl+Alt+J"
+    pub read_key: str = NEW_KEY
+    /// Whether the shortcut that is new in 0.3.0 was offered, or another one was chosen since.
+    pub offered: bool = false
     pub toggle_key: str = "Ctrl+Alt+Shift+J"
     pub theme: str = "grape"
     /// How big the strip is drawn: `size_factor` says by how much.

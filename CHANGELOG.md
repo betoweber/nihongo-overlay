@@ -12,6 +12,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - **A new look.** The octopus and the lunch box are gone. The strip over the game is lower without them, and Study has new drawings, all in one style, where a page is empty or something went wrong. The usual theme has the blue and yellow of the new logo.
 - **Light, dark or like your system:** choose it for Study under **Settings → 色 Theme**. The online copy takes the choice too. Until you choose, Study goes on following the system.
 - **How much help you get is three choices now, not four,** each shown with a real word: 勇者 with kana and romaji, with kana, or alone until you click. Choosing one in Study sets the strip over the game too. Whoever had “Fluent” has “Only when I click”, which was “Advanced” and did the same.
+- **The shortcut is Shift + F8 in a new installation,** two keys next to each other. Yours stays what it is if you already had the overlay, which offers the new one once (not on a Mac, where F8 is also the key for music).
+- **Pressing the shortcut again reads the next line.** With the strip open it looks at the screen once more: new text is read at once, and only when nothing changed does the strip close.
+- **If another program has the shortcut, the overlay says so** when it starts, with a button to choose another.
 - **The theme Tako is now called Azuki**, with the same colours. Whoever uses it keeps it.
 - **A licence that keeps Ukiwa open.** It is now the GNU AGPL, version 3 or later: you can still use, share and change the program for free, and whoever passes on a modified version must share its source too. Versions up to 0.2.3 stay under the MIT licence. Study has a link to the source code in **Settings → 出典 Sources**.
 

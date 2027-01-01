@@ -81,6 +81,8 @@ priv fn pattern(i: u64) -> Option<(str, str)> {
         15 => ("The dictionary could not be read: {}", "Não foi possível ler o dicionário: {}"),
         16 => ("Text recognition failed: {}", "O reconhecimento de texto falhou: {}"),
         17 => ("Text recognition is missing files in {}. Run models.py.", "Faltam arquivos do reconhecimento de texto em {}. Execute models.py."),
+        18 => ("New: {} reads the screen with one hand.", "Novo: {} lê a tela com uma mão só."),
+        19 => ("Keep {}", "Manter {}"),
         _ => return .None,
     }
     .Some(p)
@@ -97,6 +99,9 @@ priv fn exact(english: str) -> str {
         "Translating…" => "Traduzindo…",
         "automatic" => "automática",
         "The report could not be saved. Is the disk full?" => "Não foi possível salvar o relato. O disco está cheio?",
+        "Use it  使う" => "Usar  使う",
+        "Choose another  変更" => "Escolher outro  変更",
+        "Ukiwa has no shortcut at the moment." => "O Ukiwa está sem atalho no momento.",
         "Report a problem  報告" => "Relatar um problema  報告",
 
         // The word card.

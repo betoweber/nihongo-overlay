@@ -50,7 +50,7 @@ Writers replace a file (write to a temporary name, then rename) or append one wh
   once (`yomibento/report.py`), keeps only the window's part, in memory, and opens its page 報告. Only its button
   sends anything: what the page shows, the version and the system go to a small receiver (`deploy/reports`), which opens an issue in a private repository.
 - `shared.json`: the theme and the language, which are one choice for the overlay, Study and the online copy. Both programs read and replace it:
-  `{"theme":"grape","theme_at":0,"language":"en","language_at":0}`. `_at` is when it was chosen (ms); syncing sends both, and Study's level and voice, and
+  `{"theme":"grape","theme_at":0,"language":"en","language_at":0}`. `_at` is when it was chosen (ms); syncing sends both, and Study's level, voice and light or dark, and
   the latest choice wins. Study sees a change within a second, the overlay at its next reading. Missing (before 0.1.1): each program's old choice.
   - `theme`: `grape`, `tako` (shown as Azuki since 0.3.0), `matcha`, `milk` or `plain`.
   - `language`: `en` or `pt` (Brazilian Portuguese); missing or unknown means `en`. The worker and the

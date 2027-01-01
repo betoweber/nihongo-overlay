@@ -27,16 +27,17 @@ OVERLAY = {"win32": DATA / "bin/yomibento.exe",
 PORT = int(os.environ.get("YOMIBENTO_PORT", "8777"))
 WEB = Path(__file__).parent / "web"
 
-DEFAULTS = {"level": "", "sync_url": "", "sync_password": "", "theme": "grape", "language": "en", "voice": "jf_alpha", "updates": "ask"}
+DEFAULTS = {"level": "", "sync_url": "", "sync_password": "", "theme": "grape", "appearance": "auto", "language": "en", "voice": "jf_alpha", "updates": "ask"}
 LEVELS = ("beginner", "intermediate", "advanced", "fluent")
 THEMES = ("grape", "tako", "matcha", "milk", "plain")  # their colours are in web/app.css
+APPEARANCES = ("auto", "light", "dark")  # of Study's pages; auto: like the system
 UPDATES = ("auto", "ask", "off")  # new versions: install them, say so, do not look
 LANGUAGES = ("en", "pt")  # what the app speaks; Portuguese is in web/pt.js
 # Who says the words: Kokoro's Japanese voices, four women (jf) and its one man (jm).
 VOICES = ("jf_alpha", "jf_gongitsune", "jf_nezumi", "jf_tebukuro", "jm_kumo")
-# Chosen once for everywhere. The level and the voice go to the online copy and back; the other two are in
+# Chosen once for everywhere. All of them go to the online copy and back; the theme and the language are in
 # shared.json, so that the overlay has them too. Each has `<name>_at`, when it was chosen (ms).
-CHOICES = {"theme": THEMES, "language": LANGUAGES, "level": ("", *LEVELS), "voice": VOICES}
+CHOICES = {"theme": THEMES, "appearance": APPEARANCES, "language": LANGUAGES, "level": ("", *LEVELS), "voice": VOICES}
 WITH_OVERLAY = ("theme", "language")
 
 
@@ -106,7 +107,7 @@ def _at(settings, name):
 def choices():
     """{name: [value, when it was chosen]}, for the other side."""
     settings = load()
-    return {name: [settings[name] if settings[name] in known else DEFAULTS[name], _at(settings, name)] for name, known in CHOICES.items()}
+    return {name: [chosen(settings, name), _at(settings, name)] for name in CHOICES}
 
 
 def take(given):
@@ -141,24 +142,14 @@ def adopt(hosted):
             _keep(changes)
 
 
-def theme(settings):
-    """The chosen theme, or the usual one when there is no such theme."""
-    return settings["theme"] if settings["theme"] in THEMES else DEFAULTS["theme"]
-
-
-def language(settings):
-    """The chosen language, or English when there is no such language."""
-    return settings["language"] if settings["language"] in LANGUAGES else DEFAULTS["language"]
-
-
-def voice(settings):
-    """The chosen voice, or the usual one when there is no such voice."""
-    return settings["voice"] if settings["voice"] in VOICES else DEFAULTS["voice"]
+def chosen(settings, name):
+    """One of the CHOICES, or the usual one when what is there is not among them."""
+    return settings[name] if settings[name] in CHOICES[name] else DEFAULTS[name]
 
 
 def words():
     """The Portuguese of web/pt.js, or nothing in English: for what is said outside the pages."""
-    if language(load()) != "pt":
+    if chosen(load(), "language") != "pt":
         return {}
     text = (WEB / "pt.js").read_text("utf-8")
     return json.loads(text[text.index("{"):text.rindex("}") + 1])

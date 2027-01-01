@@ -602,6 +602,8 @@ progress::-moz-progress-bar{background:var(--mint);border-radius:7px}
 .looks{display:flex;flex-wrap:wrap;gap:12px}
 .looks button{justify-content:flex-start;gap:10px;padding:3px 18px 3px 5px}
 .looks.voices button{padding:3px 18px}
+.light-dark button:disabled{cursor:default;opacity:.5}
+.light-dark button[aria-pressed=true]:disabled{opacity:.8}
 .looks button[aria-pressed=true]{border-color:var(--accent);background:var(--wash)}
 .swatch{display:grid;place-items:center;width:34px;height:34px;border-radius:50%;background:var(--nav);border:2px solid var(--edge)}
 .swatch::after{content:"";width:16px;height:16px;border-radius:50%;background:var(--primary)}
@@ -658,6 +660,8 @@ progress::-moz-progress-bar{background:var(--mint);border-radius:7px}
   .page-head>h1{grid-area:1/1}
   .page-head>.gear{display:inline-flex;grid-area:1/2;width:var(--tap);padding:0}
   .page-head>:not(h1,.gear){grid-column:1/-1}
+  .light-dark{display:grid;grid-template-columns:repeat(3,1fr);width:100%;min-height:54px}
+  .light-dark button{flex-direction:column;gap:0;padding:4px 6px}
   .page-head>.segmented{display:flex}
   .page-head>.segmented button{flex:1}
   #nav .nav-settings{display:none}

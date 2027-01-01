@@ -16,7 +16,7 @@ ENTRY    = {id: int, kanji: [str], kana: [str], common: bool,
 
 GET    /api/state                  {hosted: bool, sync: {on: bool, error?: str, version?: str (of the online copy, "" when it does not say),
                                     update?: ""|updating (it is getting this version)|rebuild (it cannot, by itself)}, level: ""|beginner|intermediate|advanced|fluent,
-                                    theme: grape|tako|matcha|milk|plain, language: en|pt, version: str, update: ""|str (a newer version there is),
+                                    theme: grape|tako|matcha|milk|plain, appearance: auto|light|dark, language: en|pt, version: str, update: ""|str (a newer version there is),
                                     overlay: bool (the overlay is installed; false when hosted),
                                     report: bool (a problem was told in the overlay and its page has not been left yet),
                                     progress: {words, known, strong, due, kana, sentences, reviews, streak}}
@@ -25,8 +25,8 @@ GET    /api/events                 event stream. Events: "study" (words, lines, 
                                    "report" (as state.report became true; data null),
                                    "update" (data as GET /api/update). Keep it open while the page is open:
                                    without any page connected, a server with no window of its own ends after a few minutes.
-GET    /api/settings               local: {level, theme, language, updates: auto|ask|off, sync_url, sync_password: bool (one is saved)}
-                                   hosted: {level, theme, language}
+GET    /api/settings               local: {level, theme, appearance, language, voice, voices: [id], updates: auto|ask|off, sync_url, sync_password: bool (one is saved)}
+                                   hosted: {level, theme, appearance, language, voice, voices}
 PATCH  /api/settings               any of the keys above; answers like GET. sync_password "" removes it.
 
 GET    /api/computer               {listens: desktop|ours|unbound|"" (who listens for the overlay's shortcut; "" without the overlay), key: str,
@@ -77,7 +77,7 @@ GET    /api/export/anki, /api/export/json        downloads
 POST   /api/import                 {data: what /api/export/json gave} -> {count}. Adds the rows that are missing, replaces nothing.
 POST   /api/window                 {} -> {shown: bool}. Used by a second "yomibento study" (local only).
 POST   /api/login                  {password} sets the cookie (hosted only)
-POST   /api/sync                   {rows, since, choices, version: of the app} -> {rows, choices: {theme|language|level: [value, when chosen in ms]}, id: of this database, last: its newest seq,
+POST   /api/sync                   {rows, since, choices, version: of the app} -> {rows, choices: {theme|appearance|language|level|voice: [value, when chosen in ms]}, id: of this database, last: its newest seq,
                                     version, update: ""|updating|rebuild (online.py)} (hosted only)
 """
 import base64
@@ -333,29 +333,18 @@ class App:
 
     def settings(self):
         settings = config.load()
-        mine = {"level": settings["level"], "theme": config.theme(settings), "language": config.language(settings), "voice": config.voice(settings), "voices": speech.voices()}
+        mine = {name: config.chosen(settings, name) for name in config.CHOICES} | {"voices": speech.voices()}
         if self.hosted:
             return mine
         return mine | {"updates": settings["updates"] if settings["updates"] in config.UPDATES else config.DEFAULTS["updates"], "sync_url": settings["sync_url"], "sync_password": bool(settings["sync_password"])}
 
     def change_settings(self, body):
         mine = {}
-        if "level" in body:
-            if body["level"] not in ("", *config.LEVELS):
-                raise Problem(400, "Check the field “level”.")
-            mine["level"] = body["level"]
-        if "theme" in body:
-            if body["theme"] not in config.THEMES:
-                raise Problem(400, "Check the field “theme”.")
-            mine["theme"] = body["theme"]
-        if "language" in body:
-            if body["language"] not in config.LANGUAGES:
-                raise Problem(400, "Check the field “language”.")
-            mine["language"] = body["language"]
-        if "voice" in body:
-            if body["voice"] not in config.VOICES:
-                raise Problem(400, "Check the field “voice”.")
-            mine["voice"] = body["voice"]
+        for name, known in config.CHOICES.items():
+            if name in body:
+                if body[name] not in known:
+                    raise Problem(400, f"Check the field “{name}”.")
+                mine[name] = body[name]
         if not self.hosted:
             if "updates" in body:
                 if body["updates"] not in config.UPDATES:
@@ -556,7 +545,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._events()
         if route == ("GET", "state"):
             settings = config.load()
-            return self._json({"hosted": app.hosted, "sync": app.sync_state, "progress": store.progress(), "level": settings["level"], "theme": config.theme(settings), "language": config.language(settings), "version": update.VERSION, "update": app.updates.facts()["latest"] if app.updates else "",
+            return self._json({"hosted": app.hosted, "sync": app.sync_state, "progress": store.progress(), **{name: config.chosen(settings, name) for name in ("level", "theme", "appearance", "language")}, "version": update.VERSION, "update": app.updates.facts()["latest"] if app.updates else "",
                                "overlay": not app.hosted and bool(config.overlay_program()), "report": bool(app.report), "speech": speech.available()})
         if route == ("GET", "speak"):
             text = query.get("text", "").strip()[:400]

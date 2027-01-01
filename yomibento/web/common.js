@@ -217,7 +217,8 @@ export const origin = x => x.sentence || x.text ? t("Automatic translation") : "
 // Offline Japanese pronunciation via /api/speak (with Web Speech fallback when the voice is absent).
 let audioPlayer = null, audioNode = null;
 window.speechSynthesis?.getVoices(); // Chrome fills the list only after it is first asked for.
-export function pronounce(text, node) {
+// `quiet`: nobody asked for it, so a browser that keeps pages silent until one is clicked may do so.
+export function pronounce(text, node, quiet = false) {
   if (!text) return;
   if (audioPlayer) { audioPlayer.pause(); audioPlayer.currentTime = 0; }
   if (audioNode) audioNode.classList.remove("speaking");
@@ -241,7 +242,7 @@ export function pronounce(text, node) {
   audioPlayer = a;
   a.onended = done;
   a.onerror = fallback;
-  a.play().catch(fallback);
+  a.play().catch(e => quiet && e.name === "NotAllowedError" ? done() : fallback());
 }
 
 const DRAWN = {

@@ -1,7 +1,8 @@
 // Kana practice and the chart, drawn on manuscript paper squares.
-import { api, el, heading, iconButton, ja, locale, maru, memory, msg, pair, pronounce, segmented, speakButton, t, toast } from "./common.js";
-import { hiragana, katakana } from "./kana-input.js";
+import { api, art, el, heading, iconButton, ja, locale, maru, memory, msg, pair, pronounce, segmented, speakButton, t, toast } from "./common.js";
+import { convert, hiragana, katakana } from "./kana-input.js";
 import { Order } from "./kana-order.js";
+import { Lesson, rowOf } from "./lesson.js";
 
 const split = text => text.split(" ");
 // Each row has five places (a i u e o); "-" is an empty one.
@@ -40,11 +41,19 @@ const BASE = {
 const LEARNED = 3;
 let cache = null;
 
-// Drawings to remember each kana by, and example words: [dictionary id or 0, kana, kanji, English, Portuguese].
+// What each kana sounds like, in English and Portuguese, and example words: [dictionary id or 0, kana, kanji, English, Portuguese].
 async function load() {
   const read = async (name, none) => { try { return await (await fetch(name)).json(); } catch { return none; } };
-  return cache ||= { hints: await read("/kana-hints.json", {}), words: await read("/kana-words.json", []) };
+  return cache ||= { sounds: await read("/kana-sounds.json", {}), words: await read("/kana-words.json", []) };
 }
+
+// The same word or not, however it is typed: おう and おー, ず and づ sound alike.
+const heard = text => hiragana(convert(text.trim().toLowerCase().replaceAll("-", "ー"), { final: true }).kana.replaceAll(" ", ""))
+  .replaceAll("づ", "ず").replaceAll("ぢ", "じ").replaceAll("を", "お").replace(/(.)ー/g, (_, c) => c + vowel(c));
+const vowel = c => "あいうえお"["aiueo".indexOf(romajiOf(c).at(-1))] || "";
+const romajiOf = c => GROUPS.flatMap(g => g.rows).flatMap(r => r.cells).find(x => x?.[0].at(-1) === c)?.[1] || "";
+// A word of plain letters, as the lesson asks them.
+const latin = word => [...hiragana(word)].map((c, i, all) => c === "ー" ? romajiOf(all[i - 1]).at(-1) : romajiOf(c)).join("");
 
 // きゃく is きゃ and く: it is no example of き or や.
 const parts = word => word.match(/.[ゃゅょャュョ]|./g);
@@ -52,15 +61,24 @@ const highlight = (word, target) => parts(word).map(p => p === target ? el("mark
 
 export default async function kana(box, app) {
   let stats = await api("kana");
-  const { hints, words } = await load();
+  const { sounds, words } = await load();
   const orders = { hiragana: new Order(), katakana: new Order() };
-  let script = memory.get("kana-script") || "hiragana", last = "", timer, showChart = false;
+  const lessons = { hiragana: new Lesson(orders.hiragana), katakana: new Lesson(orders.katakana) };
+  let script = memory.get("kana-script") || "hiragana", last = "", step = null, timer, showChart = false;
   let rows;
   try { rows = new Set(JSON.parse(memory.get("kana-rows"))); } catch { rows = new Set(); }
   if (!rows.size) rows = new Set(GROUPS[0].rows.map(r => r.name));
   const shape = c => script === "katakana" ? katakana(c) : c;
   const seen = () => { try { return JSON.parse(memory.get("kana-seen")) || {}; } catch { return {}; } };
   const learned = c => (stats[shape(c)]?.streak || 0) >= LEARNED;
+  // Who wants all the help there is gets each letter with its sound before it is asked (lesson.js).
+  const teaching = () => app.state.level === "beginner";
+  const sound = c => sounds[c]?.[locale() === "pt-BR" ? 1 : 0].replace(/[ぁ-ゖ]/g, shape) || "";
+  // The rows as they are taught: ん comes with わ and を.
+  const course = () => GROUPS.flatMap(g => g.rows).filter(r => rows.has(r.name)).reduce((all, r) => {
+    const row = r.cells.filter(Boolean).map(x => shape(x[0]));
+    return r.name === "n" && rows.has("wa") ? [...all.slice(0, -1), [...all.at(-1), ...row]] : [...all, row];
+  }, []);
   const chosen = () => GROUPS.flatMap(g => g.rows).filter(r => rows.has(r.name)).flatMap(r => r.cells).filter(Boolean);
 
   const page = el("div", { class: "kana-page" });
@@ -144,14 +162,12 @@ export default async function kana(box, app) {
   }
 
   function buildHint(c) {
-    const shown = shape(c), pt = locale() === "pt-BR", info = hints[shown], base = BASE[c];
-    const tip = info ? [pt ? info.pt : info.en]
-      : c.length === 2 ? [t("Combines {first} with a small {second} into one blended syllable.", { first: shape(c[0]), second: shape(c[1]) })]
-        : base ? ["ぱぴぷぺぽ".includes(c)
-          ? t("From {base} with the small circle (゜), turning the sound into a crisp p.", { base: shape(base) })
-          : t("From {base} with two dashes (゛), giving it a voiced sound.", { base: shape(base) }),
-        hints[shape(base)] && `${shape(base)}: ${pt ? hints[shape(base)].pt : hints[shape(base)].en}`]
-          : [t("Listen to the sound to connect it with the shape.")];
+    const base = BASE[c];
+    const from = c.length === 2 ? t("Combines {first} with a small {second} into one blended syllable.", { first: shape(c[0]), second: shape(c[1]) })
+      : !base ? "" : "ぱぴぷぺぽ".includes(c)
+        ? t("From {base} with the small circle (゜), turning the sound into a crisp p.", { base: shape(base) })
+        : t("From {base} with two dashes (゛), giving it a voiced sound.", { base: shape(base) });
+    const tip = [sound(c), from].filter(Boolean);
     return el("div", { class: "kana-hint" },
       el("p", { class: "hint-tip" }, tip[0]),
       tip[1] ? el("p", { class: "soft small" }, tip[1]) : null,
@@ -190,18 +206,88 @@ export default async function kana(box, app) {
       })));
   }
 
+  const counted = (all = chosen()) => t("{got} of {of} learned", { got: all.filter(x => learned(x[0])).length, of: all.length });
+  const bar = () => el("div", { class: "kana-bar" },
+    el("span", { class: "kana-progress soft" }, counted()),
+    el("button", { type: "button", onclick: () => setMode(true) }, pair("表", t("Chart & rows"))));
+
+  // The letters of the row, and how well each is known.
+  const strip = (row, kana) => el("ol", { class: "kana-row", lang: "ja", "data-n": row.length }, row.map(c => {
+    const streak = stats[c]?.streak || 0;
+    return el("li", { class: c === kana ? "on" : streak >= LEARNED ? "learned" : lessons[script].met(c, stats) ? "some" : "later" }, c);
+  }));
+  const wide = (label, run) => el("button", { type: "button", class: "primary wide", onclick: run }, label);
+  const square = (text, cls, ...more) => el("div", { class: "genko big " + cls }, ja(text), el("div", { class: "card-tools only" }, speakButton(text, t("Listen"))), ...more);
+
+  function teach({ kana }) {
+    const c = hiragana(kana), romaji = chosen().find(x => x[0] === c)[1];
+    last = c;
+    const card = square(kana, "teach" + (c.length > 1 ? " two" : ""), ...said(c, romaji)), next = wide(t("Next"), () => ask());
+    quiz.replaceChildren(bar(), strip(rowOf(kana, course()), kana), card, next, el("p", { class: "soft result" }));
+    next.focus({ preventScroll: true });
+    pronounce(kana, card.querySelector(".speak"), true);
+  }
+  // Under a letter: how it is written in romaji, and what that sounds like.
+  const said = (c, romaji) => [el("span", { class: "sound" }, romaji), el("span", { class: "like" }, sound(c))];
+
+  function rowDone({ row, then }) {
+    const next = wide(t("Next"), () => ask());
+    quiz.replaceChildren(bar(), strip(row), el("div", { class: "row-done" }, art("nothing-due"), el("b", { lang: "ja" }, "できた！"),
+      el("p", {}, t("You can read these {n} letters.", { n: row.length })),
+      then ? el("p", { class: "soft small" }, t("Next: {row}", { row: then.join("") })) : null), next, el("p", { class: "result" }));
+    next.focus({ preventScroll: true });
+  }
+
+  function askWord({ word, row }) {
+    const [, kana, kanji, english, portuguese] = word;
+    const card = square(kana, "said n" + Math.min(kana.length, 5)), { form, input, button } = answer(t("Type this word in romaji"));
+    const result = el("p", { class: "soft result", role: "status" }, t("A word with letters you know."));
+    let answered = false;
+    form.addEventListener("submit", e => {
+      e.preventDefault();
+      if (answered) return ask();
+      if (!input.value.trim()) return;
+      answered = true;
+      input.readOnly = true;
+      button.textContent = t("Next");
+      const right = heard(input.value) === heard(kana);
+      card.classList.add(right ? "right" : "wrong");
+      result.classList.remove("soft");
+      result.classList.add("means");
+      result.replaceChildren(kanji ? ja(kanji) : "", el("span", {}, locale() === "pt-BR" ? portuguese : english));
+      if (right) return card.append(maru("big"));
+      lessons[script].missed(word);
+      card.append(el("span", { class: "correction" }, latin(kana)));
+    });
+    quiz.replaceChildren(bar(), strip(row), card, form, result);
+    input.focus({ preventScroll: true });
+  }
+
+  function answer(label) {
+    const input = el("input", { id: "romaji", autocomplete: "off", autocapitalize: "off", spellcheck: "false", placeholder: "romaji" });
+    const button = el("button", { class: "primary" }, t("Check"));
+    return { input, button, form: el("form", {}, el("label", { class: "sr", for: "romaji" }, label), input, button) };
+  }
+
   function ask(keepCurrent = false) {
     clearTimeout(timer);
+    if (!teaching()) return question(keepCurrent);
+    const taught = course();
+    if (!(keepCurrent && step?.script === script && (!step.kana || taught.flat().includes(step.kana))))
+      step = { script, ...lessons[script].next(taught, stats, k => (stats[k]?.streak || 0) >= LEARNED, words) };
+    ({ teach, done: rowDone, word: askWord, ask: () => question(false, hiragana(step.kana)) })[step.kind](step);
+  }
+
+  function question(keepCurrent, wanted) {
     const all = chosen();
-    const got = all.filter(x => learned(x[0])).length;
-    let picked = keepCurrent && last ? all.find(x => x[0] === last) : null;
+    let picked = wanted ? all.find(x => x[0] === wanted) : keepCurrent && last ? all.find(x => x[0] === last) : null;
     if (!picked) {
       const next = orders[script].pick(all.map(x => shape(x[0])), stats, k => (stats[k]?.streak || 0) >= LEARNED);
       picked = all.find(x => shape(x[0]) === next);
     }
     const [c, romaji] = picked;
     last = c;
-    const hintBox = el("div", { class: "hint-slot" });
+    const lesson = teaching(), hintBox = el("div", { class: "hint-slot" });
     // The answer stays in the box one types in, and the next kana waits for who looks at the words.
     hintBox.addEventListener("mousedown", e => e.preventDefault());
     hintBox.addEventListener("click", () => clearTimeout(timer));
@@ -213,17 +299,15 @@ export default async function kana(box, app) {
       // Scrolls only in a window too short for it.
       hintBox.firstElementChild?.scrollIntoView({ block: "nearest" });
     } }, "?");
-    const square = el("div", { class: "genko big" + (c.length > 1 ? " two" : "") },
+    const two = c.length > 1 ? " two" : "";
+    const card = lesson ? square(shape(c), two) : el("div", { class: "genko big" + two },
       ja(shape(c)),
       el("div", { class: "card-tools" }, hintBtn, speakButton(c, t("Listen"))));
-    const input = el("input", { id: "romaji", autocomplete: "off", autocapitalize: "off", spellcheck: "false", placeholder: "romaji" });
+    const { form, input, button } = answer(t("Type this kana in romaji"));
     const result = el("p", { class: "soft result", role: "status" }, t("Type how it reads, then press Enter."));
-    const button = el("button", { class: "primary" }, t("Check"));
+    const top = bar();
     let answered = false;
-    const bar = el("div", { class: "kana-bar" },
-      el("span", { class: "kana-progress soft" }, t("{got} of {of} learned", { got, of: all.length })),
-      el("button", { type: "button", onclick: () => setMode(true) }, pair("表", t("Chart & rows"))));
-    quiz.replaceChildren(bar, square, el("form", { onsubmit: async e => {
+    form.addEventListener("submit", async e => {
       e.preventDefault();
       if (answered) return ask();
       const typed = input.value.trim().toLowerCase();
@@ -238,27 +322,32 @@ export default async function kana(box, app) {
       input.readOnly = true;
       button.textContent = t("Next");
       const right = typed === romaji || typed === SAME[c];
-      result.className = right ? "result" : "result error";
+      result.className = right || lesson ? "result" : "result error";
       if (right) {
-        square.classList.add("right");
-        square.append(maru("big"));
+        card.classList.add("right");
+        card.append(maru("big"));
         const nextStreak = (stats[shape(c)]?.streak || 0) + 1;
         result.textContent = nextStreak >= LEARNED
           ? t("正解 Right: {romaji} · learned!", { romaji })
           : t("正解 Right: {romaji} ({n} of {of})", { romaji, n: nextStreak, of: LEARNED });
         timer = setTimeout(() => quiz.isConnected && !showChart && ask(), 900);
+      } else if (lesson) {
+        card.classList.add("wrong", "teach");
+        card.append(...said(c, romaji));
+        result.textContent = t("It is {romaji}. It comes again soon.", { romaji });
       } else {
-        square.classList.add("wrong");
-        square.append(el("span", { class: "correction" }, romaji));
+        card.classList.add("wrong");
+        card.append(el("span", { class: "correction" }, romaji));
         result.textContent = t("Not {typed}. It is {romaji}.", { typed, romaji });
       }
-      try {
-        orders[script].answered(shape(c), right ? (stats[shape(c)]?.streak || 0) + 1 : 0);
-        stats[shape(c)] = await api("kana", { char: shape(c), right });
-        const nowGot = chosen().filter(x => learned(x[0])).length;
-        bar.firstChild.textContent = t("{got} of {of} learned", { got: nowGot, of: all.length });
-      } catch (x) { toast(x.message); }
-    } }, el("label", { class: "sr", for: "romaji" }, t("Type this kana in romaji")), input, button), result, hintBox);
+      const kana = shape(c), streak = right ? (stats[kana]?.streak || 0) + 1 : 0;
+      orders[script].answered(kana, streak);
+      stats[kana] = { ...stats[kana], streak }; // the next one may be picked before the answer is kept
+      if (lesson && streak === LEARNED) lessons[script].answered(kana, course(), k => (stats[k]?.streak || 0) >= LEARNED);
+      top.firstChild.textContent = counted();
+      try { stats[kana] = await api("kana", { char: kana, right }); } catch (x) { toast(x.message); }
+    });
+    quiz.replaceChildren(top, ...(lesson ? [strip(rowOf(shape(c), course()), shape(c))] : []), card, form, result, hintBox);
     if (!showChart) input.focus({ preventScroll: true });
   }
 

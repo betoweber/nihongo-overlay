@@ -127,6 +127,14 @@ class Kana(unittest.TestCase):
         self.assertEqual(len(kana), 104)
         for c in kana:
             self.assertGreaterEqual(sum(c in p for p in parts), 2, c)
+        sounds = json.loads((ROOT / "yomibento/web/kana-sounds.json").read_text("utf-8"))
+        self.assertEqual(set(sounds), set(singles))
+        self.assertTrue(all(len(said) == 2 and all(said) for said in sounds.values()))
+        # The lesson has a word to read as soon as a row is learned.
+        known = set()
+        for row in ("あいうえお", "かきくけこ", "さしすせそ", "たちつてと", "なにぬねの", "はひふへほ", "まみむめも", "やゆよ", "らりるれろ", "わをん"):
+            known |= set(row)
+            self.assertGreaterEqual(sum(len(r[1]) > 1 and set(r[1]) <= known for r in rows), 3, row)
 
     def test_both_ways(self):
         for kana, latin in {"きょう": "kyou", "がっこう": "gakkou", "まっちゃ": "matcha", "しんよう": "shin'you", "つづく": "tsuzuku",

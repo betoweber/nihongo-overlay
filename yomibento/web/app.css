@@ -229,7 +229,7 @@ h1 .tr{margin:0;padding:0 14px 1px;border-radius:999px;background:var(--t);color
 @container (max-width:460px){.kb-toggle{width:var(--tap);padding:0}.kb-toggle span{display:none}}
 .kb-toggle[aria-expanded=true],.kb-toggle[aria-expanded=true]:hover{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
 .kana-field label :lang(ja){font-size:1.2em;font-weight:700}
-.segmented :lang(ja){font-size:1.1em}
+.segmented :lang(ja){font-size:1.1em;white-space:nowrap}
 .field-box{flex:1 1 150px;min-width:0}
 .suggest-anchor{position:relative;height:0;margin-top:-6px;z-index:10}
 .field-box input:not([type=checkbox]){font-size:18px}
@@ -575,6 +575,27 @@ progress::-moz-progress-bar{background:var(--mint);border-radius:7px}
 .group td small{display:block;font-size:11px;line-height:1.2;color:var(--soft)}
 .group td .maru{position:absolute;top:3px;right:3px;width:13px;height:13px;stroke-width:11}
 @media (min-width:960px){.chart{grid-template-columns:repeat(2,minmax(0,1fr))}.group.basic{grid-row:1/span 2}}
+
+/* The kana that are taught before they are asked. */
+.kana-row{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:6px;width:100%}
+.kana-row li{display:grid;place-items:center;height:var(--tap);border:2px solid var(--line);border-radius:14px;font-size:20px;font-weight:600;line-height:1;color:var(--soft)}
+.kana-row li.on{border-color:var(--accent);background:var(--surface);color:var(--ink)}
+.kana-row li.some{background:color-mix(in srgb,var(--t-mint) 42%,var(--surface));color:var(--ink)}
+.kana-row li.learned{border-color:transparent;background:var(--t-mint);color:var(--ink)}
+.card-tools.only{justify-content:flex-end}
+.quiz .big.teach{flex-direction:column;justify-content:flex-start;padding-top:calc(var(--kana)*.1);font-size:calc(var(--kana)*.52)}
+.quiz .big.teach.two{padding-top:calc(var(--kana)*.18);font-size:calc(var(--kana)*.38)}
+.quiz .sound{margin-top:auto;font:600 30px/1.2 var(--round);color:var(--accent)}
+.quiz .like{min-height:40px;padding:0 20px 12px;font-size:14px;line-height:1.4;color:var(--soft);text-wrap:balance}
+.quiz .wide{width:100%;height:var(--tap);margin-top:12px}
+.quiz .big.said{font-size:calc(var(--kana)*.32)}
+.quiz .big.n4{font-size:calc(var(--kana)*.22)}
+.quiz .big.n5{font-size:calc(var(--kana)*.18)}
+.result.means{display:flex;flex-wrap:wrap;justify-content:center;align-items:baseline;gap:0 10px}
+.result.means :lang(ja){font-size:20px}
+.row-done{display:grid;gap:6px;justify-items:center;align-content:center;width:100%;height:var(--kana);border:2px solid var(--line);border-bottom-width:6px;border-radius:32px;background:var(--surface)}
+.row-done .art{width:150px;margin-bottom:6px}
+.row-done b{font-size:30px;line-height:1.4}
 
 /* Settings */
 .settings{display:grid;gap:24px}

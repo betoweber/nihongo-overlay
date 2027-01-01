@@ -15,6 +15,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - **The shortcut is Shift + F8 in a new installation,** two keys next to each other. Yours stays what it is if you already had the overlay, which offers the new one once (not on a Mac, where F8 is also the key for music).
 - **Pressing the shortcut again reads the next line.** With the strip open it looks at the screen once more: new text is read at once, and only when nothing changed does the strip close.
 - **If another program has the shortcut, the overlay says so** when it starts, with a button to choose another.
+- **かな teaches before it asks,** for whoever wants all the help there is. Each letter is shown first, with its sound and what that sounds like, and asked only then. あいうえお comes first, then かきくけこ and so on, a row when the one before it is learned. Short words like いえ come in as soon as you know their letters.
+- **The hints for the kana are new.** They say what a letter sounds like, in English or Portuguese. The old ones, of which nobody knew who had written them, are gone.
 - **The theme Tako is now called Azuki**, with the same colours. Whoever uses it keeps it.
 - **A licence that keeps Ukiwa open.** It is now the GNU AGPL, version 3 or later: you can still use, share and change the program for free, and whoever passes on a modified version must share its source too. Versions up to 0.2.3 stay under the MIT licence. Study has a link to the source code in **Settings → 出典 Sources**.
 

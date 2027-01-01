@@ -443,7 +443,7 @@ class Local(unittest.TestCase):
     def test_settings_and_state(self):
         server = self.start()
         settings = server.get("/api/settings")
-        self.assertEqual(settings, {"level": "", "theme": "grape", "language": "en", "voice": "jf_alpha", "voices": [], "updates": "ask", "sync_url": "", "sync_password": False})
+        self.assertEqual(settings, {"level": "", "theme": "grape", "appearance": "auto", "language": "en", "voice": "jf_alpha", "voices": [], "updates": "ask", "sync_url": "", "sync_password": False})
         for level in config.LEVELS:
             self.assertEqual(server.get("/api/settings", {"level": level}, "PATCH")["level"], level)
         server.get("/api/settings", {"reading": "kana", "freeze": True, "sync_password": "a-long-password"}, "PATCH")
@@ -456,7 +456,7 @@ class Local(unittest.TestCase):
         self.assertIn(json.loads(self.read("config.json"))["level"], ("fluent", "beginner"))
         self.assertIs(server.get("/api/settings", {"level": "fluent", "sync_url": ""}, "PATCH")["sync_password"], True)
         state = server.get("/api/state")
-        self.assertEqual(sorted(state), ["hosted", "language", "level", "overlay", "progress", "report", "speech", "sync", "theme", "update", "version"])
+        self.assertEqual(sorted(state), ["appearance", "hosted", "language", "level", "overlay", "progress", "report", "speech", "sync", "theme", "update", "version"])
         self.assertEqual(state["level"], "fluent")
 
     def test_theme(self):
@@ -470,6 +470,16 @@ class Local(unittest.TestCase):
         (Path(self.folder.name) / "shared.json").write_text('{"theme": "neon"}')
         self.assertEqual(server.get("/api/settings")["theme"], "grape")
         self.assertEqual(server.get("/api/state")["theme"], "grape")
+
+    def test_light_or_dark(self):
+        server = self.start()
+        self.assertEqual(server.get("/api/state")["appearance"], "auto")
+        for appearance in config.APPEARANCES[::-1]:
+            self.assertEqual(server.get("/api/settings", {"appearance": appearance}, "PATCH")["appearance"], appearance)
+            self.assertEqual(server.get("/api/state")["appearance"], appearance)
+        self.assertEqual(server.status("/api/settings", {"appearance": "neon"}, "PATCH"), 400)
+        # The overlay stays as it is.
+        self.assertFalse((Path(self.folder.name) / "shared.json").exists() and "appearance" in self.read("shared.json"))
 
     def test_language(self):
         server = self.start()
@@ -683,7 +693,7 @@ class Online(unittest.TestCase):
     def test_settings_have_only_the_level(self):
         auth = {"Authorization": basic(self.PASSWORD)}
         body = {"level": "advanced", "reading": "none", "sync_url": "https://example.org"}
-        mine = {"level": "advanced", "theme": "grape", "language": "en", "voice": "jf_alpha", "voices": []}
+        mine = {"level": "advanced", "theme": "grape", "appearance": "auto", "language": "en", "voice": "jf_alpha", "voices": []}
         self.assertEqual(self.server.call("/api/settings", body, "PATCH", **auth)[0], mine)
         self.assertEqual(self.server.call("/api/settings", **auth)[0], mine)
         self.assertFalse((Path(self.folder.name) / "overlay.json").exists())
@@ -726,18 +736,19 @@ class Online(unittest.TestCase):
                             return
                         time.sleep(0.1)
                     self.fail("the choice did not arrive")
-                soon(lambda: there() == {"level": "beginner", "theme": "plain", "language": "pt", "voice": "jf_alpha", "voices": []})
+                soon(lambda: there() == {"level": "beginner", "theme": "plain", "appearance": "auto", "language": "pt", "voice": "jf_alpha", "voices": []})
                 # Chosen online, then something here wakes the exchange.
-                choose({"theme": "milk"})
+                choose({"theme": "milk", "appearance": "dark"})
                 here.get("/api/settings", {"level": "advanced"}, "PATCH")
                 soon(lambda: here.get("/api/settings")["theme"] == "milk" == shared()["theme"] and there()["level"] == "advanced")
+                self.assertEqual(here.get("/api/settings")["appearance"], "dark")
                 # Chosen in the overlay, which writes the file.
                 config.write(folder / "shared.json", json.dumps(shared() | {"theme": "matcha", "theme_at": shared()["theme_at"] + 1}))
                 soon(lambda: there()["theme"] == "matcha" == here.get("/api/settings")["theme"])
                 # An older version sends none, and nonsense changes nothing.
                 for choices in ({}, {"choices": None}, {"choices": {"theme": ["neon", 9 ** 20], "level": ["fluent", "now"]}}):
                     self.server.call("/api/sync", {"rows": [], "since": 0} | choices, **auth)
-                self.assertEqual(there(), {"level": "advanced", "theme": "matcha", "language": "pt", "voice": "jf_alpha", "voices": []})
+                self.assertEqual(there(), {"level": "advanced", "theme": "matcha", "appearance": "dark", "language": "pt", "voice": "jf_alpha", "voices": []})
             finally:
                 here.stop()
 
@@ -1176,7 +1187,7 @@ class Themes(unittest.TestCase):
         css = (Path(config.__file__).parent / "web" / "app.css").read_text()
         blocks = dict(re.findall(r"\[data-look=(\w+)\]\{(.*?)\}", css, re.S))
         self.assertEqual(tuple(blocks), config.THEMES)
-        settings = (Path(config.__file__).parent / "web" / "settings.js").read_text()
+        settings = (Path(config.__file__).parent / "web" / "looks.js").read_text()
         offered = settings.split("const THEMES")[1].split("];")[0]
         self.assertEqual(tuple(re.findall(r'\["(\w+)",', offered)), config.THEMES)
         for theme, block in blocks.items():

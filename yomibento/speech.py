@@ -181,7 +181,7 @@ def voices():
 
 def chosen():
     """The chosen voice, or the usual one while it is not installed."""
-    voice = config.voice(config.load())
+    voice = config.chosen(config.load(), "voice")
     return voice if _model_paths(voice)[1].is_file() else config.DEFAULTS["voice"]
 
 

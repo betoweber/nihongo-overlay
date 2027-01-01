@@ -1,15 +1,7 @@
 // Level, language, the online copy and the learner's own data.
 import { api, el, heading, msg, pair, plural, pronounce, segmented, t, toast, told } from "./common.js";
 import { levelChoice } from "./levels.js";
-
-// The overlay has the same themes under the same names. One choice counts everywhere: here, there and in the online copy.
-const THEMES = [
-  ["grape", msg("Grape"), msg("Deep grape and candy colours. Light or dark, like your system.")],
-  ["tako", msg("Azuki"), msg("Red, like sweet beans. Light or dark, like your system.")],
-  ["matcha", msg("Matcha"), msg("Green tea. Light or dark, like your system.")],
-  ["milk", msg("Milk"), msg("Light all day, with ink letters.")],
-  ["plain", msg("Plain"), msg("Calm and dark.")],
-];
+import { looksChoice } from "./looks.js";
 
 // Kokoro's Japanese voices, and the sentence each one introduces itself with.
 const VOICES = { jf_alpha: msg("Woman 1"), jf_gongitsune: msg("Woman 2"), jf_nezumi: msg("Woman 3"), jf_tebukuro: msg("Woman 4"), jm_kumo: msg("Man") };
@@ -92,17 +84,11 @@ export default async function settings(box, app) {
     file.value = "";
   } });
 
-  function looks() {
-    const choose = async theme => {
-      await set({ theme });
-      box.querySelector(".looks [aria-pressed=true]")?.focus({ preventScroll: true });
-    };
-    return section(t("Theme"), "色",
-      el("div", { class: "looks", role: "group", "aria-label": t("Theme") }, THEMES.map(([id, name]) =>
-        el("button", { type: "button", "aria-pressed": String(id === s.theme), onclick: () => choose(id) },
-          el("span", { class: "swatch", "data-look": id, "aria-hidden": "true" }), t(name)))),
-      el("p", { class: "soft" }, t(THEMES.find(x => x[0] === s.theme)[2])));
-  }
+  // Choosing draws the page again: the keyboard stays on what was chosen.
+  const looks = () => section(t("Theme"), "色", ...looksChoice(s, async change => {
+    await set(change);
+    box.querySelector(`${"theme" in change ? ".looks" : ".light-dark"} [aria-pressed=true]`)?.focus({ preventScroll: true });
+  }));
 
   function languages() {
     const choice = segmented(t("Language"), LANGUAGES, s.language, language => set({ language }));

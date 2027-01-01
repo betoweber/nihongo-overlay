@@ -10,9 +10,6 @@ import settings from "./settings.js";
 import report from "./report.js";
 import { scrollbar } from "./scrollbar.js";
 
-// To check light or dark without changing the system: localStorage.theme = "dark" or "light".
-if (memory.get("theme")) document.documentElement.dataset.theme = memory.get("theme");
-
 const PAGES = [["practice", "練習", msg("Practice"), practice], ["words", "言葉", msg("Words"), words], ["add", "追加", msg("Add"), add],
   ["kana", "かな", msg("Kana"), kana], ["lines", "台詞", msg("Lines"), lines], ["settings", "設定", msg("Settings"), settings]];
 // Opened by the overlay, or from a line; not in the menu.
@@ -35,13 +32,17 @@ const app = {
   },
 };
 
-// The theme chosen in Settings. Also kept here, for what is drawn before the server answers.
-function dress(theme = app.state.theme) {
-  document.documentElement.dataset.look = theme;
+// The theme chosen in Settings, and light or dark when not as the system has it. Also kept here, for what is drawn
+// before the server answers.
+function dress({ theme, appearance } = app.state) {
+  const root = document.documentElement;
+  root.dataset.look = theme;
+  if (["light", "dark"].includes(appearance)) root.dataset.theme = appearance; else delete root.dataset.theme;
   memory.set("look", theme);
-  $("meta[name=theme-color]").content = getComputedStyle(document.documentElement).getPropertyValue("--nav").trim();
+  memory.set("theme", root.dataset.theme || "");
+  $("meta[name=theme-color]").content = getComputedStyle(root).getPropertyValue("--nav").trim();
 }
-if (memory.get("look")) dress(memory.get("look"));
+dress({ theme: memory.get("look") || "grape", appearance: memory.get("theme") });
 
 function menu() {
   const { progress, sync, hosted } = app.state;
@@ -110,7 +111,7 @@ function listen() {
   live.addEventListener("sync", () => app.refresh().catch(() => {}));
   // Perhaps chosen in the overlay or in the online copy: the settings page shows it too.
   live.addEventListener("settings", async () => {
-    const chosen = () => app.state.theme + app.state.level, before = chosen();
+    const chosen = () => app.state.theme + app.state.appearance + app.state.level, before = chosen();
     await app.refresh().catch(() => {});
     if (current === "settings" && chosen() !== before) await view?.redraw?.()?.catch(() => {});
   });

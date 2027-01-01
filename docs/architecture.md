@@ -36,7 +36,7 @@ Writers replace a file (write to a temporary name, then rename) or append one wh
 - `saved.txt`: Study writes, the overlay reads. One dictionary id a line, with ` known` after it for words marked as known. The overlay adds its
   own fresh saves in memory until Study catches up.
 - `overlay.json`: settings of the overlay, which alone reads it (at every reading) and writes it (its settings page). Missing file or key = default:
-  `{"reading":"romaji","translation":"show","freeze":false,"read_key":"Shift+F8","offered":false,"toggle_key":"Ctrl+Alt+Shift+J","size":"normal","place":""}` (`size`: `small`, `normal` or `large`)
+  `{"reading":"romaji","translation":"show","freeze":false,"read_key":"Shift+F8","offered":false,"introduced":false,"toggle_key":"Ctrl+Alt+Shift+J","size":"normal","place":""}` (`size`: `small`, `normal` or `large`)
   - `reading`: what stands with the words. `romaji` = kana and romaji, `kana` = kana above kanji, `unknown` = kana above kanji of words not
     marked known, `none` = nothing (still shown for the word that is picked).
   - `translation`: `show`, `tap` (hidden until asked for) or `off` (not even computed).
@@ -45,8 +45,11 @@ Writers replace a file (write to a temporary name, then rename) or append one wh
   - `read_key`: the shortcut, where the overlay listens for it itself. Until 0.3.0 it was `Ctrl+Alt+J`, and `install.py` writes that one down for
     whoever had the overlay before. `offered`: they were offered the new one, which happens once, or chose one since.
   - `freeze`: stop the game while the strip is open. Off by default.
+  - `introduced`: the overlay, started first by somebody who never used Study, opened Study once, where the introduction is.
 - `shortcut.wait`: there for the few seconds in which Study's settings wait for a new shortcut: since when (ms). The old shortcut, pressed
   then, adds ` pressed` instead of reading the screen, and Study says that it is already the one.
+- `intro.wait`: there while the introduction in Study goes on: since when (ms), and what the overlay did last: ` ready`, ` taken` (another
+  program has the shortcut), ` line` (read), ` word` (picked), ` nothing` (no text found) or ` closed`. Study reads it and deletes it at the end.
 - `report.json`: a problem somebody tells with 報告 in the overlay: `{"at","text","translation","image","width","height","part"}`. `image` is a picture of the
   monitor in the folder that lives in memory, `part` the game's window in it (left, top, width, height in pixels). Study takes both off the disk at
   once (`yomibento/report.py`), keeps only the window's part, in memory, and opens its page 報告. Only its button
@@ -67,7 +70,7 @@ Writers replace a file (write to a temporary name, then rename) or append one wh
 - `yomibento`: start in the background, say so in the strip for a moment. Again while running: say it is running, with buttons for its settings, for Study and to turn it off.
 - `yomibento background`: the same without a word. "Start with the computer" runs this, from `~/.config/autostart`, the Run key or a launch agent;
   that entry is itself the setting (`overlay/desk.blood`).
-- `yomibento read`, `toggle`, `settings`, `quit`: tell the running one (Linux and macOS: a socket only this user can open; Windows: a message to its
+- `yomibento read`, `toggle`, `close` (the strip), `settings`, `quit`: tell the running one (Linux and macOS: a socket only this user can open; Windows: a message to its
   window); `read` starts it first when needed. KDE, GNOME and other Wayland desktops keep the shortcut and call these; elsewhere the overlay
   holds the key itself. The settings page asks KDE (KGlobalAccel) or GNOME (gsettings) for another one.
 - `yomibento portuguese`: puts the reader's notes, one a line, into Portuguese. Study asks it (`yomibento/lines.py`) after the worker has taken

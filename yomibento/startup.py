@@ -14,6 +14,7 @@ from pathlib import Path
 from . import config
 
 WAIT = config.DATA / "shortcut.wait"
+INTRO = config.DATA / "intro.wait"
 NAME = "Ukiwa Study"
 VALUE = "Yomibento Study"  # in the Run key: its first name, so that an update finds what was set before it
 LABEL = "io.github.betoweber.yomibento-study"
@@ -132,6 +133,35 @@ def pressed():
         return "pressed" in WAIT.read_text("utf-8")
     except (OSError, ValueError):
         return False
+
+
+def introduce(on):
+    """The introduction begins or ends. While it goes on the overlay runs and says how far one came (docs/architecture.md)."""
+    if not on:
+        if INTRO.exists():
+            INTRO.unlink(missing_ok=True)
+            _overlay("close")
+        return
+    config.write(INTRO, str(int(time.time() * 1000)))
+    program = config.overlay_program()
+    if not program:
+        return
+    command = [program, "background"]
+    if sys.platform == "darwin" and not _overlay("close")[1]:
+        # By itself, and not as a part of Study: macOS asks for each app whether it may see the screen.
+        command = ["/usr/bin/open", "-g", str(Path(program).parents[2]), "--args", "background"]
+    try:
+        subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    except OSError as error:
+        print("startup:", repr(error), flush=True)
+
+
+def introduced():
+    """What the overlay did last: ready, taken (somebody else has the shortcut), line, word, nothing or closed."""
+    try:
+        return INTRO.read_text("utf-8").partition(" ")[2]
+    except (OSError, ValueError):
+        return ""
 
 
 def facts():

@@ -8,6 +8,7 @@ yomibento toggle   read, or close the strip
 yomibento settings open the settings
 yomibento key [Ctrl+Alt+J]    say what the shortcut is, or change it
 yomibento startup [on|off]    whether it starts with the computer
+yomibento reading [romaji|kana|unknown|none]    what stands beside the words
 yomibento quit     close the program
 yomibento shrink SOURCE TARGET   make the translation model smaller
 "
@@ -66,13 +67,13 @@ priv fn run() -> u8 needs { Host, std.sys.Stdio } {
     let args = std.os.args()
     let word = if args.len() > 0 { args[0].clone() } else { "" }
     match word {
-        "" | "background" | "read" | "toggle" | "settings" | "quit" | "key" | "startup" => {}
+        "" | "background" | "read" | "toggle" | "settings" | "quit" | "key" | "startup" | "reading" => {}
         _ => {
             std.sys.Stdio.eprintln(HELP)
             return if word == "--help" || word == "-h" { 0 } else { 2 }
         }
     }
-    if word == "key" || word == "startup" { return ask_or_change(word, if args.len() > 1 { args[1].clone() } else { "" }) }
+    if word == "key" || word == "startup" || word == "reading" { return ask_or_change(word, if args.len() > 1 { args[1].clone() } else { "" }) }
     if runtime_dir().is_empty() {
         complain("The session has no private folder (XDG_RUNTIME_DIR on Linux). A desktop session sets it.")
         return 1
@@ -145,8 +146,8 @@ priv fn who_listens(k: Keeper) -> Keys needs { Host } {
     if (std.os.target() is .Linux) && (session == .KdeWayland || session == .OtherWayland) { .Unbound } else { .Ours }
 }
 
-/// The two settings that Study shows too. Answers `on` or `off` for the start with the computer, and
-/// for the shortcut who listens for it, `desktop`, `ours` or `unbound`, and its keys. 1 when the
+/// The settings that Study changes too. Answers `on` or `off` for the start with the computer, and
+/// for the reading which one it is, for the shortcut who listens for it, `desktop`, `ours` or `unbound`, and its keys. 1 when the
 /// change was refused.
 priv fn ask_or_change(what: str, to: str) -> u8 needs { Host, std.sys.Stdio } {
     let socket = "${runtime_dir()}/yomibento.sock"
@@ -158,6 +159,19 @@ priv fn ask_or_change(what: str, to: str) -> u8 needs { Host, std.sys.Stdio } {
             let _ = send_command(socket, "reload")
         }
         answer = if starts_by_itself() { "on" } else { "off" }
+    } else if what == "reading" {
+        let s = load_settings(data_dir())
+        if !to.is_empty() {
+            done = has_reading(to)
+            if done {
+                let next = s.clone()
+                next.reading = to.clone()
+                done = save_settings(data_dir(), s, next, 0)
+                let _ = send_command(socket, "reload")
+                s = move next
+            }
+        }
+        answer = s.reading.clone()
     } else {
         let k = keeper(std.sys.Env.var("XDG_CURRENT_DESKTOP") ?? "")
         let listens = who_listens(k)

@@ -15,7 +15,7 @@ ENTRY    = {id: int, kanji: [str], kana: [str], common: bool,
             senses: [{pos: [str], pos_text: [str], misc: [str], misc_text: [str], gloss: [str], info: [str], example: [ja, en]|null}]}
 
 GET    /api/state                  {hosted: bool, sync: {on: bool, error?: str, version?: str (of the online copy, "" when it does not say),
-                                    update?: ""|updating (it is getting this version)|rebuild (it cannot, by itself)}, level: ""|beginner|intermediate|advanced|fluent,
+                                    update?: ""|updating (it is getting this version)|rebuild (it cannot, by itself)}, level: ""|beginner|intermediate|advanced,
                                     theme: grape|tako|matcha|milk|plain, appearance: auto|light|dark, language: en|pt, version: str, update: ""|str (a newer version there is),
                                     overlay: bool (the overlay is installed; false when hosted),
                                     report: bool (a problem was told in the overlay and its page has not been left yet),
@@ -355,6 +355,8 @@ class App:
                     mine[key] = _text(body, key, 300)
         if mine:
             config.save(mine)
+        if mine.get("level") and not self.hosted:
+            startup.read_like(mine["level"])
         self.changed.set()
         self.tell("settings")
 

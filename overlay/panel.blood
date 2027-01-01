@@ -26,6 +26,12 @@ pub fn reading_choices() -> Vec<Choice> {
         choice("none", "None", "Only for the word you pick.")]
 }
 
+pub fn has_reading(id: str) -> bool {
+    let all = reading_choices()
+    for c in all { if c.value == id { return true } }
+    false
+}
+
 pub fn translation_choices() -> Vec<Choice> {
     [choice("show", "Shown", "With the words."),
         choice("tap", "When asked", "Hidden until you ask for it."),

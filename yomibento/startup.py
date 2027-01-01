@@ -113,6 +113,12 @@ def renew():
             pass
 
 
+def read_like(level):
+    """The strip over the game gives as much help with reading as the level chosen in Study."""
+    if config.OVERLAY.is_file():
+        _overlay("reading", {"beginner": "romaji", "intermediate": "kana", "advanced": "none"}[level])
+
+
 def listen(on):
     """While the page waits for a new shortcut, the overlay leaves the old one to it (docs/architecture.md)."""
     if on:

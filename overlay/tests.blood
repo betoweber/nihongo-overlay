@@ -117,6 +117,9 @@ test "settings keep their defaults for what is missing or broken" {
     let s = settings_from(r#"{"reading":"kana","extra":1}"#)
     assert s.reading == "kana" && s.translation == "show" && s.read_key == "Ctrl+Alt+J"
     assert settings_from("{oops").reading == "romaji"
+    // The three that Study asks for with its levels (yomibento/startup.py).
+    for id in ["romaji", "kana", "none"] { assert has_reading(id) }
+    assert !has_reading("") && !has_reading("neon")
 }
 
 test "saved words and which are known" {

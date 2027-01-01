@@ -8,6 +8,8 @@ pub struct App {
     pub data: str
     pub worker: Worker
     pub settings: Settings = Settings {}
+    /// All of the screen was asked for, until the strip is closed.
+    pub whole: bool = false
     /// The text's sheet and, beside it, the card of the picked word, as they are shown.
     pub board: Option<Board>
     /// The monitor the strip is on, and the one that was read: the strip may be moved to another.
@@ -472,7 +474,10 @@ pub fn App.read(mut a: App, again: bool) needs { Host } { a.read_after(again, .N
 
 /// The same, where the strip closes if the text on the screen still is `was`.
 priv fn App.read_after(mut a: App, again: bool, was: Option<str>) needs { Host } {
-    if !again { a.away = .None }
+    if !again {
+        a.away = .None
+        a.whole = false
+    }
     a.load_settings()
     let shown = a.stage.is_shown()
     a.close()
@@ -480,7 +485,8 @@ priv fn App.read_after(mut a: App, again: bool, was: Option<str>) needs { Host }
     if a.logged.len() > 1 { a.logged = [a.logged[a.logged.len() - 1].clone()] }
     // The compositor needs a few frames to take the strip off before the picture.
     if shown { std.sys.Clock.sleep(std.time.millis(150)) }
-    let name = target_monitor()
+    let (name, window) = what_to_read()
+    if a.whole { window = .None }
     a.aim(name)
     a.stay_away()
     if (std.sys.Env.var("YOMIBENTO_WORKER") ?? "").is_empty() && !has_models(a.data) {
@@ -511,10 +517,12 @@ priv fn App.read_after(mut a: App, again: bool, was: Option<str>) needs { Host }
     a.picture_width = size.0
     a.picture_height = size.1
     a.view.start()
+    a.view.partly = window.is_some()
+    let part: Vec<i64> = if window is .Some(w) { pixels_of(w.view_of(), size.0, size.1) } else { [0, 0, 0, 0] }
     if held { a.view.note = HELD }
     a.scroll = 0
     if a.was.is_none() { a.draw() }
-    a.request = std.json.encode(ReadRequest { id: a.id, image: a.image.clone(), width: size.0, height: size.1, translate: a.settings.translation != "off" })
+    a.request = std.json.encode(ReadRequest { id: a.id, image: a.image.clone(), width: size.0, height: size.1, left: part[0], top: part[1], wide: part[2], tall: part[3], translate: a.settings.translation != "off" })
     a.ask()
 }
 
@@ -602,7 +610,7 @@ pub fn App.command(mut a: App, command: str) needs { Host } {
             let open = a.was.is_some() || a.stage.is_shown() && a.view.phase != .Notice
             if command == "read" || !open { a.read(false) }
             // Pressed once more before it was done, or over something else than a text.
-            else if a.was.is_some() || a.view.settings || a.view.phase == .Reading || a.view.phase == .Failed && a.view.message != NOTHING { a.close() }
+            else if a.was.is_some() || a.view.settings || a.view.phase == .Reading || a.view.phase == .Failed && !a.view.is_nothing() { a.close() }
             // The game may say something new by now.
             else { a.read_after(true, .Some(if a.view.blocks.is_empty() { "" } else { a.view.blocks[0].clone() })) }
         }
@@ -646,6 +654,10 @@ priv fn App.click(mut a: App, x: i64, y: i64) needs { Host } {
         .Redraw => a.draw()
         .Close => a.close()
         .Recapture => a.read(true)
+        .Whole => {
+            a.whole = true
+            a.read(true)
+        }
         .Off => a.quit = true
         .Study => {
             // The strip would lie over Study's window.

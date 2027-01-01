@@ -85,6 +85,11 @@ pub struct ReadRequest {
     pub image: str
     pub width: u64
     pub height: u64
+    /// The window to read, in pixels of the picture; all of it without a width.
+    pub left: i64 = 0
+    pub top: i64 = 0
+    pub wide: i64 = 0
+    pub tall: i64 = 0
     pub translate: bool
 }
 

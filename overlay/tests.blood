@@ -1087,6 +1087,33 @@ test "a window's part of the picture is what is inside its monitor" {
     }
 }
 
+test "only the window in front is read, when there is more on the screen" {
+    let windows: Vec<Vec<i64>> = [[1000, 500, 5000, 6000], [0, 300, WHOLE, 9500]]
+    for part in windows { assert is_window(part.view_of()) }
+    // Full screen, one that covers it but for a hair, and a task bar.
+    let others: Vec<Vec<i64>> = [[0, 0, WHOLE, WHOLE], [0, 0, WHOLE, 9800], [0, 9600, WHOLE, 400], []]
+    for part in others { assert !is_window(part.view_of()) }
+    provide { FreeType, Native, std.Unsafe } {
+        let fonts = Fonts.fake()
+        let v = View.new()
+        v.start()
+        v.partly = true
+        if parse_reply(r#"{"id":1,"event":"blocks","blocks":[]}"#) is .Some(r) { let _ = v.apply(r) }
+        assert v.message == NOTHING_HERE && v.is_nothing()
+        let hits = layout(v, mut fonts, 1.0, 1400, .None).hits
+        assert offers(hits, .Whole) && offers(hits, .Report)
+        assert v.act(.Whole) is .Whole
+        // Beside a text it is in the menu, and nowhere when all was read.
+        for partly in [true, false] {
+            let text = shown()
+            text.partly = partly
+            assert !offers(layout(text, mut fonts, 1.0, 1400, .Some(true)).hits, .Whole)
+            let _ = text.act(.Menu)
+            assert offers(layout(text, mut fonts, 1.0, 1400, .Some(true)).bar_hits, .Whole) == partly
+        }
+    }
+}
+
 test "a problem can be told beside a translation, in the menu, and where nothing was found" {
     provide { FreeType, Native, std.Unsafe } {
         let fonts = Fonts.fake()

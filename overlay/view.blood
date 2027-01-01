@@ -15,7 +15,9 @@ pub enum Act {
     /// Something is wrong with this text, or with what was not read.
     Report,
     /// Yes to the shortcut that is offered.
-    Switch
+    Switch,
+    /// Read all of the screen and not only the window in front.
+    Whole
 }
 
 /// What a notice asks about the shortcut: the new one is offered, or somebody else has the one we want.
@@ -24,13 +26,15 @@ pub enum Ask { Nothing, Offer, Taken }
 
 /// What a click asks the program to do beyond redrawing. `Keep` is for changed settings, `Listen` for
 /// the keys of a new shortcut.
-pub enum Effect { Redraw, Close, Recapture, Study, Off, Settings, Keep, Listen, Startup, Analyze(str), Save { entry: i64, word: str }, Say(str), Copy(str), Report, Switch }
+pub enum Effect { Redraw, Close, Recapture, Study, Off, Settings, Keep, Listen, Startup, Analyze(str), Save { entry: i64, word: str }, Say(str), Copy(str), Report, Switch, Whole }
 
 pub struct View {
     pub phase: Phase = .Notice
     pub message: str = ""
     pub off_button: bool = false
     pub ask: Ask = .Nothing
+    /// Whether only the window in front was read, and there is more on the screen.
+    pub partly: bool = false
     pub blocks: Vec<str> = []
     pub block: u64 = 0
     /// The blocks' numbers from the top of the screen to its bottom; empty when theirs is that order.
@@ -144,6 +148,12 @@ priv fn letters_of(text: str) -> Vec<u32> {
 priv fn word_letter(c: u32) -> bool { c >= '0' && c <= '9' || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' }
 
 pub const NOTHING: str = "No Japanese text found on this screen."
+pub const NOTHING_HERE: str = "No Japanese text found in this window."
+
+priv fn View.show_nothing(mut v: View) { v.show_message(.Failed, if v.partly { NOTHING_HERE } else { NOTHING }) }
+
+/// Whether the screen was read and had nothing to show.
+pub fn View.is_nothing(v: View) -> bool { v.phase == .Failed && (v.message == NOTHING || v.message == NOTHING_HERE) }
 
 /// Takes one reply to the request in flight. True once that request is finished.
 pub fn View.apply(mut v: View, r: Reply) -> bool {
@@ -155,11 +165,11 @@ pub fn View.apply(mut v: View, r: Reply) -> bool {
             v.lines = r.lines.clone()
             v.taken = 0
             v.order = if v.boxes.len() == v.blocks.len() { down_the_screen(v.boxes.view_of()) } else { [] }
-            if v.blocks.is_empty() { v.show_message(.Failed, NOTHING) }
+            if v.blocks.is_empty() { v.show_nothing() }
         }
         "line" => {
             if r.line is .Some(line) {
-                if line.words.is_empty() { v.show_message(.Failed, NOTHING) }
+                if line.words.is_empty() { v.show_nothing() }
                 else {
                     v.phase = .Shown
                     v.translating = v.prefs.translation != "off" && line.translation.is_empty()
@@ -177,7 +187,7 @@ pub fn View.apply(mut v: View, r: Reply) -> bool {
         }
         "done" => {
             v.translating = false
-            if v.phase == .Reading { v.show_message(.Failed, NOTHING) }
+            if v.phase == .Reading { v.show_nothing() }
             return true
         }
         "error" => {
@@ -347,6 +357,7 @@ priv fn View.done(mut v: View, act: Act) -> Effect {
         .Study => return .Study
         .Report => return .Report
         .Switch => return .Switch
+        .Whole => return .Whole
         .Off => return .Off
         .Close => return .Close
         .Recapture => return .Recapture

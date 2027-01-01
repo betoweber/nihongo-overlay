@@ -363,3 +363,13 @@ test "いける after a verb and に is 行く, not 生ける" {
         }
     }
 }
+
+test "only what is in the window to read is read" {
+    let all = try { Request.parse(r#"{"id":1,"op":"read","width":1920,"height":1080}"#)? } catch { _ => Request { id: 0, op: "" } }
+    let some = try { Request.parse(r#"{"id":1,"op":"read","width":1920,"height":1080,"left":400,"top":100,"wide":800,"tall":600}"#)? } catch { _ => Request { id: 0, op: "" } }
+    let inside = Rect { left: 500, top: 200, right: 900, bottom: 240 }
+    let beside = Rect { left: 20, top: 200, right: 390, bottom: 240 }
+    let under = Rect { left: 500, top: 690, right: 900, bottom: 730 }
+    assert is_in(inside, all.part()) && is_in(beside, all.part())
+    assert is_in(inside, some.part()) && !is_in(beside, some.part()) && !is_in(under, some.part())
+}

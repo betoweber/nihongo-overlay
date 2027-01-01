@@ -5,6 +5,7 @@ never disagree. Study's own start is a file in the desktop's autostart folder on
 Windows, a launch agent on macOS.
 """
 import os
+import re
 import subprocess
 import sys
 import time
@@ -13,7 +14,8 @@ from pathlib import Path
 from . import config
 
 WAIT = config.DATA / "shortcut.wait"
-NAME = "Yomibento Study"
+NAME = "Ukiwa Study"
+VALUE = "Yomibento Study"  # in the Run key: its first name, so that an update finds what was set before it
 LABEL = "io.github.betoweber.yomibento-study"
 RUN = r"Software\Microsoft\Windows\CurrentVersion\Run"
 # Where Task Manager notes what it switched off: an odd first byte.
@@ -45,12 +47,12 @@ def study():
         import winreg
         try:
             with winreg.OpenKey(winreg.HKEY_CURRENT_USER, RUN) as run:
-                winreg.QueryValueEx(run, NAME)
+                winreg.QueryValueEx(run, VALUE)
         except FileNotFoundError:
             return False
         try:
             with winreg.OpenKey(winreg.HKEY_CURRENT_USER, APPROVED) as approved:
-                return not winreg.QueryValueEx(approved, NAME)[0][0] & 1
+                return not winreg.QueryValueEx(approved, VALUE)[0][0] & 1
         except (FileNotFoundError, IndexError):
             return True
     try:
@@ -88,12 +90,27 @@ def _windows(on):
     for place, value in changes:
         with winreg.CreateKeyEx(winreg.HKEY_CURRENT_USER, place, 0, winreg.KEY_SET_VALUE) as key:
             if value:
-                winreg.SetValueEx(key, NAME, 0, winreg.REG_SZ, value)
+                winreg.SetValueEx(key, VALUE, 0, winreg.REG_SZ, value)
             else:
                 try:
-                    winreg.DeleteValue(key, NAME)
+                    winreg.DeleteValue(key, VALUE)
                 except FileNotFoundError:
                     pass
+
+
+def renew():
+    """After an update from before 0.3.0: what starts with the computer gets today's name, and on macOS today's place."""
+    mac = sys.platform == "darwin"
+    if sys.platform == "win32":
+        return
+    for path in (_entry(), _entry().with_name("io.github.betoweber.yomibento.plist" if mac else "yomibento.desktop")):
+        try:
+            text = path.read_text("utf-8")
+            new = text.replace("Applications/Yomibento", "Applications/Ukiwa") if mac else re.sub("^Name=Yomibento", "Name=Ukiwa", text, flags=re.M)
+            if new != text and (mac or "X-Yomibento=1" in text):
+                path.write_text(new, "utf-8")
+        except (OSError, ValueError):
+            pass
 
 
 def listen(on):

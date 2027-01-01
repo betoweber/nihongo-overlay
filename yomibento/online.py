@@ -31,7 +31,7 @@ from . import config, speech, update
 
 # Set in deploy/Dockerfile. Without it the online copy only changes when somebody replaces it.
 PROGRAM = Path(os.environ["YOMIBENTO_PROGRAM"]) if os.environ.get("YOMIBENTO_PROGRAM") else None
-PACKAGE = "Yomibento-online.tar.gz"
+PACKAGE = "Ukiwa-online.tar.gz"
 LARGEST = 60_000_000
 AGAIN = 15 * 60  # seconds until a download that went wrong is tried again
 

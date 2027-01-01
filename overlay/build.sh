@@ -10,7 +10,7 @@ case "$(uname -s)" in Linux | Darwin) ;; *) ending=.exe ;; esac
 (cd overlay && blood build --release -o "../dist/yomibento$ending")
 translate/shim/build.sh dist
 if [ "$(uname -s)" = Darwin ]; then
-    app="dist/Yomibento.app"
+    app="dist/Ukiwa.app"
     rm -rf "$app" && mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
     mv dist/yomibento dist/libyomibento_ct2.dylib "$app/Contents/MacOS"
     cp overlay/native/Info.plist "$app/Contents"

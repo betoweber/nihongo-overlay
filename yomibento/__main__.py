@@ -17,7 +17,7 @@ from pathlib import Path
 
 from . import config
 
-NAME = "Yomibento Study"
+NAME = "Ukiwa Study"
 IDLE = int(os.environ.get("YOMIBENTO_IDLE", "180"))  # seconds without a page before a server with no window of its own ends
 URL = f"http://127.0.0.1:{config.PORT}/"
 

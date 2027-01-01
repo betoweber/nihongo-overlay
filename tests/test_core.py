@@ -24,7 +24,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import install
-from yomibento import config, dictionary, speech, sync, update
+from yomibento import config, dictionary, speech, startup, sync, update
 from yomibento.kana import from_romaji, romaji
 from yomibento.store import Store
 
@@ -861,7 +861,7 @@ class Follows(unittest.TestCase):
             return out.getvalue()
 
     def start(self, content, digest=None):
-        releases = Releases("99.0.0", "Yomibento-online.tar.gz", content, digest)
+        releases = Releases("99.0.0", "Ukiwa-online.tar.gz", content, digest)
         self.addCleanup(releases.close)
         server = Server(self.data, "host", YOMIBENTO_PASSWORD=Online.PASSWORD, YOMIBENTO_PROGRAM=str(self.program), YOMIBENTO_UPDATES=releases.url)
         self.addCleanup(server.stop)
@@ -921,7 +921,7 @@ class Portuguese(unittest.TestCase):
     """web/pt.js against everything the app can say in English."""
 
     # Text in the code that is not to be translated: names, and a list of romaji.
-    AS_IT_IS = {"Yomibento Study", "X-Yomibento", "Content-Type", "English", "Português (Brasil)",
+    AS_IT_IS = {"Ukiwa Study", "X-Yomibento", "Content-Type", "English", "Português (Brasil)",
                 "ky sh ch ny hy my ry gy j by py", "result error", "Ctrl", "Alt", "Shift", "Meta",
                 "Wikimedia Commons", "CC BY 4.0", "JMdict", "Tatoeba", "CC BY 2.0 FR", "CC BY-SA 4.0", "CC BY 3.0", "PaddleOCR", "Kellenok", "Sugoi V4", "Koniwa", "Kokoro-82M", "GNU AGPL 3.0"}
 
@@ -1021,6 +1021,50 @@ class Portuguese(unittest.TestCase):
             self.assertLessEqual(set(re.findall(r"\{\w+\}", portuguese)), set(re.findall(r"\{\w+\}", english)), english)
 
 
+class Name(unittest.TestCase):
+    """What a version from before 0.3.0 left under its name."""
+
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.folder = Path(folder.name)
+
+    def renewed(self, system, files):
+        with mock.patch.object(startup.sys, "platform", system), mock.patch.dict(os.environ, XDG_CONFIG_HOME=str(self.folder)), \
+                mock.patch.object(startup.Path, "home", return_value=self.folder):
+            for name, text in files.items():
+                startup._entry().parent.mkdir(parents=True, exist_ok=True)
+                startup._entry().with_name(name).write_text(text, "utf-8")
+            startup.renew()
+            return {p.name: p.read_text("utf-8") for p in startup._entry().parent.iterdir()}
+
+    def test_what_starts_with_the_computer_goes_on(self):
+        ours = "[Desktop Entry]\nType=Application\nName=Yomibento{}\nExec=\"/home/a/yomibento\" background\nX-Yomibento=1\nX-GNOME-Autostart-enabled=false\n"
+        self.assertEqual(self.renewed("linux", {"yomibento-study.desktop": ours.format(" Study"), "yomibento.desktop": ours.format(""), "other.desktop": "Name=Yomibento\n"}),
+                         {"yomibento-study.desktop": ours.format(" Study").replace("Name=Yomibento", "Name=Ukiwa"),
+                          "yomibento.desktop": ours.format("").replace("Name=Yomibento", "Name=Ukiwa"), "other.desktop": "Name=Yomibento\n"})
+
+    def test_what_starts_with_the_mac_goes_on(self):
+        plist = "<string>io.github.betoweber.yomibento</string><string>/usr/bin/open</string><string>/Users/a/Applications/{}.app</string>"
+        self.assertEqual(self.renewed("darwin", {"io.github.betoweber.yomibento-study.plist": plist.format("Yomibento Study"), "io.github.betoweber.yomibento.plist": plist.format("Yomibento")}),
+                         {"io.github.betoweber.yomibento-study.plist": plist.format("Ukiwa Study"), "io.github.betoweber.yomibento.plist": plist.format("Ukiwa")})
+
+    def test_the_mac_app_leaves_its_first_place(self):
+        before = self.folder / "Yomibento.app"
+        with mock.patch.object(install, "MAC_APP_BEFORE", before):
+            (before / "Contents").mkdir(parents=True)
+            (before / "Contents/Info.plist").write_text("somebody else's", "utf-8")
+            install.remove_app_before()
+            self.assertTrue(before.exists())
+            (before / "Contents/Info.plist").write_text(f"<string>{install.BUNDLE}</string>", "utf-8")
+            install.remove_app_before()
+            self.assertFalse(before.exists())
+            if os.name != "nt":
+                before.symlink_to("Ukiwa.app")
+                install.remove_app_before()
+                self.assertFalse(os.path.lexists(before))
+
+
 class Gnome(unittest.TestCase):
     """The shortcut that install.py gives to GNOME, with a list that stands in for its settings."""
 
@@ -1040,7 +1084,7 @@ class Gnome(unittest.TestCase):
 
     def shortcut(self, keys, wanted=True):
         with mock.patch.object(install.subprocess, "run", self.gsettings), \
-                mock.patch.object(install, "SHORTCUTS", [("toggle", "Yomibento", keys)]):
+                mock.patch.object(install, "SHORTCUTS", [("toggle", "Ukiwa", keys)]):
             self.assertTrue(install.gnome_shortcuts(wanted))
 
     def test_any_key(self):

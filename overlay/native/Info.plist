@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <plist version="1.0"><dict>
-<key>CFBundleName</key><string>Yomibento</string>
+<key>CFBundleName</key><string>Ukiwa</string>
 <key>CFBundleIdentifier</key><string>io.github.betoweber.yomibento</string>
 <key>CFBundleExecutable</key><string>yomibento</string>
 <key>CFBundleIconFile</key><string>icon</string>

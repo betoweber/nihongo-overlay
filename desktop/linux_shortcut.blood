@@ -13,7 +13,7 @@ priv fn ask_keeper(c: Conn, name: str, keys: Option<u32>) -> Option<Message> nee
         DBus.append_to(m, mut it.items.slice_mut(0, ITER))
         // The program, the action, and what people read of both.
         let _ = DBus.open(mut it.items.slice_mut(0, ITER), 'a', .Some(std.ffi.CStr.from_str("s")?), mut list.items.slice_mut(0, ITER))
-        for part in [ENTRY, "_launch", "Yomibento", "Yomibento"] { add_text(mut list, part) }
+        for part in [ENTRY, "_launch", "Ukiwa", "Ukiwa"] { add_text(mut list, part) }
         let _ = DBus.finish(mut it.items.slice_mut(0, ITER), mut list.items.slice_mut(0, ITER))
         if keys is .Some(key) {
             // One sequence of up to four keys, the first of them ours.

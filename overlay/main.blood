@@ -200,7 +200,7 @@ priv fn tell_the_first(socket: str, command: str) -> u8 needs { Host } {
 /// Says why the program ends, where the user sees it.
 priv fn complain(text: str) needs { Host, std.sys.Stdio } {
     let lang = load_settings(data_dir()).language
-    let why = say(lang, "Yomibento cannot start. ${say(lang, text)}")
+    let why = say(lang, "Ukiwa cannot start. ${say(lang, text)}")
     std.sys.Stdio.eprintln(why)
     if std.os.target() is .Linux {
         start_apart("notify-send", why)

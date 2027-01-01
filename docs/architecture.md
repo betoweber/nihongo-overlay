@@ -1,8 +1,8 @@
-# How Yomibento is built
+# How Ukiwa is built
 
 Two products that work alone and better together.
 
-| | **Yomibento** | **Yomibento Study** |
+| | **Ukiwa** | **Ukiwa Study** |
 | --- | --- | --- |
 | What | Reads the Japanese in a game when a shortcut is pressed and explains it in a strip over the game | Keeps the words, for practice: words, review, kana, lines read |
 | When it runs | In the background while playing. Almost nothing in memory until the shortcut is pressed | Only while its window is open (or on a server, for the phone) |
@@ -128,15 +128,20 @@ A word is what `yomibento/japanese.py` `analyze` returns today:
 It reads no screen and translates nothing; its only model is the voice, loaded when a word is first listened to. The data lives in `study.sqlite`; the online copy syncs rows (`store.py`, `sync.py`).
 
 The online copy follows the app's version (`online.py`): at each exchange the app says which one it is, and an older copy downloads that release's
-`Yomibento-online.tar.gz` into its data folder and goes on as it. Python, the dictionary and the voice stay those of the image, so what a new version needs
+`Ukiwa-online.tar.gz` into its data folder and goes on as it. Python, the dictionary and the voice stay those of the image, so what a new version needs
 of them has to be asked for in `online.check`, which that version runs before it takes over.
 
 ## What people download
 
-`packaging/bundle.py` makes one package for each system: `Yomibento-Setup-x86_64.exe` (NSIS), `Yomibento-x86_64.AppImage` and the archive
+`packaging/bundle.py` makes one package for each system: `Ukiwa-Setup-x86_64.exe` (NSIS), `Ukiwa-x86_64.AppImage` and the archive
 that `Casks/yomibento.rb` gives to Homebrew. All three carry the same folder: a Python of their own in `python/`, the overlay in `dist/`,
 Study and `install.py`, which does the same work as from the source. The models are downloaded by it, not carried: the translation
 model's licence does not let us pass it on.
+
+The app was called Yomibento until 0.2.3. People see the new name everywhere; what only programs read keeps the first one: the
+data folder, the module and the commands, the headers, the variables, the Mac's identifier, the keys of the Windows registry. Each
+release also has its packages under the names that 0.2.3 looks for when it updates itself (`packaging/bundle.py --names-before`), and
+`tests/package.py --from 0.2.3` does such an update.
 
 - **Windows** keeps the folder in `%LOCALAPPDATA%\Programs\Yomibento`.
 - **The AppImage** copies the folder to `app/` in the data folder and opens it from there. KWin gives pictures of the screen only to a

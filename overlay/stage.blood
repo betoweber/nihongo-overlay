@@ -77,7 +77,7 @@ pub fn Stage.show(mut s: Stage, x: i32, y: i32, move canvas: Canvas) needs { Hos
         c.cut(w, canvas.pixels.view_of(), canvas.width, canvas.height, mut s.shape)
         c.present(w, canvas.pixels.view_of(), canvas.width, canvas.height)
     } else {
-        let w = c.window("Yomibento", x, y, canvas.width, canvas.height, false)
+        let w = c.window("Ukiwa", x, y, canvas.width, canvas.height, false)
         s.shape.clear()
         c.cut(w, canvas.pixels.view_of(), canvas.width, canvas.height, mut s.shape)
         c.show(w)
@@ -103,7 +103,7 @@ pub fn Stage.mark(mut s: Stage, x: i32, y: i32, canvas: Canvas) needs { Host } {
         return
     }
     let .Some(c) = s.conn else { return }
-    let w = c.window("Yomibento: the text", x, y, canvas.width, canvas.height, false)
+    let w = c.window("Ukiwa: the text", x, y, canvas.width, canvas.height, false)
     c.untouchable(w)
     c.show(w)
     c.present(w, canvas.pixels.view_of(), canvas.width, canvas.height)
@@ -163,7 +163,7 @@ pub fn Stage.take_keys(mut s: Stage, ask: bool, x: i32, y: i32) -> bool needs { 
     if std.os.target() is .Linux {
         if ask {
             if s.conn is .Some(c) && s.typist.is_none() {
-                let w = c.window("Yomibento", x + 24, y + 48, 1, 1, true)
+                let w = c.window("Ukiwa", x + 24, y + 48, 1, 1, true)
                 c.show(w)
                 c.to_front(w)
                 s.typist = .Some(w)
@@ -191,7 +191,7 @@ pub fn Stage.give(mut s: Stage, text: str) -> bool needs { Host } {
     // clipboard takes it from anybody.
     if yomibento.desktop.kde_copy(text) { return true }
     let .Some(c) = s.conn else { return false }
-    if s.keeper.is_none() { s.keeper = .Some(c.window("Yomibento", 0, 0, 1, 1, true)) }
+    if s.keeper.is_none() { s.keeper = .Some(c.window("Ukiwa", 0, 0, 1, 1, true)) }
     let .Some(w) = s.keeper else { return false }
     s.copied = text.clone()
     c.own_clipboard(w)

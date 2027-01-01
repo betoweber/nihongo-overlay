@@ -132,7 +132,7 @@ export default async function report(box, app) {
   box.replaceChildren(heading("報告", t("Report a problem")),
     el("section", { class: "report" }, el("h2", {}, ja("何が違いますか"), " ", el("span", { class: "tr" }, t("What is wrong?"))), kinds,
       textRow, translationRow, moreRow, el("div", {}, include, about, frame), el("div", { class: "actions" }, go),
-      el("p", { class: "soft" }, t("Only what is on this page is sent, with the version of Yomibento and your system. Only the makers of Yomibento see it."))));
+      el("p", { class: "soft" }, t("Only what is on this page is sent, with the version of Ukiwa and your system. Only the makers of Ukiwa see it."))));
   // Shown again, in another language or for another report, it is still this page.
   return { leave: () => { if (location.hash !== "#report") forget(); } };
 }

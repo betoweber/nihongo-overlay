@@ -11,7 +11,7 @@ Linux)
     sha256sum "$name" > "$name.sha256" ;;
 Darwin)
     name=yomibento-macos-arm64.tar.gz
-    COPYFILE_DISABLE=1 tar -czf "$name" "Yomibento.app" LICENSE ADDITIONAL-TERMS.md TRADEMARKS.md NOTICES
+    COPYFILE_DISABLE=1 tar -czf "$name" "Ukiwa.app" LICENSE ADDITIONAL-TERMS.md TRADEMARKS.md NOTICES
     shasum -a 256 "$name" > "$name.sha256" ;;
 *)
     name=yomibento-windows-x86_64.zip

@@ -202,7 +202,7 @@ export default async function settings(box, app) {
     const one = (name, text) => el("label", { class: "check" },
       el("input", { type: "checkbox", checked: computer[name], onchange: e => change({ [name]: e.target.checked }, t("That did not work.")) }), text);
     return section(t("Start with the computer"), "起動",
-      el("div", {}, computer.overlay === null ? null : one("overlay", t("Yomibento, the overlay over the game")), one("study", t("Yomibento Study, this window"))));
+      el("div", {}, computer.overlay === null ? null : one("overlay", t("Ukiwa, the overlay over the game")), one("study", t("Ukiwa Study, this window"))));
   }
 
   // Changed in the overlay meanwhile.

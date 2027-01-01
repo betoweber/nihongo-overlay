@@ -1,4 +1,4 @@
-# The online copy of Yomibento Study: words, practice, lines read and kana, and the voice that says them.
+# The online copy of Ukiwa Study: words, practice, lines read and kana, and the voice that says them.
 # No screen, no reader, no translation.
 FROM docker.io/library/python:3.13-slim AS dictionary
 WORKDIR /build

@@ -1,6 +1,6 @@
 # Changelog
 
-What changed in each version of Yomibento.
+What changed in each version of Ukiwa, which was called Yomibento until 0.2.3.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the versions follow [Semantic Versioning](https://semver.org/).
 
@@ -8,9 +8,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Changed
 
+- **Yomibento is now called Ukiwa**, with a new logo. An installed copy updates itself as before, and your words, settings and shortcut stay as they are: only the names and icons you see are new. The commands are still `yomibento` and `yomibento-study`.
 - **A new look.** The octopus and the lunch box are gone. The strip over the game is lower without them, and Study has new drawings, all in one style, where a page is empty or something went wrong. The usual theme has the blue and yellow of the new logo.
 - **The theme Tako is now called Azuki**, with the same colours. Whoever uses it keeps it.
-- **A licence that keeps Yomibento open.** It is now the GNU AGPL, version 3 or later: you can still use, share and change the program for free, and whoever passes on a modified version must share its source too. Versions up to 0.2.3 stay under the MIT licence. Study has a link to the source code in **Settings → 出典 Sources**.
+- **A licence that keeps Ukiwa open.** It is now the GNU AGPL, version 3 or later: you can still use, share and change the program for free, and whoever passes on a modified version must share its source too. Versions up to 0.2.3 stay under the MIT licence. Study has a link to the source code in **Settings → 出典 Sources**.
 
 ## [0.2.3] - 2027-01-01
 

@@ -36,7 +36,7 @@ run=$(find_run)
 temporary=$(mktemp -d)
 trap 'rm -rf "$temporary"' EXIT
 gh run download "$run" --name yomibento-macos --dir "$temporary"
-sum=$(cut -d' ' -f1 "$temporary/Yomibento-macos-arm64-app.tar.gz.sha256")
+sum=$(cut -d' ' -f1 "$temporary/Ukiwa-macos-arm64-app.tar.gz.sha256")
 if [ "${1:-}" = --homebrew ]; then
     sed -i.old -e "s/^  version .*/  version \"${tag#v}\"/" -e "s/^  sha256 .*/  sha256 \"$sum\"/" Casks/yomibento.rb
     rm Casks/yomibento.rb.old

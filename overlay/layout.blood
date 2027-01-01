@@ -251,7 +251,7 @@ priv fn notice_buttons(v: View) -> Vec<(str, Act)> {
     // Perhaps there was something to read.
     if v.phase == .Failed { return if v.message == NOTHING { [("Report a problem  報告", .Report)] } else { [] } }
     let out: Vec<(str, Act)> = [("Settings  設定", .Settings), ("Open Study  勉強", .Study)]
-    if v.off_button { out.push(("Quit Yomibento  終了", .Off)) }
+    if v.off_button { out.push(("Quit Ukiwa  終了", .Off)) }
     move out
 }
 
@@ -431,7 +431,7 @@ priv const MENU_ROW: i64 = 40
 priv fn menu_entries(v: View, c: Colors) -> Vec<(str, Act, u32)> {
     let entries: Vec<(str, Act, u32)> = [("Settings  設定", .Settings, c.noun), ("Report a problem  報告", .Report, c.other)]
     if !v.prefs.place.is_empty() { entries.push(("Reset position  位置", .Unplace, c.particle)) }
-    entries.push(("Quit Yomibento  終了", .Off, c.verb))
+    entries.push(("Quit Ukiwa  終了", .Off, c.verb))
     move entries
 }
 

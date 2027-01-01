@@ -12,14 +12,14 @@ priv fn not_shown() -> Vec<str> {
         " kr ", " sc ", " tc ", " hk ", " hc ", " cn ", " tw ", "sans k ", "droid sans fallback", "ar pl ",
         "use: yomibento shrink SOURCE TARGET",
         "yomibento: {}",
-        "Yomibento: the text",
+        "Ukiwa: the text",
         "{}/Library/Application Support",
         "reader: no translation: {}",
         "reader: could not delete {}",
         " (deleted)",
         "{} ({})",
         "(ai)",
-        "[Desktop Entry]\nType=Application\nName=Yomibento\nExec=\"{}\" background\nX-Yomibento=1\n",
+        "[Desktop Entry]\nType=Application\nName=Ukiwa\nExec=\"{}\" background\nX-Yomibento=1\n",
         "\" background\nX-Yomibento=1\n",
         "ok\n",
         // How the dictionary's labels start, which brief() turns into shorter ones.
@@ -30,7 +30,7 @@ priv fn not_shown() -> Vec<str> {
         sans-serif:lang=ja:weight=regular ctrl control shift alt super meta none romaji unknown tap guard cut shrink
         wenquanyi nanum baekmuk worker KDE GNOME notify-send key typed button move up command en pt kana show small normal large space Ctrl+
         Alt+ Shift+ Meta+ down analyze grape tako matcha milk plain Ctrl+Alt+J Ctrl+Alt+Shift+J TEMP TMPDIR known line
-        word Xft.dpi: yomibento- Yomibento sh blocks translation done error yomibento0yomibento0 uk exp adv ch aiueoy
+        word Xft.dpi: yomibento- Ukiwa sh blocks translation done error yomibento0yomibento0 uk exp adv ch aiueoy
         HOME LOCALAPPDATA onnxruntime.dll libonnxruntime.dylib libonnxruntime.so ctranslate2.dll libctranslate2.dylib
         libctranslate2.so id op image width height text translate null pn aux-v adj-i aux-adj adj-na adj-no adj-pn conj
         int prt aux cop pref suf konnichiwa konbanwa dewa soredewa matawa aruiwa wa DISPLAY {}.bmp spectacle
@@ -234,7 +234,7 @@ test "the language is English unless the settings say Portuguese" {
 test "a message and a sentence fit their rows at every size, in both languages" {
     provide { FreeType, Native, std.Unsafe } {
         let fonts = Fonts.fake()
-        let message = "Yomibento is running. Press Ctrl+Alt+J to read the screen, whenever you like."
+        let message = "Ukiwa is running. Press Ctrl+Alt+J to read the screen, whenever you like."
         for lang in ["en", "pt"] {
             let scales: Vec<f64> = [0.85, 1.0, 1.25]
             for scale in scales {

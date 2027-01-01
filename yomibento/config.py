@@ -23,7 +23,7 @@ INBOX = DATA / "inbox.jsonl"
 SAVED = DATA / "saved.txt"
 # Where install.py puts the overlay.
 OVERLAY = {"win32": DATA / "bin/yomibento.exe",
-           "darwin": Path.home() / "Applications/Yomibento.app/Contents/MacOS/yomibento"}.get(sys.platform, DATA / "bin/yomibento")
+           "darwin": Path.home() / "Applications/Ukiwa.app/Contents/MacOS/yomibento"}.get(sys.platform, DATA / "bin/yomibento")
 PORT = int(os.environ.get("YOMIBENTO_PORT", "8777"))
 WEB = Path(__file__).parent / "web"
 

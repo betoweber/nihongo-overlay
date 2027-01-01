@@ -1,11 +1,11 @@
 # Third-party notices
 
-What Yomibento contains or downloads, besides the code of Jisho Lens and Bloodshot (their
+What Ukiwa contains or downloads, besides the code of Jisho Lens and Bloodshot (their
 licences are in `third_party/jisho/LICENSE` and `third_party/shots/LICENSE`).
 
 ## Kuromoji and IPADIC
 
-Yomibento splits sentences into words with `core/token/tokenizer.blood`, which ports the tokenizer of Kuromoji, a Japanese
+Ukiwa splits sentences into words with `core/token/tokenizer.blood`, which ports the tokenizer of Kuromoji, a Japanese
 morphological analyzer. `core/tools/pack_ipadic.py` repacks Kuromoji's IPADIC
 model into the one file that the port reads:
 
@@ -103,10 +103,10 @@ Research and Development Group, <https://www.edrdg.org/>, and are used in confor
 licence, <https://www.edrdg.org/edrdg/licence.html>: Creative Commons Attribution-ShareAlike 4.0 International,
 <https://creativecommons.org/licenses/by-sa/4.0/>. About the files:
 <https://www.edrdg.org/wiki/index.php/JMdict-EDICT_Dictionary_Project> and
-<https://www.edrdg.org/wiki/index.php/KANJIDIC_Project>. Each version of Yomibento takes a recent edition of them.
+<https://www.edrdg.org/wiki/index.php/KANJIDIC_Project>. Each version of Ukiwa takes a recent edition of them.
 
 `yomibento/web/kana-words.json`, the example words for the kana, comes from JMdict. That file is not under
-the licence of the rest of Yomibento: it is licensed under CC BY-SA 4.0 as well. We chose the words,
+the licence of the rest of Ukiwa: it is licensed under CC BY-SA 4.0 as well. We chose the words,
 shortened the meanings and added the Portuguese ones.
 
 ## Tatoeba

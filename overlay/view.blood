@@ -63,7 +63,7 @@ pub struct View {
     pub problem: str = ""
     pub saved: Set<i64>
     pub known: Set<i64>
-    /// Whether a word can be said aloud here (by Yomibento Study's voice).
+    /// Whether a word can be said aloud here (by Ukiwa Study's voice).
     pub voice: bool = false
 }
 

@@ -1,6 +1,8 @@
 """Installs the package of this system from dist/ the way people do, and opens the Study it installed.
 
 python tests/package.py [--remove]   --remove also takes it away afterwards and looks at what stays
+python tests/package.py --from 0.2.3 installs that one from the releases page and updates it to this one from its own page,
+                                     as people who have it do (not on macOS, where Homebrew does it)
 """
 import hashlib
 import http.server
@@ -14,8 +16,10 @@ import urllib.request
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(ROOT))
-from yomibento import config  # noqa: E402
+sys.path[:0] = [str(ROOT), str(ROOT / "packaging")]
+import bundle  # noqa: E402
+import models  # noqa: E402
+from yomibento import config, startup  # noqa: E402
 
 DIST = ROOT / "dist"
 VENV = config.DATA / "venv"
@@ -30,7 +34,7 @@ def cask():
     """Homebrew takes casks only from a tap, so this one gets the file we just built."""
     tap = Path(subprocess.run(["brew", "--repository"], check=True, capture_output=True, text=True).stdout.strip()) / "Library/Taps/betoweber/homebrew-yomibento"
     (tap / "Casks").mkdir(parents=True, exist_ok=True)
-    packed = DIST / "Yomibento-macos-arm64-app.tar.gz"
+    packed = DIST / "Ukiwa-macos-arm64-app.tar.gz"
     text = (ROOT / "Casks/yomibento.rb").read_text()
     lines = [f'  url "file://{packed}"' if line.startswith("  url ") else
              f'  sha256 "{(DIST / (packed.name + ".sha256")).read_text().split()[0]}"' if line.startswith("  sha256 ") else line
@@ -39,12 +43,13 @@ def cask():
     sh("git", "init", "-q", tap)
 
 
-def install():
+def install(installer=None):
     """Returns the folder the package lives in."""
+    installer = installer or DIST / bundle.SYSTEM[sys.platform][4]
     if sys.platform == "win32":
         folder = Path(os.environ["LOCALAPPDATA"]) / "Programs/Yomibento"
         try:
-            sh(DIST / "Yomibento-Setup-x86_64.exe", "/S")
+            sh(installer, "/S")
         except subprocess.CalledProcessError:
             sh(folder / "python/python.exe", folder / "install.py")  # the installer has no console: say here what is wrong
             raise
@@ -57,7 +62,7 @@ def install():
         print(said)
         assert "deprecated" not in said, "Homebrew will stop accepting something in the cask"
         return next(room.glob("*/yomibento"))
-    sh(DIST / "Yomibento-x86_64.AppImage", "--install", env=os.environ | {"APPIMAGE_EXTRACT_AND_RUN": "1"})
+    sh(installer, "--install", env=os.environ | {"APPIMAGE_EXTRACT_AND_RUN": "1"})
     return config.DATA / "app"
 
 
@@ -71,28 +76,28 @@ def remove(folder):
     elif sys.platform == "darwin":
         sh("brew", "uninstall", "--cask", "yomibento")
     else:
-        sh(DIST / "Yomibento-x86_64.AppImage", "--remove", env=os.environ | {"APPIMAGE_EXTRACT_AND_RUN": "1"})
+        sh(DIST / "Ukiwa-x86_64.AppImage", "--remove", env=os.environ | {"APPIMAGE_EXTRACT_AND_RUN": "1"})
 
 
-def update(python):
-    """Study installs a newer version from its own page: here the same package, called 99.0.0."""
-    packed = DIST / ("Yomibento-Setup-x86_64.exe" if sys.platform == "win32" else "Yomibento-x86_64.AppImage")
+def update(python, before=None, after=None):
+    """Study installs a newer version from its own page: here the same package, called 99.0.0. `before` and `after` are
+    called while it answers."""
+    packed = DIST / bundle.SYSTEM[sys.platform][4]
 
     class Releases(http.server.BaseHTTPRequestHandler):
         def do_GET(self):
             body = packed.read_bytes() if self.path == "/file" else json.dumps({"tag_name": "v99.0.0", "assets": [{
-                "name": packed.name, "size": packed.stat().st_size, "digest": "sha256:" + hashlib.sha256(packed.read_bytes()).hexdigest(),
-                "browser_download_url": f"http://127.0.0.1:{self.server.server_port}/file"}]}).encode()
+                "name": name, "size": packed.stat().st_size, "digest": "sha256:" + hashlib.sha256(packed.read_bytes()).hexdigest(),
+                "browser_download_url": f"http://127.0.0.1:{self.server.server_port}/file"} for name in names]}).encode()
             self.send_response(200)
             self.send_header("Content-Length", str(len(body)))
             self.end_headers()
             self.wfile.write(body)
 
     def ask(what=None):
-        request = urllib.request.Request(f"http://127.0.0.1:{config.PORT}/api/update", what and json.dumps({"do": what}).encode(), {"X-Yomibento": "1"})
-        with urllib.request.urlopen(request, timeout=30) as answer:
-            return json.load(answer)
+        return api("update", what and {"do": what})
 
+    names = [packed.name, bundle.NAMES_BEFORE[packed.name]]
     releases = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Releases)
     threading.Thread(target=releases.serve_forever, daemon=True).start()
     study = subprocess.Popen([python, "-m", "yomibento", "serve"], cwd=config.DATA,
@@ -103,10 +108,14 @@ def update(python):
             facts = ask()
             if not began and facts["latest"]:
                 assert facts["by_itself"], facts
+                if before:
+                    before()
                 began = time.monotonic()
                 facts = ask("install")
             assert facts["state"] != "failed", facts
             if seen in ("installing", "restarting") and facts["state"] == "idle":
+                if after:
+                    after()
                 break
             seen = facts["state"]
         except OSError:
@@ -125,7 +134,56 @@ def update(python):
     releases.shutdown()
 
 
+def api(path, body=None, method=None):
+    request = urllib.request.Request(f"http://127.0.0.1:{config.PORT}/api/{path}", body and json.dumps(body).encode(), {"X-Yomibento": "1"}, method=method)
+    with urllib.request.urlopen(request, timeout=30) as answer:
+        return json.load(answer)
+
+
+def menu():
+    """The names people see of what is installed."""
+    if sys.platform == "win32":
+        return {p.stem for p in (Path(os.environ["APPDATA"]) / "Microsoft/Windows/Start Menu/Programs").glob("*.lnk")}
+    places = [Path.home() / ".local/share/applications", Path.home() / ".config/autostart"]
+    return {line[5:] for place in places for p in place.glob("yomibento*.desktop") for line in p.read_text("utf-8").split("\n") if line.startswith("Name=")}
+
+
+def since(version):
+    """Somebody who has used an older version lets it update itself: nothing of theirs is lost."""
+    name = bundle.NAMES_BEFORE[bundle.SYSTEM[sys.platform][4]]
+    installer = DIST / "before" / name
+    models.fetch(f"https://github.com/betoweber/yomibento/releases/download/v{version}/{name}", installer)
+    installer.chmod(0o755)
+    install(installer)
+    had = {}
+
+    def use():
+        assert api("update")["version"] == version
+        found = api("search?q=%E5%8B%87%E8%80%85")[0]["id"]
+        api("words", {"entry": found, "sentence": "勇者よ、この村を救ってくれないか。"})
+        api("words", {"word": "浮き輪の村", "meaning": "a word of my own"})
+        api("settings", {"theme": "tako", "level": "intermediate"}, "PATCH")
+        assert api("computer", {"study": True, "overlay": True}, "PATCH")["done"]
+        had.update({path: api(path) for path in ("words", "settings", "computer")})
+        assert had["words"]["total"] == 2 and "Yomibento Study" in menu(), menu()
+
+    def look():
+        assert api("update")["version"] == bundle.VERSION
+        for path, was in had.items():
+            now = api(path)
+            assert {k: now[k] for k in was} == was, (path, was, now)
+        assert {"Ukiwa", "Ukiwa Study"} <= menu() and not any("Yomibento" in name for name in menu()), menu()
+        # As it was found, for the steps after this one.
+        api("computer", {"study": False, "overlay": False}, "PATCH")
+        api("settings", {"theme": "grape", "level": ""}, "PATCH")
+
+    update(VENV / ("Scripts/python.exe" if os.name == "nt" else "bin/python"), use, look)
+    print(f"ok     {version} became {bundle.VERSION}; the words, the settings and what starts with the computer are the same")
+
+
 def main():
+    if sys.argv[1:2] == ["--from"]:
+        return since(sys.argv[2])
     folder = install()
     python = VENV / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
     where = subprocess.run([python, "-c", "import sys, fsrs, yomibento; print(sys.base_prefix); print(yomibento.__file__)"], cwd=config.DATA,
@@ -138,7 +196,7 @@ def main():
         for left in range(40, -1, -1):
             try:
                 with urllib.request.urlopen(f"http://127.0.0.1:{config.PORT}/", timeout=5) as page:
-                    assert b"Yomibento" in page.read()
+                    assert b"Ukiwa" in page.read()
                 break
             except OSError:
                 if not left:

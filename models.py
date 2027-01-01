@@ -1,4 +1,4 @@
-"""Downloads what Yomibento reads, translates and speaks with, into the data folder.
+"""Downloads what Ukiwa reads, translates and speaks with, into the data folder.
 
 python3 models.py [reading] [library] [translation] [speech]   all four when none is named
 
@@ -277,7 +277,7 @@ def main():
     if set(wanted) - {"reading", "library", "translation", "speech"}:
         sys.exit(__doc__)
     if not supported() and not (wanted == ["speech"] and sys.platform == "linux"):
-        sys.exit("Yomibento is made for 64-bit Linux and Windows on Intel or AMD, and for Macs with Apple silicon.")
+        sys.exit("Ukiwa is made for 64-bit Linux and Windows on Intel or AMD, and for Macs with Apple silicon.")
     if "reading" in wanted:
         reading(config.DATA)
     if "library" in wanted:

@@ -1,7 +1,7 @@
-"""Installs Yomibento Study and Yomibento, for this user only.
+"""Installs Ukiwa Study and Ukiwa, for this user only.
 
 python3 install.py                   install or update
-python3 install.py --study           only Yomibento Study
+python3 install.py --study           only Ukiwa Study
 python3 install.py --no-translation  the overlay without automatic translation (270 MB less)
 python3 install.py --remove          take the launchers and programs away; your study data stays
 
@@ -12,6 +12,7 @@ import ast
 import os
 import re
 import shutil
+import stat
 import subprocess
 import sys
 import tarfile
@@ -38,16 +39,18 @@ DICTIONARY = "https://github.com/scriptin/jmdict-simplified/releases/download/" 
 COMMAND = Path.home() / ".local/bin/yomibento-study"
 OVERLAY_LINK = Path.home() / ".local/bin/yomibento"
 OVERLAY = config.OVERLAY
-MAC_APP = Path.home() / "Applications/Yomibento.app"
+MAC_APP = Path.home() / "Applications/Ukiwa.app"
+BEFORE = "Yomibento"  # the name until 0.3.0. The files, folders and keys nobody reads still have it
+MAC_APP_BEFORE = MAC_APP.with_name(f"{BEFORE}.app")
 # The name of the release's file, and what is in it.
 PACKED, OVERLAY_PARTS = {
     "win32": ("yomibento-windows-x86_64.zip", ["yomibento.exe", "yomibento_ct2.dll"]),
-    "darwin": ("yomibento-macos-arm64.tar.gz", ["Yomibento.app"]),
+    "darwin": ("yomibento-macos-arm64.tar.gz", ["Ukiwa.app"]),
 }.get(sys.platform, ("yomibento-linux-x86_64.tar.gz", ["yomibento", "libyomibento_ct2.so"]))
 RELEASE = "https://github.com/betoweber/yomibento/releases/latest/download/" + PACKED
 APPS = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local/share") / "applications"
 ENTRIES = ["yomibento-study", "yomibento", "yomibento-read", "yomibento-toggle"]
-SHORTCUTS = [("toggle", "Yomibento: capture text or close", "Ctrl+Alt+J")]
+SHORTCUTS = [("toggle", "Ukiwa: capture text or close", "Ctrl+Alt+J")]
 BUNDLED = (HERE / "python").is_dir()
 BUNDLE = "io.github.betoweber.yomibento"
 
@@ -139,11 +142,12 @@ def mac_app(name):
 
 def remove_launchers():
     if sys.platform == "win32":
-        for name in ("Yomibento", "Yomibento Study"):
+        for name in ("Ukiwa", "Ukiwa Study", BEFORE, f"{BEFORE} Study"):
             (windows_menu() / f"{name}.lnk").unlink(missing_ok=True)
     elif sys.platform == "darwin":
-        if our_app(mac_app("Yomibento Study")):
-            shutil.rmtree(mac_app("Yomibento Study"))
+        for name in ("Ukiwa Study", f"{BEFORE} Study"):
+            if our_app(mac_app(name)):
+                shutil.rmtree(mac_app(name))
     else:
         for name in ENTRIES:
             if our_entry(APPS / f"{name}.desktop"):
@@ -161,7 +165,7 @@ def stop_starting():
         import winreg
         with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\Microsoft\Windows\CurrentVersion\Run", 0, winreg.KEY_SET_VALUE) as run:
             try:
-                winreg.DeleteValue(run, "Yomibento")
+                winreg.DeleteValue(run, BEFORE)
             except FileNotFoundError:
                 pass
     elif sys.platform == "darwin":
@@ -219,20 +223,38 @@ def download_overlay(folder):
             tar.extractall(folder, filter="data")
 
 
+def quit_overlay():
+    for program in {OVERLAY, MAC_APP_BEFORE / "Contents/MacOS" / OVERLAY.name}:
+        if program.is_file():
+            subprocess.run([program, "quit"], check=False, timeout=30)
+            time.sleep(1)
+
+
+def remove_app_before():
+    """The app's first name on macOS: the app itself, or the link that `install_program` leaves."""
+    if MAC_APP_BEFORE.is_symlink():
+        MAC_APP_BEFORE.unlink()
+    elif our_app(MAC_APP_BEFORE):
+        shutil.rmtree(MAC_APP_BEFORE)
+
+
 def install_program(source):
-    if OVERLAY.is_file() and sys.platform != "linux":
-        # These two do not replace a program that runs.
-        subprocess.run([OVERLAY, "quit"], check=False, timeout=30)
-        time.sleep(1)
+    if sys.platform != "linux":  # these two do not replace a program that runs
+        quit_overlay()
     if sys.platform == "darwin":
         if MAC_APP.exists() and not our_app(MAC_APP):
             raise OSError(f"{MAC_APP} is not ours; it was left alone")
-        half = MAC_APP.with_name("Yomibento.part")
+        half = MAC_APP.with_name("Ukiwa.part")
         shutil.rmtree(half, ignore_errors=True)
         shutil.copytree(source / MAC_APP.name, half, symlinks=True)
         if MAC_APP.exists():
             shutil.rmtree(MAC_APP)
         half.rename(MAC_APP)
+        remove_app_before()
+        if not os.path.lexists(MAC_APP_BEFORE):
+            # A Study older than 0.3.0 that updates itself opens the overlay there when it is done. Finder does not show it.
+            MAC_APP_BEFORE.symlink_to(MAC_APP.name)
+            os.chflags(MAC_APP_BEFORE, stat.UF_HIDDEN, follow_symlinks=False)
         return
     OVERLAY.parent.mkdir(parents=True, exist_ok=True)
     for name in OVERLAY_PARTS:
@@ -263,7 +285,7 @@ def launchers():
     if sys.platform == "win32":
         script = ("$s=(New-Object -ComObject WScript.Shell).CreateShortcut($env:N_LINK);$s.TargetPath=$env:N_PROGRAM;"
                   "$s.Arguments=$env:N_ARGUMENTS;$s.WorkingDirectory=$env:N_HERE;$s.IconLocation=$env:N_ICON;$s.Save()")
-        links = [("Yomibento Study", WINDOWED, "-m yomibento study")] + [("Yomibento", OVERLAY, "")] * OVERLAY.is_file()
+        links = [("Ukiwa Study", WINDOWED, "-m yomibento study")] + [("Ukiwa", OVERLAY, "")] * OVERLAY.is_file()
         for name, program, arguments in links:
             subprocess.run(["powershell", "-NoProfile", "-Command", script], check=True, env=os.environ | {
                 "N_LINK": str(windows_menu() / f"{name}.lnk"), "N_PROGRAM": str(program), "N_ARGUMENTS": arguments, "N_HERE": str(HERE),
@@ -271,19 +293,19 @@ def launchers():
         return "Open " + " or ".join(f"\"{name}\"" for name, _, _ in links) + " from the Start menu."
     starter = f'#!/bin/sh\ncd "{HERE}" && exec "{PYTHON}" -m yomibento "$@"\n'
     if sys.platform == "darwin":
-        app = mac_app("Yomibento Study") / "Contents"
+        app = mac_app("Ukiwa Study") / "Contents"
         for folder in ("MacOS", "Resources"):
             (app / folder).mkdir(parents=True, exist_ok=True)
         shutil.copyfile(HERE / "overlay/native/icon.icns", app / "Resources/icon.icns")
         (app / "Info.plist").write_text(
-            '<?xml version="1.0" encoding="UTF-8"?>\n<plist version="1.0"><dict><key>CFBundleName</key><string>Yomibento Study</string>'
+            '<?xml version="1.0" encoding="UTF-8"?>\n<plist version="1.0"><dict><key>CFBundleName</key><string>Ukiwa Study</string>'
             f"<key>CFBundleIdentifier</key><string>{BUNDLE}-study</string>"
             "<key>CFBundleExecutable</key><string>yomibento-study</string><key>CFBundleIconFile</key><string>icon</string><key>CFBundlePackageType</key><string>APPL</string></dict></plist>\n", "utf-8")
         run = app / "MacOS/yomibento-study"
         run.write_text(starter, "utf-8")
         run.chmod(0o755)
-        return ("Open \"Yomibento Study\" or \"Yomibento\" in the Applications folder of your home. The overlay asks once to record "
-                "the screen: allow it, then open the overlay again." if OVERLAY.is_file() else "Open \"Yomibento Study\" in the Applications folder of your home.")
+        return ("Open \"Ukiwa Study\" or \"Ukiwa\" in the Applications folder of your home. The overlay asks once to record "
+                "the screen: allow it, then open the overlay again." if OVERLAY.is_file() else "Open \"Ukiwa Study\" in the Applications folder of your home.")
     for folder in (COMMAND.parent, APPS):
         folder.mkdir(parents=True, exist_ok=True)
     command = COMMAND
@@ -291,20 +313,20 @@ def launchers():
         command = VENV / "yomibento-study"
     command.write_text(starter, "utf-8")
     command.chmod(0o755)
-    entries = [("yomibento-study", "Yomibento Study", f'"{command}" study', "Comment=Your Japanese words and practice\nCategories=Education;\n")]
-    message = "Open \"Yomibento Study\" from the application menu."
+    entries = [("yomibento-study", "Ukiwa Study", f'"{command}" study', "Comment=Your Japanese words and practice\nCategories=Education;\n")]
+    message = "Open \"Ukiwa Study\" from the application menu."
     if OVERLAY.is_file():
         if not os.path.lexists(OVERLAY_LINK):
             OVERLAY_LINK.symlink_to(OVERLAY)
         # KWin gives pictures of the screen only to a program whose entry asks for it. It may look at any of the three.
         pictures = "StartupNotify=false\nX-KDE-DBUS-Restricted-Interfaces=org.kde.KWin.ScreenShot2\n"
-        entries.append(("yomibento", "Yomibento", f'"{OVERLAY}"',
+        entries.append(("yomibento", "Ukiwa", f'"{OVERLAY}"',
                         f"Comment=Read Japanese in games\nCategories=Education;\n{pictures}Actions=settings;\n\n"
                         f'[Desktop Action settings]\nName=Settings\nExec="{OVERLAY}" settings\n'))
         if config.plasma():
             entries += [(f"yomibento-{verb}", title, f'"{OVERLAY}" {verb}', f"NoDisplay=true\nX-KDE-Shortcuts={keys}\n{pictures}")
                         for verb, title, keys in SHORTCUTS]
-        message = "Open \"Yomibento Study\" or \"Yomibento\" from the application menu."
+        message = "Open \"Ukiwa Study\" or \"Ukiwa\" from the application menu."
         if (config.gnome() and not gnome_shortcuts(True)) or (os.environ.get("WAYLAND_DISPLAY") and not config.gnome() and not config.plasma()):
             message += "\nGive two keys to these commands in your desktop's keyboard settings: \"yomibento read\" and \"yomibento toggle\"."
     for name, title, run, more in entries:
@@ -325,11 +347,11 @@ def refresh_menu():
 
 def remove(downloads=True):
     remove_launchers()
-    if OVERLAY.is_file():
-        subprocess.run([OVERLAY, "quit"], check=False, timeout=30)
-        time.sleep(1)
-    if sys.platform == "darwin" and our_app(MAC_APP):
-        shutil.rmtree(MAC_APP)
+    quit_overlay()
+    if sys.platform == "darwin":
+        remove_app_before()
+        if our_app(MAC_APP):
+            shutil.rmtree(MAC_APP)
     if sys.platform not in ("win32", "darwin"):
         if shutil.which("gsettings"):
             gnome_shortcuts(False)
@@ -362,7 +384,7 @@ def remove(downloads=True):
 def main():
     args = sys.argv[1:]
     if sys.version_info < (3, 11):
-        sys.exit("Yomibento Study needs Python 3.11 or newer.")
+        sys.exit("Ukiwa Study needs Python 3.11 or newer.")
     if args == ["--data"]:
         return data()
     if args == ["--remove"]:
@@ -387,9 +409,10 @@ def main():
                 install_overlay("--no-translation" not in args)
             except (OSError, KeyError, tarfile.TarError, zipfile.BadZipFile, subprocess.SubprocessError) as error:
                 complete = False
-                print("Yomibento is not complete:", error, "\nYomibento Study is ready. Run this again later for the overlay.")
+                print("Ukiwa is not complete:", error, "\nUkiwa Study is ready. Run this again later for the overlay.")
         else:
-            print("Yomibento is made for 64-bit Linux and Windows on Intel or AMD, and for Macs with Apple silicon. Installing only Yomibento Study.")
+            print("Ukiwa is made for 64-bit Linux and Windows on Intel or AMD, and for Macs with Apple silicon. Installing only Ukiwa Study.")
+    startup.renew()
     print("Ready.", launchers())
     if not complete:
         sys.exit(1)

@@ -226,7 +226,7 @@ int32_t yomibento_shell_open(void) {
         marker = make_panel();
         marker.ignoresMouseEvents = YES;
         panel = make_panel();
-        panel.title = @"Yomibento";
+        panel.title = @"Ukiwa";
         door_source = dispatch_source_create(DISPATCH_SOURCE_TYPE_READ, door, 0, dispatch_get_main_queue());
         dispatch_source_set_event_handler(door_source, ^{ visitor(); });
         dispatch_resume(door_source);
@@ -408,7 +408,7 @@ int32_t yomibento_shell_capture(const char *monitor, const char *path, uint32_t 
     @autoreleasepool {
         if (!CGPreflightScreenCaptureAccess()) {
             CGRequestScreenCaptureAccess();
-            snprintf(why, size, "macOS has to allow this first: System Settings, Privacy & Security, Screen & System Audio Recording, Yomibento. Then open it again.");
+            snprintf(why, size, "macOS has to allow this first: System Settings, Privacy & Security, Screen & System Audio Recording, Ukiwa. Then open it again.");
             return 0;
         }
         snprintf(why, size, "The screen could not be captured.");
@@ -654,14 +654,14 @@ int32_t yomibento_shell_append(const char *path, const uint8_t *data, size_t siz
 }
 int32_t yomibento_shell_open_study(void) {
     @autoreleasepool {
-        NSURL *app = [NSURL fileURLWithPath:[NSHomeDirectory() stringByAppendingPathComponent:@"Applications/Yomibento Study.app"]];
+        NSURL *app = [NSURL fileURLWithPath:[NSHomeDirectory() stringByAppendingPathComponent:@"Applications/Ukiwa Study.app"]];
         return [app checkResourceIsReachableAndReturnError:nil] && [NSWorkspace.sharedWorkspace openURL:app];
     }
 }
 int32_t yomibento_shell_say(const char *data, const char *text) {
     @autoreleasepool {
         (void)data;
-        NSString *study = [NSHomeDirectory() stringByAppendingPathComponent:@"Applications/Yomibento Study.app/Contents/MacOS/yomibento-study"];
+        NSString *study = [NSHomeDirectory() stringByAppendingPathComponent:@"Applications/Ukiwa Study.app/Contents/MacOS/yomibento-study"];
         NSTask *task = [NSTask new];
         task.executableURL = [NSURL fileURLWithPath:study];
         task.arguments = @[@"say", @(text)];
@@ -695,7 +695,7 @@ void yomibento_shell_alert(const char *text) {
     @autoreleasepool {
         [NSApplication sharedApplication];
         NSAlert *a = [NSAlert new];
-        a.messageText = @"Yomibento";
+        a.messageText = @"Ukiwa";
         a.informativeText = @(text);
         [a runModal];
     }

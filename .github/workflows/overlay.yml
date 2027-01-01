@@ -62,6 +62,9 @@ jobs:
             ${{ matrix.data }}/models
             ${{ matrix.data }}/dictionary.sqlite
           key: overlay-${{ runner.os }}-${{ hashFiles('models.py', 'yomibento/dictionary.py') }}
+      - name: From 0.2.3, when it had another name, to this one
+        if: matrix.system != 'macos'
+        run: python tests/package.py --from 0.2.3
       - name: Install
         if: matrix.system != 'windows'
         run: python install.py

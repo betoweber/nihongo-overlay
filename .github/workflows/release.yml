@@ -37,12 +37,13 @@ jobs:
       - name: Check
         run: |
           (cd dist && sha256sum -c ./*.sha256)
-          grep -q "sha256 \"$(cut -d' ' -f1 dist/Yomibento-macos-arm64-app.tar.gz.sha256)\"" Casks/yomibento.rb ||
+          grep -q "sha256 \"$(cut -d' ' -f1 dist/Ukiwa-macos-arm64-app.tar.gz.sha256)\"" Casks/yomibento.rb ||
             { echo "Casks/yomibento.rb has another checksum: make the tag with packaging/release.sh"; exit 1; }
           [ "v$(cat packaging/version.txt)" = "$GITHUB_REF_NAME" ]
       # GitHub shows a checksum beside each file; only install.py reads these files, for its own archives.
-      - run: rm dist/Yomibento-*.sha256
+      - run: rm dist/Ukiwa-*.sha256
       # Study alone, for the online copies (yomibento/online.py).
-      - run: git archive -o dist/Yomibento-online.tar.gz HEAD yomibento packaging/version.txt LICENSE ADDITIONAL-TERMS.md TRADEMARKS.md third_party/NOTICES.md third_party/jisho/LICENSE-APACHE-2.0.txt
+      - run: git archive -o dist/Ukiwa-online.tar.gz HEAD yomibento packaging/version.txt LICENSE ADDITIONAL-TERMS.md TRADEMARKS.md third_party/NOTICES.md third_party/jisho/LICENSE-APACHE-2.0.txt
+      - run: python3 packaging/bundle.py --names-before
       - run: sh packaging/release.sh --notes > notes.md
       - run: gh release create "$GITHUB_REF_NAME" dist/* --title "$GITHUB_REF_NAME" --notes-file notes.md

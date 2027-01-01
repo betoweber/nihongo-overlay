@@ -42,7 +42,7 @@ POST   /api/update                 {do: "check"|"install"} -> the same. Installi
 GET    /api/report                 {id: str, text, translation, picture: bool, whole: bool (all of the screen)}: what the overlay handed over with a problem (local only)
 GET    /api/report/picture         the game's window, a PNG
 DELETE /api/report/<id>            {} forgets both
-POST   /api/report                 {kind, japanese, translation, more, picture: a JPEG in base64 or ""} -> {}. Sends it to the makers of Yomibento.
+POST   /api/report                 {kind, japanese, translation, more, picture: a JPEG in base64 or ""} -> {}. Sends it to the makers of Ukiwa.
 
 GET    /api/search?q=&limit=20     [ENTRY + {saved: bool}]   Japanese, romaji or English. limit up to 50.
 GET    /api/suggest?q=&limit=8     [{id: int, word, kana, gloss}]   words beginning with the kana (or romaji) q, best first.

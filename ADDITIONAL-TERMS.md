@@ -2,9 +2,9 @@
 
 Copyright (C) 2026-2027 betoweber
 
-Yomibento is free software: you can redistribute it and/or modify it under the terms of the GNU Affero General Public
+Ukiwa is free software: you can redistribute it and/or modify it under the terms of the GNU Affero General Public
 License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later
-version. The License is in the file [LICENSE](LICENSE). Yomibento is distributed in the hope that it will be useful, but
+version. The License is in the file [LICENSE](LICENSE). Ukiwa is distributed in the hope that it will be useful, but
 WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
 
 These terms supplement the License, as its section 7 allows. They and the License cover every file of this project, except

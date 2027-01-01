@@ -10,7 +10,7 @@
 #include <string.h>
 #include "shell.h"
 
-#define CLASS L"Yomibento"
+#define CLASS L"Yomibento" /* this, the mutex and the Run key keep the first name, so that an update meets what was there */
 enum { SCREENS = 16, QUEUE = 64, LINE = 96, WORKER = WM_APP + 1, LIMIT_MS = 5 * 60 * 1000 };
 
 typedef struct { char name[32]; RECT at; int scale; } Screen;
@@ -123,7 +123,7 @@ int32_t yomibento_shell_open(void) {
     c.hInstance = GetModuleHandleW(0);
     c.lpszClassName = CLASS;
     if (!RegisterClassExW(&c)) return 0;
-    window = CreateWindowExW(WS_EX_LAYERED | WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE, CLASS, L"Yomibento", WS_POPUP,
+    window = CreateWindowExW(WS_EX_LAYERED | WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE, CLASS, L"Ukiwa", WS_POPUP,
                              0, 0, 1, 1, 0, 0, c.hInstance, 0);
     marker = CreateWindowExW(WS_EX_LAYERED | WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_TRANSPARENT, L"Static", L"", WS_POPUP,
                              0, 0, 1, 1, 0, 0, c.hInstance, 0);
@@ -595,7 +595,7 @@ int32_t yomibento_shell_append(const char *path, const uint8_t *data, size_t siz
 }
 int32_t yomibento_shell_open_study(void) {
     wchar_t link[1024];
-    ExpandEnvironmentStringsW(L"%APPDATA%\\Microsoft\\Windows\\Start Menu\\Programs\\Yomibento Study.lnk", link, 1024);
+    ExpandEnvironmentStringsW(L"%APPDATA%\\Microsoft\\Windows\\Start Menu\\Programs\\Ukiwa Study.lnk", link, 1024);
     return GetFileAttributesW(link) != INVALID_FILE_ATTRIBUTES && (INT_PTR)ShellExecuteW(0, L"open", link, 0, 0, SW_SHOWNORMAL) > 32;
 }
 int32_t yomibento_shell_say(const char *data, const char *text) {
@@ -661,5 +661,5 @@ int32_t yomibento_shell_startup(int32_t on) {
 }
 void yomibento_shell_alert(const char *text) {
     wchar_t say[1024];
-    MessageBoxW(0, wide(text, say, 1024), L"Yomibento", MB_OK | MB_ICONINFORMATION);
+    MessageBoxW(0, wide(text, say, 1024), L"Ukiwa", MB_OK | MB_ICONINFORMATION);
 }

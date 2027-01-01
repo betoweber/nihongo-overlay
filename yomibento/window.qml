@@ -5,16 +5,16 @@ import QtWebEngine
 Window {
     id: panel
     readonly property string base: "http://127.0.0.1:" + Qt.application.arguments[Qt.application.arguments.length - 1]
-    title: "Yomibento Study"
+    title: "Ukiwa Study"
     width: 900; height: 1000
     minimumWidth: 360; minimumHeight: 400
     visible: true
-    color: "#14161c"
+    color: "#110f26"
     onClosing: Qt.quit()
 
     WebEngineView {
         anchors.fill: parent
-        backgroundColor: "#14161c"
+        backgroundColor: "#110f26"
         url: panel.base + "/"
         // For the copy buttons; the page is ours alone.
         settings.javascriptCanAccessClipboard: true

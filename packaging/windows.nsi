@@ -1,4 +1,4 @@
-; Yomibento-Setup-x86_64.exe, for this user only. packaging/bundle.py gives BUNDLE, VERSION and OUT.
+; Ukiwa-Setup-x86_64.exe, for this user only. packaging/bundle.py gives BUNDLE, VERSION and OUT.
 ; Silent: /S (with /NOTRANSLATION to leave the translation out). An update from inside Study adds /REOPEN, which opens
 ; Study again, and /OVERLAY, which starts the overlay again (yomibento/update.py).
 Unicode true
@@ -8,12 +8,13 @@ SetCompressor /SOLID lzma
 !include MUI2.nsh
 !include FileFunc.nsh
 !include x64.nsh
-Name "Yomibento"
+Name "Ukiwa"
 OutFile "${OUT}"
+; The folder and the key keep the first name, so that an update replaces what was there.
 InstallDir "$LOCALAPPDATA\Programs\Yomibento"
 ShowInstDetails show
 ShowUninstDetails show
-BrandingText "Yomibento ${VERSION}"
+BrandingText "Ukiwa ${VERSION}"
 !define KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\Yomibento"
 !define MUI_ICON "${BUNDLE}\overlay\native\icon.ico"
 !define MUI_UNICON "${BUNDLE}\overlay\native\icon.ico"
@@ -33,18 +34,18 @@ BrandingText "Yomibento ${VERSION}"
 
 LangString Translation ${LANG_ENGLISH} "Automatic translation"
 LangString Translation ${LANG_PORTUGUESEBR} "Tradução automática"
-LangString AboutMain ${LANG_ENGLISH} "The overlay and Yomibento Study. Downloads about 250 MB."
-LangString AboutMain ${LANG_PORTUGUESEBR} "O overlay e o Yomibento Study. Baixa cerca de 250 MB."
+LangString AboutMain ${LANG_ENGLISH} "The overlay and Ukiwa Study. Downloads about 250 MB."
+LangString AboutMain ${LANG_PORTUGUESEBR} "O overlay e o Ukiwa Study. Baixa cerca de 250 MB."
 LangString AboutTranslation ${LANG_ENGLISH} "Japanese to English. Downloads about 1 GB, keeps 270 MB. For research only, not commercial use."
 LangString AboutTranslation ${LANG_PORTUGUESEBR} "Do japonês para o inglês. Baixa cerca de 1 GB e guarda 270 MB. Só para pesquisa, sem uso comercial."
 LangString Downloading ${LANG_ENGLISH} "Downloading and preparing. This takes a few minutes."
 LangString Downloading ${LANG_PORTUGUESEBR} "Baixando e preparando. Isso leva alguns minutos."
 LangString Incomplete ${LANG_ENGLISH} "Something could not be installed. Check your connection and run this installer again: it continues from where it stopped."
 LangString Incomplete ${LANG_PORTUGUESEBR} "Alguma parte não pôde ser instalada. Confira a sua conexão e abra este instalador de novo: ele continua de onde parou."
-LangString Only64 ${LANG_ENGLISH} "Yomibento needs 64-bit Windows 10 or 11."
-LangString Only64 ${LANG_PORTUGUESEBR} "O Yomibento precisa do Windows 10 ou 11 de 64 bits."
-LangString OpenStudy ${LANG_ENGLISH} "Open Yomibento Study"
-LangString OpenStudy ${LANG_PORTUGUESEBR} "Abrir o Yomibento Study"
+LangString Only64 ${LANG_ENGLISH} "Ukiwa needs 64-bit Windows 10 or 11."
+LangString Only64 ${LANG_PORTUGUESEBR} "O Ukiwa precisa do Windows 10 ou 11 de 64 bits."
+LangString OpenStudy ${LANG_ENGLISH} "Open Ukiwa Study"
+LangString OpenStudy ${LANG_PORTUGUESEBR} "Abrir o Ukiwa Study"
 
 ; Only what runs from our folders: a program that runs cannot be replaced.
 !macro STOP
@@ -56,7 +57,7 @@ LangString OpenStudy ${LANG_PORTUGUESEBR} "Abrir o Yomibento Study"
   Sleep 1000
 !macroend
 
-Section "Yomibento" Main
+Section "Ukiwa" Main
   SectionIn RO
   !insertmacro STOP
   RMDir /r "$INSTDIR"
@@ -65,7 +66,7 @@ Section "Yomibento" Main
   File /r "${BUNDLE}\*.*"
   SetDetailsPrint both
   WriteUninstaller "$INSTDIR\uninstall.exe"
-  WriteRegStr HKCU "${KEY}" DisplayName "Yomibento"
+  WriteRegStr HKCU "${KEY}" DisplayName "Ukiwa"
   WriteRegStr HKCU "${KEY}" DisplayVersion "${VERSION}"
   WriteRegStr HKCU "${KEY}" DisplayIcon "$INSTDIR\overlay\native\icon.ico"
   WriteRegStr HKCU "${KEY}" URLInfoAbout "https://github.com/betoweber/yomibento"
@@ -127,7 +128,7 @@ Function .onInit
 FunctionEnd
 
 Function OpenStudy
-  ExecShell "open" "$SMPROGRAMS\Yomibento Study.lnk"
+  ExecShell "open" "$SMPROGRAMS\Ukiwa Study.lnk"
 FunctionEnd
 
 Section Uninstall

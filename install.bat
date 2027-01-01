@@ -4,7 +4,7 @@ setlocal
 set "HERE=%~dp0"
 py -3 -c "" >nul 2>nul && (set PY=py -3& goto run)
 python -c "" >nul 2>nul && (set PY=python& goto run)
-echo Yomibento needs Python, a free program from python.org.
+echo Ukiwa needs Python, a free program from python.org.
 where winget >nul 2>nul || goto byhand
 choice /m "Install Python 3.13 now"
 if errorlevel 2 goto byhand

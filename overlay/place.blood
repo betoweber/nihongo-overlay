@@ -121,6 +121,6 @@ pub fn on_screen(found: [i64], width: u64, height: u64, monitor: Area) -> Option
 /// What the start notice says. A desktop without a shortcut of its own on Wayland, or one where
 /// another program holds the key, needs it set up by hand.
 pub fn welcome(own: bool, wayland: bool, grabbed: bool, key: str) -> str {
-    if !key.is_empty() && (own || !wayland && grabbed) { "Yomibento is running. Press $key to capture Japanese text on screen." }
-    else { "Yomibento is running. In your system's keyboard settings, bind the command “yomibento toggle” to a key." }
+    if !key.is_empty() && (own || !wayland && grabbed) { "Ukiwa is running. Press $key to capture Japanese text on screen." }
+    else { "Ukiwa is running. In your system's keyboard settings, bind the command “yomibento toggle” to a key." }
 }

@@ -424,7 +424,7 @@ pub fn App.read(mut a: App, again: bool) needs { Host } {
     a.aim(name)
     a.stay_away()
     if (std.sys.Env.var("YOMIBENTO_WORKER") ?? "").is_empty() && !has_models(a.data) {
-        a.view.show_message(.Failed, "The reading models are not installed. Run the Yomibento installer again.")
+        a.view.show_message(.Failed, "The reading models are not installed. Run the Ukiwa installer again.")
         a.draw()
         return
     }
@@ -520,7 +520,7 @@ pub fn App.command(mut a: App, command: str) needs { Host } {
             else { a.read(false) }
         }
         "quit" => a.quit = true
-        "hello" => { a.load_settings(); a.notice("Yomibento is already running.", true, 10) }
+        "hello" => { a.load_settings(); a.notice("Ukiwa is already running.", true, 10) }
         "settings" => a.open_settings()
         "reload" => a.reload()
         _ => {}
@@ -697,7 +697,7 @@ priv fn App.open_study(mut a: App) -> bool needs { Host } {
         return true
     }
     a.view.settings = false
-    a.view.show_message(.Failed, "Yomibento Study is not installed.")
+    a.view.show_message(.Failed, "Ukiwa Study is not installed.")
     false
 }
 

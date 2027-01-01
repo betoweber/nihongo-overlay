@@ -1,8 +1,8 @@
-"""What the AppImage opens: it puts Yomibento in your data folder and in the menu, and later opens or removes it.
+"""What the AppImage opens: it puts Ukiwa in your data folder and in the menu, and later opens or removes it.
 
-Yomibento-x86_64.AppImage                                a window
-Yomibento-x86_64.AppImage --install [--no-translation]   without a window
-Yomibento-x86_64.AppImage --remove                       takes it away; your study data stays
+Ukiwa-x86_64.AppImage                                a window
+Ukiwa-x86_64.AppImage --install [--no-translation]   without a window
+Ukiwa-x86_64.AppImage --remove                       takes it away; your study data stays
 
 It does not run from inside the AppImage: the desktop gives pictures of the screen only to a program whose
 place it knows, and an AppImage has a new place each time.
@@ -33,7 +33,7 @@ PORTUGUESE = {
     "Preparing…": "Preparando…", "Downloading…": "Baixando…", "Almost there…": "Quase pronto…", "Removing…": "Removendo…",
     "Ready. It is also in your application menu.": "Pronto. Ele também está no menu de aplicativos.",
     "Removed. Your words are still saved.": "Removido. As suas palavras continuam salvas.",
-    "Remove Yomibento?\nYour words stay saved.": "Remover o Yomibento?\nAs suas palavras continuam salvas.",
+    "Remove Ukiwa?\nYour words stay saved.": "Remover o Ukiwa?\nAs suas palavras continuam salvas.",
     "Something could not be installed.\nCheck your connection and try again.": "Alguma parte não pôde ser instalada.\nConfira a sua conexão e tente de novo.",
 }
 
@@ -76,7 +76,7 @@ def without_window(arguments):
     if "--install" in arguments:
         place()
     elif not APP.exists():
-        sys.exit("Yomibento is not installed.")
+        sys.exit("Ukiwa is not installed.")
     code = 1
     for line in run(*(a for a in arguments if a != "--install")):
         if isinstance(line, int):
@@ -87,15 +87,15 @@ def without_window(arguments):
 
 
 class Window:
-    BACK, FACE, LINE, INK, SOFT, ACCENT, ON_ACCENT = "#121027", "#1f1b3e", "#564e9a", "#fbf8ff", "#bab3e0", "#cbadff", "#1c1838"
+    BACK, FACE, LINE, INK, SOFT, ACCENT, ON_ACCENT = "#110f26", "#1d1b41", "#4b4ded", "#fafaff", "#b6b6e0", "#ffc531", "#261d47"
     WIDE, HIGH = 460, 500
 
     def __init__(self):
         import tkinter
         from tkinter import font
         self.tk = tkinter
-        self.root = root = tkinter.Tk(className="Yomibento")
-        root.title("Yomibento")
+        self.root = root = tkinter.Tk(className="Ukiwa")
+        root.title("Ukiwa")
         self.k = k = max(1.0, root.winfo_fpixels("1i") / 96)
         self.pt = any(os.environ.get(name, "").startswith("pt") for name in ("LC_ALL", "LC_MESSAGES", "LANG", "LANGUAGE"))
         self.canvas = tkinter.Canvas(root, width=self.WIDE * k, height=self.HIGH * k, bg=self.BACK, highlightthickness=0)
@@ -150,7 +150,7 @@ class Window:
         self.canvas.config(cursor="")
         self.buttons, self.shapes = [], []
         self.canvas.create_image(self.WIDE / 2 * self.k, 104 * self.k, image=self.small)
-        self.text(196, "Yomibento", 28)
+        self.text(196, "Ukiwa", 28)
 
     def show_first(self):
         if build(APP) == build(BUNDLE) and STUDY.exists() and config.OVERLAY.exists():
@@ -187,7 +187,7 @@ class Window:
 
     def ask(self):
         self.page()
-        self.text(260, self.say("Remove Yomibento?\nYour words stay saved."))
+        self.text(260, self.say("Remove Ukiwa?\nYour words stay saved."))
         self.button(40, 222, 344, "Keep", self.show_ready, True)
         self.button(238, 420, 344, "Remove", self.remove)
 

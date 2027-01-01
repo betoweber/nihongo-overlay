@@ -1,8 +1,9 @@
 """Makes the package people download, for the system it runs on. Needs dist/ from overlay/build.sh.
+--names-before copies the three that older versions download to the names they know.
 
-Linux    dist/Yomibento-x86_64.AppImage         (needs mksquashfs)
-Windows  dist/Yomibento-Setup-x86_64.exe        (needs NSIS)
-macOS    dist/Yomibento-macos-arm64-app.tar.gz  (Casks/yomibento.rb downloads it)
+Linux    dist/Ukiwa-x86_64.AppImage         (needs mksquashfs)
+Windows  dist/Ukiwa-Setup-x86_64.exe        (needs NSIS)
+macOS    dist/Ukiwa-macos-arm64-app.tar.gz  (Casks/yomibento.rb downloads it)
 
 Each one carries a Python of its own and the same install.py as the source, which then downloads the
 models: they are large, and the translation model may not be passed on by others.
@@ -25,12 +26,15 @@ VERSION = (HERE / "version.txt").read_text().strip()
 PYTHON = "https://github.com/astral-sh/python-build-standalone/releases/download/20261215/cpython-3.13.18%2B20261215-"
 SYSTEM = {
     "linux": ("x86_64-unknown-linux-gnu", "ff74eb4cbfedf13968cb04545b4626bbcd1c05bf976f7dbaa625cb5143ef44b7", "bin/python3",
-              ["yomibento", "libyomibento_ct2.so"], "Yomibento-x86_64.AppImage"),
+              ["yomibento", "libyomibento_ct2.so"], "Ukiwa-x86_64.AppImage"),
     "win32": ("x86_64-pc-windows-msvc", "8eeb270d51cc9cd544cb6c314719f170b251859b61016ec7915494d016ef5932", "python.exe",
-              ["yomibento.exe", "yomibento_ct2.dll"], "Yomibento-Setup-x86_64.exe"),
+              ["yomibento.exe", "yomibento_ct2.dll"], "Ukiwa-Setup-x86_64.exe"),
     "darwin": ("aarch64-apple-darwin", "d48c41b0e03bb060c3a87e18b00e4b1947671fb0286fa6c9066e1637f40c82c8", "bin/python3",
-               ["Yomibento.app"], "Yomibento-macos-arm64-app.tar.gz"),
+               ["Ukiwa.app"], "Ukiwa-macos-arm64-app.tar.gz"),
 }
+# What 0.2.3 and older look for when they update themselves. Each release has these too (release.yml).
+NAMES_BEFORE = {"Ukiwa-x86_64.AppImage": "Yomibento-x86_64.AppImage", "Ukiwa-Setup-x86_64.exe": "Yomibento-Setup-x86_64.exe",
+                "Ukiwa-online.tar.gz": "Yomibento-online.tar.gz"}
 RUNTIME = ("https://github.com/AppImage/type2-runtime/releases/download/20251108/runtime-x86_64",
            "2fca8b443c92510f1483a883f60061ad09b46b978b2631c807cd873a47ec260d")
 # What Python has and we do not use. Only the AppImage has a window of its own, made with Tk.
@@ -93,7 +97,7 @@ def appimage(folder, out):
     (folder / "AppRun").write_text('#!/bin/sh\nunset PYTHONHOME PYTHONPATH\nhere=$(dirname "$(readlink -f "$0")")\n'
                                    'exec "$here/yomibento/python/bin/python3" -B "$here/yomibento/packaging/appimage.py" "$@"\n')
     (folder / "AppRun").chmod(0o755)
-    (folder / "yomibento.desktop").write_text("[Desktop Entry]\nType=Application\nName=Yomibento\nExec=yomibento\nIcon=yomibento\n"
+    (folder / "yomibento.desktop").write_text("[Desktop Entry]\nType=Application\nName=Ukiwa\nExec=yomibento\nIcon=yomibento\n"
                                               "Comment=Read Japanese in games\nCategories=Education;\n")
     shutil.copyfile(HERE / "icon.png", folder / "yomibento.png")
     (folder / ".DirIcon").symlink_to("yomibento.png")
@@ -129,4 +133,8 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    if sys.argv[1:] == ["--names-before"]:
+        for new, old in NAMES_BEFORE.items():
+            shutil.copyfile(DIST / new, DIST / old)
+    else:
+        main()

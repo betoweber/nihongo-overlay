@@ -873,7 +873,7 @@ test "a notice and an open strip offer Study" {
     provide { FreeType, Native, std.Unsafe } {
         let fonts = Fonts.fake()
         let v = View.new()
-        v.show_message(.Notice, "Yomibento is already running.")
+        v.show_message(.Notice, "Ukiwa is already running.")
         v.off_button = true
         for lang in ["en", "pt"] {
             v.prefs.language = lang.clone()

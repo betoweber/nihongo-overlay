@@ -26,7 +26,7 @@ pub fn wayland_picture(x: X, all: [Monitor], m: Monitor, path: str) -> Size need
             defer { drop_file(file) }
             cut(file, all, m.name, path)?
         }
-        .Refused => fail unavailable("The desktop did not allow a picture of the screen. Allow it for Yomibento in the system settings, under Apps, then try again.")
+        .Refused => fail unavailable("The desktop did not allow a picture of the screen. Allow it for Ukiwa in the system settings, under Apps, then try again.")
         .Missing => fail unavailable("This desktop gives no pictures of the screen. Install grim, or your desktop's xdg-desktop-portal.")
     }
 }

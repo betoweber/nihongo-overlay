@@ -24,7 +24,7 @@ HOME = Path(__file__).resolve().parent.parent
 PAGE = "https://github.com/betoweber/yomibento/releases/latest"
 # YOMIBENTO_UPDATES is for the tests: another address, or "off".
 SOURCE = os.environ.get("YOMIBENTO_UPDATES") or "https://api.github.com/repos/betoweber/yomibento/releases/latest"
-PACKAGE = {"linux": "Yomibento-x86_64.AppImage", "win32": "Yomibento-Setup-x86_64.exe"}.get(sys.platform)
+PACKAGE = {"linux": "Ukiwa-x86_64.AppImage", "win32": "Ukiwa-Setup-x86_64.exe"}.get(sys.platform)
 TEMPORARY = "yomibento-update-"
 EVERY = 24 * 60 * 60
 BREW = "/opt/homebrew/bin/brew"

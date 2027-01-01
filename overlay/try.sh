@@ -44,7 +44,7 @@ memory "waiting after start"
 # Time from the command to a window on screen.
 t0=$(date +%s%N)
 "$bin" read
-i=0; until xwininfo -root -tree | grep -q '"Yomibento"' || [ $i -ge 200 ]; do sleep 0.01; i=$((i + 1)); done
+i=0; until xwininfo -root -tree | grep -q '"Ukiwa"' || [ $i -ge 200 ]; do sleep 0.01; i=$((i + 1)); done
 echo "read to visible (with the picture of the screen): $((($(date +%s%N) - t0) / 1000000)) ms"
 sleep 1.5
 memory "strip open"

@@ -46,6 +46,7 @@ pub fn target_window() -> (str, Vec<i64>) needs { Host } {
     if !(std.os.target() is .Linux) { return if front() is .Some(f) { (f.monitor.clone(), f.part.clone()) } else { ("", move whole) } }
     try {
         let .Some(w) = yomibento.desktop.active_window()? else { return ("", move whole) }
+        if w.shell { return (w.monitor.clone(), move whole) }
         for m in yomibento.desktop.monitors()? {
             if m.name != w.monitor || m.width <= 0 || m.height <= 0 { continue }
             let wide = m.width.to_i64()
@@ -54,6 +55,19 @@ pub fn target_window() -> (str, Vec<i64>) needs { Host } {
         }
         (w.monitor.clone(), move whole)
     } catch { yomibento.desktop.Unavailable { .. } => ("", move whole) }
+}
+
+/// The monitor to read and, when there is more on it than the window in front, where that window is, as `Front.part`.
+/// Outside KDE, Wayland tells us only of X windows, not surely of the one in front.
+pub fn what_to_read() -> (str, Option<Vec<i64>>) needs { Host } {
+    if (std.os.target() is .Linux) && yomibento.desktop.current_session() == .OtherWayland { return (target_monitor(), .None) }
+    let (name, part) = target_window()
+    (name, if is_window(part.view_of()) { .Some(part) } else { .None })
+}
+
+/// Whether a `part` is a window and neither all of the monitor nor something like a task bar.
+pub fn is_window(part: [i64]) -> bool {
+    part.len == 4 && part[2] > WHOLE / 10 && part[3] > WHOLE / 10 && (part[2] < WHOLE * 97 / 100 || part[3] < WHOLE * 97 / 100)
 }
 
 pub const WHOLE: i64 = 10000

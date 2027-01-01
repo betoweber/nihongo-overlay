@@ -7,6 +7,11 @@ pub struct Request {
     pub image: str = ""
     pub width: u64 = 0
     pub height: u64 = 0
+    /// The only part of the picture to read, in pixels: left, top, width, height; all of it without a width.
+    pub left: i64 = 0
+    pub top: i64 = 0
+    pub wide: i64 = 0
+    pub tall: i64 = 0
     pub text: str = ""
     pub translate: bool = false
 }
@@ -19,9 +24,19 @@ pub fn Request.parse(line: str) -> Request fails { std.json.Bad } {
         image: c.str_or("image", "")?,
         width: c.u64_or("width", 0)?,
         height: c.u64_or("height", 0)?,
+        left: c.i64_or("left", 0)?,
+        top: c.i64_or("top", 0)?,
+        wide: c.i64_or("wide", 0)?,
+        tall: c.i64_or("tall", 0)?,
         text: c.str_or("text", "")?,
         translate: c.bool_or("translate", false)?,
     }
+}
+
+/// Where to read.
+pub fn Request.part(q: Request) -> Rect {
+    if q.wide <= 0 || q.tall <= 0 { return Rect { left: 0, top: 0, right: q.width.to_i64(), bottom: q.height.to_i64() } }
+    Rect { left: q.left, top: q.top, right: q.left + q.wide, bottom: q.top + q.tall }
 }
 
 priv fn quote(s: str) -> str { std.json.encode(s.clone()) }

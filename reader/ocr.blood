@@ -283,13 +283,14 @@ pub fn goes_on(box: Rect, last: Rect) -> bool {
 
 /// Every line on the page. One at a time with the recognizer on several threads: as fast as
 /// several lines at once, and a third less memory.
-pub fn recognize(e: Engine, rgba: [u8], page: Page) -> Vec<Seen> needs { Ocr } fails { Fault } {
+pub fn recognize(e: Engine, rgba: [u8], page: Page, part: Rect) -> Vec<Seen> needs { Ocr } fails { Fault } {
     let out: Vec<Seen> = []
     // The detector's own box of each line. The one in `Seen` has room on both sides.
     let from: Vec<Rect> = []
     let boxes = e.detect(rgba, page, false)?
     boxes.sort_by { a, b => a.left.cmp(b.left) }
     for box in boxes {
+        if !is_in(box, part) { continue }
         let .Some(line) = e.read(rgba, page, box, false)? else { continue }
         let home: Option<u64> = .None
         for i in 0..from.len() { if goes_on(box, from[i]) && is_japanese(out[i].text) && is_japanese(line.text) { home = .Some(i); break } }
@@ -310,10 +311,17 @@ pub fn recognize(e: Engine, rgba: [u8], page: Page) -> Vec<Seen> needs { Ocr } f
     }
     if !e.large { return out }
     for box in e.detect(rgba, page, true)? {
-        if std.num.min(box.right - box.left, box.bottom - box.top) < LARGE_LEAST || read_already(out.view_of(), box) { continue }
+        if !is_in(box, part) || std.num.min(box.right - box.left, box.bottom - box.top) < LARGE_LEAST || read_already(out.view_of(), box) { continue }
         if e.read(rgba, page, box, true)? is .Some(line) { out = merge(move out, line.clone()) }
     }
     out
+}
+
+/// Whether the middle of a line is in `part`, the window to read.
+pub fn is_in(box: Rect, part: Rect) -> bool {
+    let x = (box.left + box.right) / 2
+    let y = (box.top + box.bottom) / 2
+    x >= part.left && x < part.right && y >= part.top && y < part.bottom
 }
 
 /// A part of a line, and how wide the gap after it is; 0 for the last.

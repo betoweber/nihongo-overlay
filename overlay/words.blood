@@ -191,6 +191,8 @@ priv fn exact(english: str) -> str {
         "Ukiwa is running. In your system's keyboard settings, bind the command “yomibento toggle” to a key." => "O Ukiwa está funcionando. Nas configurações de teclado do sistema, crie um atalho para o comando “yomibento toggle”.",
         "Ukiwa is already running." => "O Ukiwa já está funcionando.",
         "No Japanese text found on this screen." => "Nenhum texto em japonês nesta tela.",
+        "No Japanese text found in this window." => "Nenhum texto em japonês nesta janela.",
+        "Read the whole screen  全画面" => "Ler a tela inteira  全画面",
         "Reading failed." => "A leitura falhou.",
         "The reading models are not installed. Run the Ukiwa installer again." => "Os modelos de leitura não estão instalados. Execute o instalador do Ukiwa de novo.",
         "The game holds the mouse, so it was not paused." => "O jogo está prendendo o mouse, por isso não foi pausado.",

@@ -3,7 +3,7 @@
 # packaging/release.sh writes the version and the checksum.
 cask "yomibento" do
   version "0.2.3"
-  sha256 "53e1d54c582175fce9615a995d09199cf4b3493684da1d36e454c0920abd5828"
+  sha256 "1299d043c8d2ecdf383dce03aea7ff632627fdc8bf6e758f7ea5099ba2b984f8"
 
   url "https://github.com/betoweber/yomibento/releases/download/v#{version}/Yomibento-macos-arm64-app.tar.gz"
   name "Yomibento"

@@ -10,7 +10,7 @@ cd "$(dirname "$0")/.."
 # The newest commit whose programs are the same as here, those of merged branches too, built for `$1` systems.
 find_run() {
     for commit in $(git rev-list -n 20 HEAD); do
-        git diff --quiet "$commit" HEAD -- . ':(exclude,glob)*.md' ':!docs' ':!deploy' ':!Casks' ':!packaging/release.sh' || continue
+        git diff --quiet "$commit" HEAD -- . ':(exclude,glob)*.md' ':!docs' ':!deploy' ':!Casks' ':(exclude,glob)site/*/**' ':(exclude,glob)site/*.[!s]*' ':!packaging/release.sh' || continue
         for run in $(gh run list --workflow checks.yml --commit "$commit" --status success --json databaseId --jq '.[].databaseId'); do
             # A run may have built nothing, or its files may be too old to be kept.
             kept=$(gh api "repos/{owner}/{repo}/actions/runs/$run/artifacts" --jq '[.artifacts[] | select(.expired | not) | .name | select(startswith("yomibento-"))] | length')

@@ -1255,6 +1255,31 @@ class Licence(unittest.TestCase):
         self.assertIn('[msg("Source code"), "https://github.com/', (config.WEB / "settings.js").read_text("utf-8"))
 
 
+class Site(unittest.TestCase):
+    """The download page, site/, which site/build.py writes from site/src/."""
+
+    def test_the_page_is_the_one_in_src(self):
+        sys.path.insert(0, str(ROOT / "site"))
+        self.addCleanup(sys.path.remove, str(ROOT / "site"))
+        import build
+        files = build.build()
+        for name, text in files.items():
+            self.assertEqual((ROOT / "site" / name).read_text("utf-8"), text, f"run site/build.py: {name}")
+        cut = (ROOT / "site/src/letters.txt").read_text("utf-8")
+        self.assertEqual(set(build.letters(files)) - set(cut), set(), "run site/build.py --fonts")
+
+    def test_everything_it_shows_is_there_and_ours(self):
+        for name, language in (("index.html", "en"), ("pt.html", "pt")):
+            page = (ROOT / "site" / name).read_text("utf-8")
+            for link in re.findall(r'<(?:img|link|script)[^>]*?(?:src|href)="(.*?)"', page):
+                self.assertTrue((ROOT / "site" / link).is_file(), link)
+            for shot, mode in re.findall(r'data-shot="([\w-]+)"( data-mode)?', page):
+                for look in config.THEMES:
+                    for light in ({"milk": ("light",), "plain": ("dark",)}.get(look, ("light", "dark")) if mode else ("",)):
+                        file = "-".join(filter(None, (shot, look, light, language))) + ".webp"
+                        self.assertTrue((ROOT / "site/img" / file).is_file(), file)
+
+
 class Themes(unittest.TestCase):
     """The colour table in web/app.css."""
 

@@ -52,7 +52,7 @@ the words, and enjoy them later. It is two programs that work alone and better t
 ### When you study
 
 - **Spaced review** of the words you saved, shown in the lines where you met them.
-- **Kana practice** with native recordings, a hint for each letter, words that use it, and a chart of what you know.
+- **Kana practice** with recorded sounds, a hint for each letter, words that use it, and a chart of what you know.
 - **The lines you read**, with the translation hidden until you want it.
 - **A Japanese keyboard** that turns kana into kanji like a phone's, and romaji typing.
 - **On your phone too**, with an online copy that only you can open.
@@ -186,7 +186,8 @@ The code is MIT ([LICENSE](LICENSE)). What comes with it or is downloaded has li
 - **Example sentences**: the contributors of [Tatoeba](https://tatoeba.org) ([CC BY 2.0 FR](https://creativecommons.org/licenses/by/2.0/fr/)).
 - **Voice**: [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M) by hexgrad (Apache 2.0). Four of its Japanese voices learned from recordings of
   [Koniwa](https://github.com/koniwa/koniwa) ([CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)).
-- **Sounds of the kana**: [just-gojuon](https://github.com/veardk/just-gojuon) (MIT).
+- **Sounds of the kana**: [recorded by Fukujinzuke](https://commons.wikimedia.org/wiki/Category:Lingua_Libre_pronunciation_by_Fukujinzuke) for Lingua Libre
+  ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)). We cut the silence, made the volume even and saved them as MP3.
 - **Text recognition**: PP-OCRv6 by [PaddleOCR](https://github.com/PaddlePaddle/PaddleOCR), and
   [the same trained on comics](https://huggingface.co/Kellenok/PP-OCRv6_manga) by Kellenok (both Apache 2.0).
 

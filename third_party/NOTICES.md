@@ -136,6 +136,14 @@ installed beside the model.
 The letters of the titles in Study are Fredoka, <https://github.com/hafontia/Fredoka-One>, under the SIL Open Font License,
 Version 1.1. The full text is in `yomibento/web/fredoka-licence.txt`.
 
+## Sounds of the kana
+
+`yomibento/web/audio/` has the 104 kana as recorded by Fukujinzuke for Lingua Libre,
+<https://commons.wikimedia.org/wiki/Category:Lingua_Libre_pronunciation_by_Fukujinzuke>, licensed under the
+Creative Commons Attribution 4.0 International licence, <https://creativecommons.org/licenses/by/4.0/>.
+Changes: the silence at both ends was cut, the volume was made even, and the files were saved as MP3 under
+other names.
+
 ## ONNX Runtime
 
 The installer downloads ONNX Runtime, which runs the text recognition,

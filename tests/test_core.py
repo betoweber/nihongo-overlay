@@ -24,7 +24,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import install
-from yomibento import config, dictionary, sync, update
+from yomibento import config, dictionary, speech, sync, update
 from yomibento.kana import from_romaji, romaji
 from yomibento.store import Store
 
@@ -921,7 +921,7 @@ class Portuguese(unittest.TestCase):
     # Text in the code that is not to be translated: names, and a list of romaji.
     AS_IT_IS = {"Yomibento Study", "X-Yomibento", "Content-Type", "English", "Português (Brasil)",
                 "ky sh ch ny hy my ry gy j by py", "result error", "Ctrl", "Alt", "Shift", "Meta",
-                "JMdict", "Tatoeba", "CC BY 2.0 FR", "CC BY-SA 4.0", "CC BY 3.0", "PaddleOCR", "Kellenok", "Sugoi V4", "Koniwa", "Kokoro-82M"}
+                "Wikimedia Commons", "CC BY 4.0", "JMdict", "Tatoeba", "CC BY 2.0 FR", "CC BY-SA 4.0", "CC BY 3.0", "PaddleOCR", "Kellenok", "Sugoi V4", "Koniwa", "Kokoro-82M"}
 
     @classmethod
     def setUpClass(cls):
@@ -1056,6 +1056,56 @@ class Gnome(unittest.TestCase):
         self.assertEqual(self.kept["binding"], "'F9'")
         self.shortcut("Ctrl+Alt+J", wanted=False)
         self.assertEqual(self.kept, {"custom-keybindings": "['/others/one/']"})
+
+
+class Sounds(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        models = Path(folder.name) / "models/tts"
+        for file in (*(models / f"{voice}.bin" for voice in config.VOICES), models / "kokoro.onnx"):
+            file.parent.mkdir(parents=True, exist_ok=True)
+            file.touch()
+        for patch in (mock.patch.object(config, "VOICE", Path(folder.name)),
+                      mock.patch.object(speech, "_ort_lib_path", lambda: models / "kokoro.onnx"),
+                      mock.patch.object(speech, "speak", lambda text, voice: f"{voice}: {text}".encode())):
+            patch.start()
+            self.addCleanup(patch.stop)
+
+    def test_a_kana_alone_is_its_recording_in_every_voice(self):
+        for voice in config.VOICES:
+            with mock.patch.object(config, "load", lambda: config.DEFAULTS | {"voice": voice}):
+                self.assertEqual(speech.chosen(), voice)
+                for kana, name in speech.KANA_CLIP.items():
+                    recording = "audio/mpeg", (config.WEB / f"audio/{name}.mp3").read_bytes()
+                    katakana = "".join(chr(ord(c) + 96) for c in kana)
+                    for text in (kana, katakana, f" {kana}？", f"「{katakana}…」"):
+                        self.assertEqual(speech.speak_audio(text), recording, text)
+                for text in ("いえ", "あっ", "えー", "か、き", "むらわ …！？"):
+                    self.assertEqual(speech.speak_audio(text), ("audio/wav", f"{voice}: {text}".encode()))
+
+    def test_without_the_voice_there_are_still_the_recordings(self):
+        with mock.patch.object(speech, "_ort_lib_path", lambda: Path("nowhere")):
+            self.assertEqual(speech.speak_audio("あ")[0], "audio/mpeg")
+            self.assertEqual(speech.speak_audio("いえ"), (None, None))
+
+    def test_every_letter_of_the_kana_page_has_a_recording(self):
+        page = (config.WEB / "kana-page.js").read_text("utf-8")
+        letters = set(re.findall(r"[ぁ-ん]", page[page.index("const GROUPS"):page.index("for (const group of GROUPS)")])) - set("ゃゅょ")
+        letters |= {c + small for c in "きしちにひみりぎじびぴ" for small in "ゃゅょ"}
+        self.assertEqual(len(letters), 104)
+        self.assertLessEqual(letters, set(speech.KANA_CLIP))
+
+    def test_the_recordings(self):
+        files = {f.stem: f.read_bytes() for f in (config.WEB / "audio").glob("*.mp3")}
+        self.assertEqual(set(files), set(speech.KANA_CLIP.values()))
+        self.assertEqual(len(set(files.values())), 104, "two kana with one recording")
+        for name, data in files.items():
+            self.assertRegex(data[:400], rb"Fukujinzuke.*CC BY 4\.0", name)
+            self.assertTrue(2000 < len(data) < 8000, f"{name}: {len(data)}")
+        credit = (config.WEB / "audio/CREDITS.txt").read_text("utf-8")
+        for part in ("Fukujinzuke", "https://commons.wikimedia.org/wiki/", "https://creativecommons.org/licenses/by/4.0/", "Changes"):
+            self.assertIn(part, credit)
 
 
 class Themes(unittest.TestCase):

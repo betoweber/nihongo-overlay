@@ -143,7 +143,7 @@ of them has to be asked for in `online.check`, which that version runs before it
 ## What people download
 
 `packaging/bundle.py` makes one package for each system: `Ukiwa-Setup-x86_64.exe` (NSIS), `Ukiwa-x86_64.AppImage` and the archive
-that `Casks/yomibento.rb` gives to Homebrew. All three carry the same folder: a Python of their own in `python/`, the overlay in `dist/`,
+that `Casks/ukiwa.rb` gives to Homebrew. All three carry the same folder: a Python of their own in `python/`, the overlay in `dist/`,
 Study and `install.py`, which does the same work as from the source. The models are downloaded by it, not carried: the translation
 model's licence does not let us pass it on.
 

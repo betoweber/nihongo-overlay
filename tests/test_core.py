@@ -1256,6 +1256,17 @@ class Licence(unittest.TestCase):
         self.assertIn('[msg("Source code"), "https://github.com/', (config.WEB / "settings.js").read_text("utf-8"))
 
 
+class Homebrew(unittest.TestCase):
+    def test_both_names_install_the_same(self):
+        new, old = ((ROOT / f"Casks/{name}.rb").read_text("utf-8").split(f'cask "{name}" do')[1] for name in ("ukiwa", "yomibento"))
+        self.assertEqual(new, old)
+
+    def test_it_updates_the_name_it_was_installed_by(self):
+        for name in ("ukiwa", "yomibento"):
+            with mock.patch.object(update, "HOME", Path(f"/opt/homebrew/Caskroom/{name}/0.3.0/yomibento")), mock.patch.object(sys, "platform", "darwin"):
+                self.assertEqual(update.Updates._command(mock.Mock())[1][-1], name)
+
+
 class Site(unittest.TestCase):
     """The download page, site/, which site/build.py writes from site/src/."""
 

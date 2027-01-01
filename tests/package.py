@@ -32,14 +32,14 @@ def sh(*command, **more):
 
 def cask():
     """Homebrew takes casks only from a tap, so this one gets the file we just built."""
-    tap = Path(subprocess.run(["brew", "--repository"], check=True, capture_output=True, text=True).stdout.strip()) / "Library/Taps/betoweber/homebrew-yomibento"
+    tap = Path(subprocess.run(["brew", "--repository"], check=True, capture_output=True, text=True).stdout.strip()) / "Library/Taps/betoweber/homebrew-ukiwa"
     (tap / "Casks").mkdir(parents=True, exist_ok=True)
     packed = DIST / "Ukiwa-macos-arm64-app.tar.gz"
-    text = (ROOT / "Casks/yomibento.rb").read_text()
+    text = (ROOT / "Casks/ukiwa.rb").read_text()
     lines = [f'  url "file://{packed}"' if line.startswith("  url ") else
              f'  sha256 "{(DIST / (packed.name + ".sha256")).read_text().split()[0]}"' if line.startswith("  sha256 ") else line
              for line in text.splitlines()]
-    (tap / "Casks/yomibento.rb").write_text("\n".join(lines) + "\n")
+    (tap / "Casks/ukiwa.rb").write_text("\n".join(lines) + "\n")
     sh("git", "init", "-q", tap)
 
 
@@ -65,9 +65,9 @@ def install(installer=None):
         return folder
     if sys.platform == "darwin":
         cask()
-        room = Path("/opt/homebrew/Caskroom/yomibento")
+        room = Path("/opt/homebrew/Caskroom/ukiwa")
         # The second time it is taken away and installed again, as in an update.
-        said = sh("brew", "reinstall" if room.exists() else "install", "--cask", "betoweber/yomibento/yomibento", stderr=subprocess.PIPE, text=True).stderr
+        said = sh("brew", "reinstall" if room.exists() else "install", "--cask", "betoweber/ukiwa/ukiwa", stderr=subprocess.PIPE, text=True).stderr
         print(said)
         assert "deprecated" not in said, "Homebrew will stop accepting something in the cask"
         return next(room.glob("*/yomibento"))
@@ -83,7 +83,7 @@ def remove(folder):
                 break
             time.sleep(1)
     elif sys.platform == "darwin":
-        sh("brew", "uninstall", "--cask", "yomibento")
+        sh("brew", "uninstall", "--cask", "ukiwa")
     else:
         one_line("--remove")
 

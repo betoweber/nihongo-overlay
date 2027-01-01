@@ -37,8 +37,8 @@ jobs:
       - name: Check
         run: |
           (cd dist && sha256sum -c ./*.sha256)
-          grep -q "sha256 \"$(cut -d' ' -f1 dist/Ukiwa-macos-arm64-app.tar.gz.sha256)\"" Casks/yomibento.rb ||
-            { echo "Casks/yomibento.rb has another checksum: make the tag with packaging/release.sh"; exit 1; }
+          grep -q "sha256 \"$(cut -d' ' -f1 dist/Ukiwa-macos-arm64-app.tar.gz.sha256)\"" Casks/ukiwa.rb ||
+            { echo "Casks/ukiwa.rb has another checksum: make the tag with packaging/release.sh"; exit 1; }
           [ "v$(cat packaging/version.txt)" = "$GITHUB_REF_NAME" ]
       # GitHub shows a checksum beside each file; install.py reads those of its own archives, and site/install.sh the AppImage's.
       - run: rm dist/Ukiwa-Setup-*.sha256 dist/Ukiwa-macos-*.sha256

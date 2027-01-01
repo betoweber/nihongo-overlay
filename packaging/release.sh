@@ -38,13 +38,13 @@ trap 'rm -rf "$temporary"' EXIT
 gh run download "$run" --name yomibento-macos --dir "$temporary"
 sum=$(cut -d' ' -f1 "$temporary/Ukiwa-macos-arm64-app.tar.gz.sha256")
 if [ "${1:-}" = --homebrew ]; then
-    sed -i.old -e "s/^  version .*/  version \"${tag#v}\"/" -e "s/^  sha256 .*/  sha256 \"$sum\"/" Casks/yomibento.rb
-    rm Casks/yomibento.rb.old
-    git diff --quiet || git commit -qm "Homebrew: $tag" Casks/yomibento.rb
+    sed -i.old -e "s/^  version .*/  version \"${tag#v}\"/" -e "s/^  sha256 .*/  sha256 \"$sum\"/" Casks/*.rb
+    rm Casks/*.old
+    git diff --quiet || git commit -qm "Homebrew: $tag" Casks
     exit
 fi
 git fetch -q origin main
 [ "$(git rev-parse HEAD)" = "$(git rev-parse origin/main)" ] || { echo "Do this on main, after the merge." >&2; exit 1; }
-grep -q "sha256 \"$sum\"" Casks/yomibento.rb || { echo "The cask has another checksum: first a pull request with release.sh --homebrew." >&2; exit 1; }
+[ "$(grep -l "sha256 \"$sum\"" Casks/*.rb | wc -l)" -eq 2 ] || { echo "The cask has another checksum: first a pull request with release.sh --homebrew." >&2; exit 1; }
 git tag "$tag"
 git push origin "$tag"

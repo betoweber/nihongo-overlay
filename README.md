@@ -49,7 +49,7 @@ Until version 0.2.3 it was called Yomibento. It updates itself as before and kee
 - **As much help as you want.** Romaji, only kana, only on words you don't know yet, or none. The translation can wait until you ask.
 - **Hear it.** A natural Japanese voice says the word, without internet.
 - **One click saves a word**, together with the line it came from.
-- **Light.** It weighs almost nothing until you press the shortcut. It can also pause an offline game while you read.
+- **Light.** It weighs almost nothing until you press the shortcut. It can also pause an offline game while you read, if you say yes in that game.
 
 ### When you study
 
@@ -76,13 +76,13 @@ and translate with.
 | macOS 15 or newer on Apple silicon (M1 and later) | with [Homebrew](https://brew.sh), the two lines below in Terminal | the Applications folder in your home folder |
 
 ```sh
-brew tap betoweber/yomibento https://github.com/betoweber/yomibento
-brew install --cask yomibento
+brew tap betoweber/ukiwa https://github.com/betoweber/yomibento
+brew install --cask ukiwa
 ```
 
 Study looks for a new version once a day and can install it for you, right away or whenever you close it: **Settings → 更新 New versions**,
 where you can also turn that off. To remove Ukiwa, use Windows' Settings, open the AppImage again or
-run `brew uninstall --cask yomibento`. Your words stay on the computer.
+run `brew uninstall --cask ukiwa`. Your words stay on the computer.
 
 Linux has to be recent: Ubuntu 24.04, Debian 13, Fedora 39, current SteamOS or newer.
 
@@ -124,7 +124,8 @@ The Overlay's settings are in the **⋯** menu of the strip. You can also open *
 its settings, for Study and for closing it. The shortcut and what starts with the computer are in Study's settings too.
 
 Close it before you play online. It injects nothing into the game and never reads its memory, but anti-cheat programs may dislike any
-window on top. Pausing the game is optional, off at first, and also only for offline games.
+window on top. Pausing the game is optional and off at first. Turned on, it asks once in each game, and a game is paused only if you
+said yes there.
 
 ## Your data
 

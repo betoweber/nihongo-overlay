@@ -6,6 +6,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.3.0] - 2027-01-01
+
 ### Added
 
 - **A page to download Ukiwa from,** in English and Portuguese: what it does, step by step, in the theme you choose, with a strip you can try. It asks nothing of other sites and keeps nothing about you.
@@ -143,7 +145,8 @@ Version 0.1.0 cannot update itself: install this one by hand, one last time. You
 
 The first version: the Overlay, which reads the screen and explains Japanese over any game or window, and Yomibento Study, which keeps your words and helps you remember them. For Windows, Linux and macOS.
 
-[Unreleased]: https://github.com/betoweber/yomibento/compare/v0.2.3...HEAD
+[Unreleased]: https://github.com/betoweber/yomibento/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/betoweber/yomibento/compare/v0.2.3...v0.3.0
 [0.2.3]: https://github.com/betoweber/yomibento/compare/v0.2.2...v0.2.3
 [0.2.2]: https://github.com/betoweber/yomibento/compare/v0.2.1...v0.2.2
 [0.2.1]: https://github.com/betoweber/yomibento/compare/v0.2.0...v0.2.1

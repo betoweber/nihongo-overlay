@@ -8,7 +8,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- **A page to download Ukiwa from,** in English and Portuguese: what it does, step by step, in the theme you choose, with a strip you can try. It asks nothing of other sites and keeps nothing about you.
 - **A short introduction** for whoever opens Ukiwa for the first time: what it is, how much help you want, and the first word, read from a test line with the real shortcut and saved. Study and the overlay open together, in the language of your computer. You can choose the theme, light or dark, from the first screen, and skip the rest at any time. Whoever already used Study does not see it.
+- **One line installs Ukiwa on Linux,** from a terminal and without an administrator's password. It fetches the same AppImage as the download button, checks that it arrived whole and has it install itself. Run it again to update; with `--remove` it takes Ukiwa away and leaves your words.
 
 ### Changed
 

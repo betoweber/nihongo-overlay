@@ -136,6 +136,21 @@ installed beside the model.
 The letters of the titles in Study are Fredoka, <https://github.com/hafontia/Fredoka-One>, under the SIL Open Font License,
 Version 1.1. The full text is in `yomibento/web/fredoka-licence.txt`.
 
+## Noto Sans CJK
+
+The Japanese letters of the download page, `site/jp-400.woff2` and `site/jp-700.woff2`, are Noto Sans CJK JP,
+<https://github.com/notofonts/noto-cjk>, © 2014-2021 Adobe, under the SIL Open Font License, Version 1.1.
+Change: only the letters which the page uses were kept. The full text is in `site/fonts-licence.txt`.
+
+## Logos of the systems
+
+The download page marks its buttons with the logos of Windows, Linux (the penguin Tux) and Apple, drawn in one colour.
+The drawings in `site/src/logos/` are from Simple Icons 11.0.0, <https://github.com/simple-icons/simple-icons>, which gives
+them under CC0 1.0. That covers the drawings, not the marks: Windows is a trademark of Microsoft, the Apple logo is a
+trademark of Apple Inc., and Linux is a registered trademark of Linus Torvalds; Tux was drawn by Larry Ewing
+(lewing@isc.tamu.edu) with The GIMP. They only say for which system a download is. Ukiwa has no connection with their
+owners, who neither made nor approved it.
+
 ## Sounds of the kana
 
 `yomibento/web/audio/` has the 104 kana as recorded by Fukujinzuke for Lingua Libre,

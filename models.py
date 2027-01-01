@@ -246,7 +246,7 @@ def reading(data):
 
 def translation(data, program):
     folder = data / "models/sugoi"
-    print("Sugoi V4's licence allows only non-commercial research use: https://huggingface.co/entai2965/sugoi-v4-ja-en-ctranslate2")
+    print("Sugoi V4's terms allow research only, not commercial use: https://huggingface.co/entai2965/sugoi-v4-ja-en-ctranslate2/blob/main/LICENSE")
     for sha, name in (("f028708b8b8b137b68b5196d38a76c43871945a77f041def5b9c2965ec49943a", "LICENSE"),
                       ("3e732fbc16f7155d1354f96e746092f95f290d6b0a0cac56e9e4a1dd7ddb13d2", "config.json"),
                       ("1ae20a6f46611cfd6766fc9dd289747ec835aebbc27a161c1ab4bd311912af4c", "source_vocabulary.json"),

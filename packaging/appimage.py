@@ -29,7 +29,7 @@ PORTUGUESE = {
     "Install": "Instalar", "Update": "Atualizar", "Try again": "Tentar de novo", "Remove": "Remover", "Keep": "Manter", "Close": "Fechar",
     "Open the overlay": "Abrir o overlay", "Open Study": "Abrir o Study",
     "Automatic translation": "Tradução automática",
-    "Downloads about 1 GB, keeps 270 MB.\nFor non-commercial use only.": "Baixa cerca de 1 GB e guarda 270 MB.\nSó para uso não comercial.",
+    "Downloads about 1 GB, keeps 270 MB.\nFor research only, not commercial use.": "Baixa cerca de 1 GB e guarda 270 MB.\nSó para pesquisa, sem uso comercial.",
     "Preparing…": "Preparando…", "Downloading…": "Baixando…", "Almost there…": "Quase pronto…", "Removing…": "Removendo…",
     "Ready. It is also in your application menu.": "Pronto. Ele também está no menu de aplicativos.",
     "Removed. Your words are still saved.": "Removido. As suas palavras continuam salvas.",
@@ -163,7 +163,7 @@ class Window:
             self.canvas.create_line(*(v * self.k for v in (67, 312, 72, 318, 81, 306)), fill=self.ON_ACCENT, width=3 * self.k,
                                     capstyle="round", joinstyle="round", tags="option")
         self.text(290, self.say("Automatic translation"), 16, x=104, anchor="w")
-        self.text(326, self.say("Downloads about 1 GB, keeps 270 MB.\nFor non-commercial use only."), 13, self.SOFT, x=104, anchor="w")
+        self.text(326, self.say("Downloads about 1 GB, keeps 270 MB.\nFor research only, not commercial use."), 13, self.SOFT, x=104, anchor="w")
         # The words of the option belong to it as well.
         for item in self.canvas.find_enclosed(*(v * self.k for v in (36, 264, 424, 360))):
             self.canvas.addtag_withtag("option", item)

@@ -33,5 +33,6 @@ cask "yomibento" do
   caveats <<~EOS
     Yomibento and Yomibento Study are in the Applications folder of your home.
     The first time, macOS asks to let Yomibento record the screen: allow it and open it again.
+    The automatic translation is for research only, not commercial use.
   EOS
 end

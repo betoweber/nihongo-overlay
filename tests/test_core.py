@@ -920,7 +920,8 @@ class Portuguese(unittest.TestCase):
 
     # Text in the code that is not to be translated: names, and a list of romaji.
     AS_IT_IS = {"Yomibento Study", "X-Yomibento", "Content-Type", "English", "Português (Brasil)",
-                "ky sh ch ny hy my ry gy j by py", "result error", "Ctrl", "Alt", "Shift", "Meta"}
+                "ky sh ch ny hy my ry gy j by py", "result error", "Ctrl", "Alt", "Shift", "Meta",
+                "JMdict", "Tatoeba", "CC BY 2.0 FR", "CC BY-SA 4.0", "CC BY 3.0", "PaddleOCR", "Kellenok", "Sugoi V4", "Koniwa", "Kokoro-82M"}
 
     @classmethod
     def setUpClass(cls):
@@ -958,7 +959,7 @@ class Portuguese(unittest.TestCase):
         for n, (kind, text) in enumerate(found):
             if n in marked:
                 cls.marked.add(json.loads(f'"{text}"'))
-            elif kind in ("string", "template") and re.search(
+            elif kind in ("string", "template") and not text.startswith("https://") and re.search(
                     r"[A-Z][a-z]|[A-Za-z]{2,}[.…?!]( |$)|[A-Za-z]{2,},? [A-Za-z]{2,}", text.replace("{}", " ")):
                 before = [t for _, t in found[max(0, n - 3):n]]
                 # A class, a selector, the name of an attribute, of a key or of a route.

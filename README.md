@@ -174,11 +174,21 @@ release, or when asked: `gh workflow run checks.yml --ref BRANCH`. A `v*` tag pu
 
 ## Licence and credits
 
-The code is MIT ([LICENSE](LICENSE)). What the installer downloads has licences of its own: the Sugoi V4 translation model
-(**non-commercial use only**), PP-OCRv6 (Apache 2.0, PaddleOCR, and
-[its manga-trained models](https://huggingface.co/Kellenok/PP-OCRv6_manga) by Kellenok), Kokoro-82M for offline Japanese word pronunciation (Apache 2.0),
-isolated kana recordings from [just-gojuon](https://github.com/veardk/just-gojuon) (MIT), and the JMdict and KANJIDIC2 dictionaries
-(CC BY-SA 4.0, EDRDG), from [jmdict-simplified](https://github.com/scriptin/jmdict-simplified).
+The code is MIT ([LICENSE](LICENSE)). What comes with it or is downloaded has licences of its own:
+
+- **Automatic translation**: the Sugoi V4 model by MingShiba, which the installers for Windows and Linux let you leave out. Its
+  [terms](https://huggingface.co/entai2965/sugoi-v4-ja-en-ctranslate2/blob/main/LICENSE) allow **research only, not commercial use**.
+- **Dictionaries**: [JMdict](https://www.edrdg.org/wiki/index.php/JMdict-EDICT_Dictionary_Project) and
+  [KANJIDIC2](https://www.edrdg.org/wiki/index.php/KANJIDIC_Project), the property of the
+  [Electronic Dictionary Research and Development Group](https://www.edrdg.org/), used in conformance with the Group's
+  [licence](https://www.edrdg.org/edrdg/licence.html) (CC BY-SA 4.0), from [jmdict-simplified](https://github.com/scriptin/jmdict-simplified).
+  The example words for the kana, `kana-words.json`, come from JMdict and are [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) too.
+- **Example sentences**: the contributors of [Tatoeba](https://tatoeba.org) ([CC BY 2.0 FR](https://creativecommons.org/licenses/by/2.0/fr/)).
+- **Voice**: [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M) by hexgrad (Apache 2.0). Four of its Japanese voices learned from recordings of
+  [Koniwa](https://github.com/koniwa/koniwa) ([CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)).
+- **Sounds of the kana**: [just-gojuon](https://github.com/veardk/just-gojuon) (MIT).
+- **Text recognition**: PP-OCRv6 by [PaddleOCR](https://github.com/PaddlePaddle/PaddleOCR), and
+  [the same trained on comics](https://huggingface.co/Kellenok/PP-OCRv6_manga) by Kellenok (both Apache 2.0).
 
 The Overlay splits sentences into words with [Kuromoji](https://github.com/atilika/kuromoji), in the Blood version by
 [Jisho Lens](https://github.com/elianiva/jisho-lens), whose steps of a conjugated word it shows too (with the rules of

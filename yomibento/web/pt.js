@@ -205,6 +205,8 @@ export default {
   "PP-OCRv6 by PaddleOCR, and the same trained on comics by Kellenok, both Apache 2.0.": "PP-OCRv6, do PaddleOCR, e o mesmo treinado em quadrinhos por Kellenok, ambos Apache 2.0.",
   "Sugoi V4 by MingShiba. Its terms allow research only, not commercial use.": "Sugoi V4, de MingShiba. Os termos dele só permitem pesquisa, sem uso comercial.",
   "Example sentences": "Frases de exemplo",
+  "Sounds of the kana": "Sons dos kana",
+  "Recorded by Fukujinzuke for Lingua Libre, CC BY 4.0. We cut the silence, made the volume even and saved them as MP3.": "Gravados por Fukujinzuke para o Lingua Libre, CC BY 4.0. Cortamos o silêncio, igualamos o volume e salvamos em MP3.",
   "Review schedule": "Agenda de revisão",
   "FSRS (py-fsrs), MIT.": "FSRS (py-fsrs), MIT.",
   "Overlay": "Overlay",

@@ -921,7 +921,7 @@ class Portuguese(unittest.TestCase):
     # Text in the code that is not to be translated: names, and a list of romaji.
     AS_IT_IS = {"Yomibento Study", "X-Yomibento", "Content-Type", "English", "Português (Brasil)",
                 "ky sh ch ny hy my ry gy j by py", "result error", "Ctrl", "Alt", "Shift", "Meta",
-                "Wikimedia Commons", "CC BY 4.0", "JMdict", "Tatoeba", "CC BY 2.0 FR", "CC BY-SA 4.0", "CC BY 3.0", "PaddleOCR", "Kellenok", "Sugoi V4", "Koniwa", "Kokoro-82M"}
+                "Wikimedia Commons", "CC BY 4.0", "JMdict", "Tatoeba", "CC BY 2.0 FR", "CC BY-SA 4.0", "CC BY 3.0", "PaddleOCR", "Kellenok", "Sugoi V4", "Koniwa", "Kokoro-82M", "GNU AGPL 3.0"}
 
     @classmethod
     def setUpClass(cls):
@@ -1106,6 +1106,21 @@ class Sounds(unittest.TestCase):
         credit = (config.WEB / "audio/CREDITS.txt").read_text("utf-8")
         for part in ("Fukujinzuke", "https://commons.wikimedia.org/wiki/", "https://creativecommons.org/licenses/by/4.0/", "Changes"):
             self.assertIn(part, credit)
+
+
+class Licence(unittest.TestCase):
+    """The licence goes along with every package, and Study says where the source is."""
+
+    def test_every_package_has_the_terms(self):
+        root = Path(config.__file__).parents[1]
+        text = (root / "LICENSE").read_text("utf-8")
+        self.assertEqual(hashlib.sha256(text.encode()).hexdigest(), "0d96a4ff68ad6d4b6f1f30f713b18d5184912ba8dd389f86aa7710db079abcb0",
+                         "not the text of https://www.gnu.org/licenses/agpl-3.0.txt")
+        for file in ("packaging/bundle.py", "overlay/pack.sh", "deploy/Dockerfile", ".github/workflows/release.yml"):
+            for name in ("LICENSE", "ADDITIONAL-TERMS.md", "TRADEMARKS.md"):
+                self.assertIn(name, (root / file).read_text("utf-8"), file)
+                self.assertTrue((root / name).is_file(), name)
+        self.assertIn('[msg("Source code"), "https://github.com/', (config.WEB / "settings.js").read_text("utf-8"))
 
 
 class Themes(unittest.TestCase):

@@ -68,7 +68,7 @@ def python(target):
 
 def fill(folder):
     python(folder)
-    for name in ("install.py", "models.py", "requirements.txt", "LICENSE", "overlay/native/icon.ico", "overlay/native/icon.icns",
+    for name in ("install.py", "models.py", "requirements.txt", "LICENSE", "ADDITIONAL-TERMS.md", "TRADEMARKS.md", "overlay/native/icon.ico", "overlay/native/icon.icns",
                  "packaging/appimage.py", "packaging/homebrew.sh", "packaging/icon.png", "third_party/jisho/core/tools/pack_ipadic.py"):
         (folder / name).parent.mkdir(parents=True, exist_ok=True)
         shutil.copy(ROOT / name, folder / name)

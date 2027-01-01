@@ -30,7 +30,9 @@ const SOURCES = [
     ["PaddleOCR", "https://github.com/PaddlePaddle/PaddleOCR"], ["Kellenok", "https://huggingface.co/Kellenok/PP-OCRv6_manga"]],
   [msg("Automatic translation"), msg("Sugoi V4 by MingShiba. Its terms allow research only, not commercial use."),
     ["Sugoi V4", "https://huggingface.co/entai2965/sugoi-v4-ja-en-ctranslate2/blob/main/LICENSE"]],
-  [msg("This app"), msg("MIT licence. Readings and automatic translations are worked out by the computer and can be wrong.")],
+  // Whoever lets other people use a modified copy puts the address of its own source here, as the licence asks.
+  [msg("This app"), msg("Free software, GNU AGPL 3.0 or later. Readings and automatic translations are worked out by the computer and can be wrong."),
+    [msg("Source code"), "https://github.com/betoweber/yomibento"], ["GNU AGPL 3.0", "https://www.gnu.org/licenses/agpl-3.0.html"]],
 ];
 // Each language under its own name, whatever the page speaks.
 const LANGUAGES = [["en", "English", "en"], ["pt", "Português (Brasil)", "pt-BR"]];
@@ -274,7 +276,7 @@ export default async function settings(box, app) {
           el("a", { class: "button", href: "/api/export/json", download: "yomibento-backup.json" }, t("Full backup")),
           el("button", { onclick: () => file.click() }, t("Restore a backup")), file)),
       section(t("Sources"), "出典", el("dl", { class: "sources" }, SOURCES.map(([name, text, ...links]) => [el("dt", {}, t(name)),
-        el("dd", {}, t(text), links.map(([label, href], i) => [i ? " · " : " ", el("a", { href, target: "_blank", rel: "noopener" }, label)]).flat())]).flat())),
+        el("dd", {}, t(text), links.map(([label, href], i) => [i ? " · " : " ", el("a", { href, target: "_blank", rel: "noopener" }, t(label))]).flat())]).flat())),
     ].filter(Boolean));
     controls()[focused]?.focus({ preventScroll: true });
     if (scrollY !== at) scrollTo({ top: at, behavior: "instant" });

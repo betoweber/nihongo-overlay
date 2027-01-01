@@ -115,11 +115,36 @@ test "clicks land on what was drawn, also scrolled" {
 
 test "settings keep their defaults for what is missing or broken" {
     let s = settings_from(r#"{"reading":"kana","extra":1}"#)
-    assert s.reading == "kana" && s.translation == "show" && s.read_key == "Ctrl+Alt+J"
+    assert s.reading == "kana" && s.translation == "show" && s.read_key == "Shift+F8" && !s.offered
     assert settings_from("{oops").reading == "romaji"
     // The three that Study asks for with its levels (yomibento/startup.py).
     for id in ["romaji", "kana", "none"] { assert has_reading(id) }
     assert !has_reading("") && !has_reading("neon")
+}
+
+test "the same text closes the strip, and another one is read" {
+    assert same_text("勇者よ、この村を\n救ってくれないか。", "勇者よ この村を救ってくれないか")
+    assert same_text("", "") && !same_text("", "はい") && !same_text("はい", "")
+    // A short text with one letter more or less is another text.
+    assert !same_text("はい", "いい") && !same_text("はい。", "はいは。") && !same_text("１まい", "２まい")
+    // One letter in a long one is the reader's.
+    assert same_text("この先は危ないから、気をつけて進むんだよ。", "この先は危ないから、気をつけて進むんたよ。")
+    assert !same_text("この先は危ないから、気をつけて進むんだよ。", "この先は安全だから、安心して進むんだよ。")
+}
+
+test "a notice about the shortcut has its own buttons" {
+    provide { FreeType, Native, std.Unsafe } {
+        let fonts = Fonts.fake()
+        let v = View.new()
+        v.show_message(.Notice, "x")
+        v.ask = .Offer
+        let offer = layout(v, mut fonts, 1.0, 1800, .None)
+        assert offer.hits.len() == 2 && offer.hits[0].act == .Switch && offer.hits[1].act == .Close
+        v.ask = .Taken
+        let taken = layout(v, mut fonts, 1.0, 1800, .None)
+        assert taken.hits.len() == 1 && taken.hits[0].act == .Key(0)
+        assert v.act(.Key(0)) is .Listen && v.act(.Switch) is .Switch
+    }
 }
 
 test "saved words and which are known" {
@@ -197,7 +222,7 @@ test "the text's place in the picture becomes a place on the monitor" {
 }
 
 test "the start notice names a key only where one will work" {
-    assert welcome(true, true, false, "Ctrl+Alt+J").contains("Press Ctrl+Alt+J")
+    assert welcome(true, true, false, "Shift+F8").contains("Press Shift + F8")
     assert welcome(false, false, true, "Ctrl+Alt+J").contains("Press")
     assert welcome(false, false, false, "Ctrl+Alt+J").contains("bind the command “yomibento toggle”")
     assert welcome(false, true, true, "Ctrl+Alt+J").contains("bind the command “yomibento toggle”")

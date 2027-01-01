@@ -250,6 +250,11 @@ priv fn Page.close(mut g: Page, x: i64, y: i64) {
 priv fn notice_buttons(v: View) -> Vec<(str, Act)> {
     // Perhaps there was something to read.
     if v.phase == .Failed { return if v.message == NOTHING { [("Report a problem  報告", .Report)] } else { [] } }
+    match v.ask {
+        .Offer => return [("Use it  使う", .Switch), ("Keep ${spaced(OLD_KEY)}", .Close)]
+        .Taken => return [("Choose another  変更", .Key(0))]
+        .Nothing => {}
+    }
     let out: Vec<(str, Act)> = [("Settings  設定", .Settings), ("Open Study  勉強", .Study)]
     if v.off_button { out.push(("Quit Ukiwa  終了", .Off)) }
     move out
@@ -281,7 +286,7 @@ priv fn Page.message(mut g: Page, v: View, mut fonts: Fonts) needs { Letters } {
                 at = x
                 g.y += g.p(40)
             }
-            let (fill, ink) = if b.1 == .Settings { (g.c.primary, g.c.on_primary) } else { (g.c.card, if b.1 == .Off { g.c.verb } else { g.c.ink }) }
+            let (fill, ink) = if b.1 == .Settings || b.1 == .Switch || b.1 is .Key(_) { (g.c.primary, g.c.on_primary) } else { (g.c.card, if b.1 == .Off { g.c.verb } else { g.c.ink }) }
             at += g.button(mut fonts, at, g.y, g.say(b.0), fill, ink, b.1) + g.p(8)
         }
         g.y += g.p(32)

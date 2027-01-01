@@ -4,9 +4,9 @@ namespace yomibento.overlay
 priv const HELP: str = "yomibento          start in the background
 yomibento background   the same, without the greeting
 yomibento read     read the Japanese on screen
-yomibento toggle   read, or close the strip
+yomibento toggle   read, or close the strip when its text is still the one on screen
 yomibento settings open the settings
-yomibento key [Ctrl+Alt+J]    say what the shortcut is, or change it
+yomibento key [Shift+F8]    say what the shortcut is, or change it
 yomibento startup [on|off]    whether it starts with the computer
 yomibento reading [romaji|kana|unknown|none]    what stands beside the words
 yomibento quit     close the program
@@ -113,23 +113,20 @@ priv fn run() -> u8 needs { Host, std.sys.Stdio } {
     }
     fonts.free()
     if std.os.target() is .Linux { std.sys.Process.ignore_sigpipe() }
-    let app = App { stage: move stage, seen: Monitor { name: "", area: Area { x: 0, y: 0, w: 1280, h: 720 } }, view: View.new(), fonts: move fonts, data: data_dir(), worker: Worker.new(), spot: .None, away: .None, centre: .None, right: .None, left: .None, grip: .None, marked: .None, board: .None, anim_canvas: .None, debounce: Debounce.new(), game: Game.running() }
+    let app = App { stage: move stage, seen: Monitor { name: "", area: Area { x: 0, y: 0, w: 1280, h: 720 } }, view: View.new(), fonts: move fonts, data: data_dir(), worker: Worker.new(), spot: .None, away: .None, centre: .None, right: .None, left: .None, grip: .None, marked: .None, board: .None, anim_canvas: .None, was: .None, debounce: Debounce.new(), game: Game.running() }
     let desktop = std.sys.Env.var("XDG_CURRENT_DESKTOP") ?? ""
     // The installer sets the shortcuts up in these two.
     app.keeper = keeper(desktop)
     app.listens = who_listens(app.keeper)
-    let own = app.listens == .Desktop
     let session = yomibento.desktop.current_session()
-    let wayland = (std.os.target() is .Linux) && (session == .KdeWayland || session == .OtherWayland)
     app.load_settings()
     if word.is_empty() {
-        let grabbed = app.keys.contains(0)
-        let text = welcome(own, wayland, grabbed, if own { app.keeper.key() ?? app.settings.read_key.clone() } else { app.settings.read_key.clone() })
         // A desktop that asks whether we may see the screen does so now and not in the middle of a game.
         if (std.os.target() is .Linux) && session == .OtherWayland { let _ = capture("", "${runtime_dir()}/yomibento-0.rgba"); remove_file("${runtime_dir()}/yomibento-0.rgba") }
-        app.notice(text, false, if own || !wayland && grabbed { 6 } else { 12 })
+        app.greet(false)
     }
-    else if word != "background" { app.command(word) }
+    else if word == "background" { app.greet(true) }
+    else { app.command(word) }
     while !app.quit {
         for what in app.stage.wait(app.worker.fd(), app.patience()) { if !app.quit { app.happened(what) } }
         app.tick()
@@ -181,10 +178,14 @@ priv fn ask_or_change(what: str, to: str) -> u8 needs { Host, std.sys.Stdio } {
             if whole.is_empty() || listens == .Unbound { done = false }
             else if listens == .Desktop {
                 done = k.change(whole)
+                let next = s.clone()
+                next.offered = true
+                if done { let _ = save_settings(data_dir(), s, next, 0) }
                 let _ = send_command(socket, "reload")
             } else {
                 let next = s.clone()
                 next.read_key = whole.clone()
+                next.offered = true
                 done = save_settings(data_dir(), s, next, 0)
                 // The running overlay takes the key, or puts the old one back.
                 if done && send_command(socket, "reload") { std.sys.Clock.sleep(std.time.millis(400)) }

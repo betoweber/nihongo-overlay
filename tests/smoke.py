@@ -16,7 +16,8 @@ sys.path.insert(0, str(HERE.parent.parent))
 from yomibento import config  # noqa: E402
 
 LINE = "この先は危ないから、気をつけて。"
-SHORTCUT = {"win32": (0x11, 0x12, 0x4A), "linux": "ctrl+alt+j"}.get(sys.platform)
+NEXT = "あの山の上に、古いお城があります。"
+SHORTCUT = {"win32": (0x10, 0x77), "linux": "shift+F8"}.get(sys.platform)
 
 
 def game(heart):
@@ -27,9 +28,12 @@ def game(heart):
     root.configure(bg="#201018")
     root.attributes("-fullscreen", True)
     family = {"win32": "Yu Gothic", "darwin": "Hiragino Sans"}.get(sys.platform, "Noto Sans CJK JP")
-    tkinter.Label(root, text=LINE, font=(family, 30), bg="#201018", fg="white").pack(pady=120)
+    said = tkinter.Label(root, text=LINE, font=(family, 30), bg="#201018", fg="white")
+    said.pack(pady=120)
 
     def beat(n=0):
+        if heart.with_name("next").exists():
+            said["text"] = NEXT
         heart.write_text(str(n))
         root.after(100, beat, n + 1)
     root.lift()
@@ -48,7 +52,7 @@ def press():
         for k in reversed(SHORTCUT):
             ctypes.windll.user32.keybd_event(k, 0, 2, 0)
     elif sys.platform == "darwin":
-        subprocess.run(["osascript", "-e", 'tell application "System Events" to key code 38 using {control down, option down}'], check=True, timeout=30)
+        subprocess.run(["osascript", "-e", 'tell application "System Events" to key code 100 using {shift down}'], check=True, timeout=30)
     else:
         subprocess.run(["xdotool", "key", SHORTCUT], check=True)
 
@@ -143,19 +147,34 @@ def main():
         (out / "now.png").replace(out / "2-line.png")
         check(f"the strip is on screen ({full:.0%})", full > 0.08)
         check("the game is paused", not alive())
+        # The same text is still there, so the shortcut closes the strip, and without stopping the game again.
         subprocess.run([program, "toggle"], timeout=20)
         time.sleep(0.6)
         check("the strip goes", strip() < 0.02)
-        (out / "now.png").unlink(missing_ok=True)
         check("the game goes on", alive())
+        time.sleep(6)
+        check("and stays away", strip() < 0.02)
+        (out / "now.png").unlink(missing_ok=True)
         # Study gets the line when the strip closes.
         line = until("no line was kept", 5, lines)[-1]
         print("      ", line["text"], "|", line["translation"])
         check("the text", line["text"] == LINE)
         check("the translation", "careful" in line["translation"].lower())
+        # With another text on the screen, the open strip reads that one.
+        subprocess.run([program, "read"], timeout=20)
+        until("no line was read", 25, lambda: strip() > 0.08)
+        time.sleep(6)
+        heart.with_name("next").touch()
+        check("paused", not alive())
+        subprocess.run([program, "toggle"], timeout=20)
+        time.sleep(12)
+        check("the strip is there for the new text", strip() > 0.08)
+        (out / "now.png").replace(out / "3-next.png")
+        subprocess.run([program, "toggle"], timeout=20)
+        until("the new text was not kept", 20, lambda: lines()[-1]["text"] == NEXT)
         subprocess.run([program, "settings"], timeout=20)
         time.sleep(0.8)
-        picture("3-settings")
+        picture("4-settings")
         subprocess.run([program, "read"], timeout=20)
         time.sleep(2)
         check("paused again", not alive())

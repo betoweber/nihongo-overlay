@@ -9,6 +9,7 @@ The overlay comes from dist/ if you built it (overlay/build.sh), otherwise from 
 The ready-made packages (packaging/) run this file too, with a Python of their own in python/.
 """
 import ast
+import json
 import os
 import re
 import shutil
@@ -50,7 +51,8 @@ PACKED, OVERLAY_PARTS = {
 RELEASE = "https://github.com/betoweber/yomibento/releases/latest/download/" + PACKED
 APPS = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local/share") / "applications"
 ENTRIES = ["yomibento-study", "yomibento", "yomibento-read", "yomibento-toggle"]
-SHORTCUTS = [("toggle", "Ukiwa: capture text or close", "Ctrl+Alt+J")]
+KEY, KEY_BEFORE = "Shift+F8", "Ctrl+Alt+J"  # the second until 0.3.0: whoever has it keeps it, and the overlay offers the new one once
+SHORTCUTS = [("toggle", "Ukiwa: capture text or close", KEY)]
 BUNDLED = (HERE / "python").is_dir()
 BUNDLE = "io.github.betoweber.yomibento"
 
@@ -176,6 +178,25 @@ def stop_starting():
             entry.unlink()
 
 
+def first_key():
+    """Which shortcut a new overlay listens for, where it does so itself. One that was already here keeps the old one."""
+    file = DATA / "overlay.json"
+    try:
+        kept = json.loads(file.read_text("utf-8"))
+    except (OSError, ValueError):
+        kept = {}
+    if "read_key" not in kept:
+        here = OVERLAY.is_file() or (DATA / "models/ocr").is_dir()
+        file.write_text(json.dumps(kept | {"read_key": KEY_BEFORE if here else KEY}), "utf-8")
+
+
+def plasma_key(verb, key):
+    """Plasma takes the shortcut from the menu entry until another one is chosen: an entry that is ours keeps its own."""
+    entry = APPS / f"yomibento-{verb}.desktop"
+    found = re.search(r"^X-KDE-Shortcuts=(.+)$", entry.read_text("utf-8"), re.M) if our_entry(entry) else None
+    return found[1] if found else key
+
+
 def gnome_key(keys):
     """`Ctrl+Alt+J` as GNOME writes it: `<Ctrl><Alt>j`, like gtk_key in overlay/keys.blood."""
     *held, key = keys.split("+")
@@ -281,6 +302,7 @@ def install_overlay(translation):
 
 
 def launchers():
+    shortcuts = [(verb, title, plasma_key(verb, key)) for verb, title, key in SHORTCUTS]
     remove_launchers()
     if sys.platform == "win32":
         script = ("$s=(New-Object -ComObject WScript.Shell).CreateShortcut($env:N_LINK);$s.TargetPath=$env:N_PROGRAM;"
@@ -325,7 +347,7 @@ def launchers():
                         f'[Desktop Action settings]\nName=Settings\nExec="{OVERLAY}" settings\n'))
         if config.plasma():
             entries += [(f"yomibento-{verb}", title, f'"{OVERLAY}" {verb}', f"NoDisplay=true\nX-KDE-Shortcuts={keys}\n{pictures}")
-                        for verb, title, keys in SHORTCUTS]
+                        for verb, title, keys in shortcuts]
         message = "Open \"Ukiwa Study\" or \"Ukiwa\" from the application menu."
         if (config.gnome() and not gnome_shortcuts(True)) or (os.environ.get("WAYLAND_DISPLAY") and not config.gnome() and not config.plasma()):
             message += "\nGive two keys to these commands in your desktop's keyboard settings: \"yomibento read\" and \"yomibento toggle\"."
@@ -405,6 +427,7 @@ def main():
             print("Pronunciation voice not installed:", error)
     if "--study" not in args:
         if models.supported():
+            first_key()
             try:
                 install_overlay("--no-translation" not in args)
             except (OSError, KeyError, tarfile.TarError, zipfile.BadZipFile, subprocess.SubprocessError) as error:

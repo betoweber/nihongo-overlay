@@ -13,17 +13,24 @@ pub enum Act {
     /// One line more or less of the text on the screen.
     More, Less,
     /// Something is wrong with this text, or with what was not read.
-    Report
+    Report,
+    /// Yes to the shortcut that is offered.
+    Switch
 }
+
+/// What a notice asks about the shortcut: the new one is offered, or somebody else has the one we want.
+@derive(Copy, Eq)
+pub enum Ask { Nothing, Offer, Taken }
 
 /// What a click asks the program to do beyond redrawing. `Keep` is for changed settings, `Listen` for
 /// the keys of a new shortcut.
-pub enum Effect { Redraw, Close, Recapture, Study, Off, Settings, Keep, Listen, Startup, Analyze(str), Save { entry: i64, word: str }, Say(str), Copy(str), Report }
+pub enum Effect { Redraw, Close, Recapture, Study, Off, Settings, Keep, Listen, Startup, Analyze(str), Save { entry: i64, word: str }, Say(str), Copy(str), Report, Switch }
 
 pub struct View {
     pub phase: Phase = .Notice
     pub message: str = ""
     pub off_button: bool = false
+    pub ask: Ask = .Nothing
     pub blocks: Vec<str> = []
     pub block: u64 = 0
     /// The blocks' numbers from the top of the screen to its bottom; empty when theirs is that order.
@@ -100,6 +107,41 @@ pub fn View.start(mut v: View) {
 pub fn View.save_failed(mut v: View, entry: i64) {
     let _ = v.saved.remove(entry)
 }
+
+/// Whether two readings of the screen found the same text. Spaces and marks do not count, and a letter in a
+/// long text may differ: a game's moving background has the reader see one differently now and then.
+pub fn same_text(a: str, b: str) -> bool {
+    let x = letters_of(a)
+    let y = letters_of(b)
+    let more = std.num.max(x.len(), y.len())
+    let may = more / 16
+    if more - std.num.min(x.len(), y.len()) > may { return false }
+    // How many letters have to change, one row at a time.
+    let row: Vec<u64> = []
+    for j in 0..y.len() + 1 { row.push(j) }
+    for i in 0..x.len() {
+        let corner = row[0]
+        row[0] = i + 1
+        for j in 0..y.len() {
+            let here = std.num.min(std.num.min(row[j], row[j + 1]) + 1, corner + if x[i] == y[j] { 0 } else { 1 })
+            corner = row[j + 1]
+            row[j + 1] = here
+        }
+    }
+    row[y.len()] <= may
+}
+
+priv fn letters_of(text: str) -> Vec<u32> {
+    let out: Vec<u32> = []
+    for c: u32 in text.chars() {
+        let kana = c >= 0x3041 && c <= 0x30FF && c != 0x30FB && !(c >= 0x3097 && c <= 0x30A0)
+        let latin = c < 128 && word_letter(c) || c >= 0xFF10 && c <= 0xFF19 || c >= 0xFF21 && c <= 0xFF3A || c >= 0xFF41 && c <= 0xFF5A
+        if kana || latin || c == 0x3005 || c >= 0x3400 && c <= 0x9FFF || c >= 0x20000 { out.push(c) }
+    }
+    move out
+}
+
+priv fn word_letter(c: u32) -> bool { c >= '0' && c <= '9' || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' }
 
 pub const NOTHING: str = "No Japanese text found on this screen."
 
@@ -304,6 +346,7 @@ priv fn View.done(mut v: View, act: Act) -> Effect {
         .Menu => v.menu = !menu
         .Study => return .Study
         .Report => return .Report
+        .Switch => return .Switch
         .Off => return .Off
         .Close => return .Close
         .Recapture => return .Recapture

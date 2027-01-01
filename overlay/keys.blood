@@ -99,6 +99,9 @@ pub fn from_gtk_key(text: str) -> str {
     written(mods, key)
 }
 
+/// A shortcut the way a sentence writes it: `Shift + F8`.
+pub fn spaced(keys: str) -> str { keys.replace("+", " + ") }
+
 /// Modifiers and a key, the way the settings write a shortcut.
 pub fn written(mods: u32, key: str) -> str {
     let out = ""

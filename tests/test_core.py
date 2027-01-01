@@ -1124,6 +1124,33 @@ class Gnome(unittest.TestCase):
             self.shortcut(keys)
             self.assertEqual(ast.literal_eval(self.kept["binding"]), written)
 
+    def test_who_had_the_overlay_keeps_the_old_key(self):
+        with tempfile.TemporaryDirectory() as folder, mock.patch.multiple(install, DATA=Path(folder), OVERLAY=Path(folder) / "bin/yomibento"):
+            file = Path(folder) / "overlay.json"
+
+            def key():
+                install.first_key()
+                return json.loads(file.read_text("utf-8"))["read_key"]
+            self.assertEqual(key(), "Shift+F8")
+            (Path(folder) / "models/ocr").mkdir(parents=True)
+            self.assertEqual(key(), "Shift+F8")  # an installation that stopped halfway and goes on
+            file.unlink()
+            self.assertEqual(key(), "Ctrl+Alt+J")
+            file.write_text('{"read_key":"F9","size":"large"}')
+            self.assertEqual(key(), "F9")
+            file.write_text('{"size":"large"}')
+            self.assertEqual(key(), "Ctrl+Alt+J")
+            self.assertEqual(json.loads(file.read_text("utf-8"))["size"], "large")
+
+    def test_plasma_keeps_the_key_of_our_entry(self):
+        with tempfile.TemporaryDirectory() as folder, mock.patch.object(install, "APPS", Path(folder)):
+            entry = Path(folder) / "yomibento-toggle.desktop"
+            self.assertEqual(install.plasma_key("toggle", "Shift+F8"), "Shift+F8")
+            entry.write_text("[Desktop Entry]\nX-KDE-Shortcuts=Ctrl+Alt+J\n")
+            self.assertEqual(install.plasma_key("toggle", "Shift+F8"), "Shift+F8")  # somebody else's
+            entry.write_text("[Desktop Entry]\nX-Yomibento=1\nX-KDE-Shortcuts=Ctrl+Alt+J\n")
+            self.assertEqual(install.plasma_key("toggle", "Shift+F8"), "Ctrl+Alt+J")
+
     def test_a_key_you_changed_stays_and_goes_with_the_program(self):
         self.shortcut("Ctrl+Alt+J")
         self.assertEqual(len(ast.literal_eval(self.kept["custom-keybindings"])), 2)

@@ -23,6 +23,7 @@ import zlib
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
+import install
 from yomibento import config, dictionary, sync, update
 from yomibento.kana import from_romaji, romaji
 from yomibento.store import Store
@@ -1015,6 +1016,45 @@ class Portuguese(unittest.TestCase):
         for english, portuguese in self.table.items():
             self.assertTrue(portuguese.strip(), english)
             self.assertLessEqual(set(re.findall(r"\{\w+\}", portuguese)), set(re.findall(r"\{\w+\}", english)), english)
+
+
+class Gnome(unittest.TestCase):
+    """The shortcut that install.py gives to GNOME, with a list that stands in for its settings."""
+
+    def setUp(self):
+        self.kept = {"custom-keybindings": "['/others/one/']"}
+
+    def gsettings(self, command, **_):
+        _, verb, where, *rest = command
+        if verb == "get":
+            return mock.Mock(stdout=self.kept[rest[0]] + "\n")
+        if verb == "set":
+            self.kept[rest[0]] = rest[1]
+        elif verb == "reset-recursively":
+            for key in ("name", "command", "binding"):
+                self.kept.pop(key)
+        return mock.Mock(stdout="")
+
+    def shortcut(self, keys, wanted=True):
+        with mock.patch.object(install.subprocess, "run", self.gsettings), \
+                mock.patch.object(install, "SHORTCUTS", [("toggle", "Yomibento", keys)]):
+            self.assertTrue(install.gnome_shortcuts(wanted))
+
+    def test_any_key(self):
+        for keys, written in {"Ctrl+Alt+J": "<Ctrl><Alt>j", "F8": "F8", "Shift+F8": "<Shift>F8", "Ctrl+F12": "<Ctrl>F12", "Alt+Shift+7": "<Alt><Shift>7",
+                              "Ctrl+space": "<Ctrl>space", "Meta+Insert": "<Super>Insert", "PageUp": "Page_Up", "Ctrl+PageDown": "<Ctrl>Page_Down"}.items():
+            self.setUp()
+            self.shortcut(keys)
+            self.assertEqual(ast.literal_eval(self.kept["binding"]), written)
+
+    def test_a_key_you_changed_stays_and_goes_with_the_program(self):
+        self.shortcut("Ctrl+Alt+J")
+        self.assertEqual(len(ast.literal_eval(self.kept["custom-keybindings"])), 2)
+        self.kept["binding"] = "'F9'"
+        self.shortcut("Ctrl+Alt+J")
+        self.assertEqual(self.kept["binding"], "'F9'")
+        self.shortcut("Ctrl+Alt+J", wanted=False)
+        self.assertEqual(self.kept, {"custom-keybindings": "['/others/one/']"})
 
 
 class Themes(unittest.TestCase):

@@ -172,6 +172,13 @@ def stop_starting():
             entry.unlink()
 
 
+def gnome_key(keys):
+    """`Ctrl+Alt+J` as GNOME writes it: `<Ctrl><Alt>j`, like gtk_key in overlay/keys.blood."""
+    *held, key = keys.split("+")
+    key = {"PageUp": "Page_Up", "PageDown": "Page_Down"}.get(key, key)
+    return "".join(f"<{'Super' if name == 'Meta' else name}>" for name in held) + (key.lower() if len(key) == 1 else key)
+
+
 def gnome_shortcuts(wanted):
     """GNOME keeps shortcuts in a list of its own. A key you changed there stays."""
     keys = "org.gnome.settings-daemon.plugins.media-keys"
@@ -188,7 +195,7 @@ def gnome_shortcuts(wanted):
                 setting("set", one, "name", repr(title))
                 setting("set", one, "command", repr(f'"{OVERLAY}" {verb}'))
                 if path not in there:
-                    setting("set", one, "binding", repr("".join(f"<{part}>" for part in key.split("+")[:-1]) + key[-1].lower()))
+                    setting("set", one, "binding", repr(gnome_key(key)))
             elif path in there:
                 setting("reset-recursively", one)
         rest = [path for path in there if not path.startswith(folder)]

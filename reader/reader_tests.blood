@@ -298,6 +298,10 @@ test "a conjugated word is taken apart one rule at a time" {
     assert up[0].form == "食べさせられた" && up[0].meaning == "was made to eat" && up[0].ending == "た" && up[0].rule == "past"
     assert up[1].meaning == "be made to eat" && up[2].meaning == "make (someone) eat"
     assert up[3].form == "食べる" && up[3].rule == "" && up[3].meaning == "eat"
+    // Who it is done for is what the step adds.
+    let kind = rungs(["negative", "do for me"], ["救ってくれない", "救ってくれる"], "救う", "to rescue (someone); to save")
+    assert kind[0].meaning == "not rescue (for me)" && kind[1].meaning == "rescue (for me)" && kind[2].meaning == "rescue"
+    assert with_rule(with_rule("teach", "have someone do"), "past") == "had (someone) teach"
     assert rungs(["(stem)"], ["食べ"], "食べる", "to eat").is_empty()
     assert with_rule("go", "past") == "went" && with_rule("study", "teiru") == "is studying" && with_rule("eat", "negative") == "not eat"
 }

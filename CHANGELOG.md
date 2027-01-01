@@ -19,6 +19,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - **The shortcut is Shift + F8 in a new installation,** two keys next to each other. Yours stays what it is if you already had the overlay, which offers the new one once (not on a Mac, where F8 is also the key for music).
 - **Pressing the shortcut again reads the next line.** With the strip open it looks at the screen once more: new text is read at once, and only when nothing changed does the strip close.
 - **Only the window in front is read.** Text in other windows beside your game no longer gets in the way. If there is nothing to read in it, a button reads the whole screen: 全画面, which is also in the strip's ⋯ menu. On Wayland outside KDE the whole screen is read, as before.
+- **保存 has a disk instead of its translation,** in the strip and everywhere in Study, and becomes ✓ 保存済み at the same size. In Study its name in your language appears when you point at it, and screen readers say it.
+- **The steps of a verb say whom it is done for:** 救ってくれる is “rescue (for me)” now, no longer the same as 救う.
 - **If another program has the shortcut, the overlay says so** when it starts, with a button to choose another.
 - **かな teaches before it asks,** for whoever wants all the help there is. Each letter is shown first, with its sound and what that sounds like, and asked only then. あいうえお comes first, then かきくけこ and so on, a row when the one before it is learned. Short words like いえ come in as soon as you know their letters.
 - **The hints for the kana are new.** They say what a letter sounds like, in English or Portuguese. The old ones, of which nobody knew who had written them, are gone.

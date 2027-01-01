@@ -91,6 +91,37 @@ pub fn Page.button(mut g: Page, mut fonts: Fonts, x: i64, y: i64, label: str, fi
     w
 }
 
+/// The button that keeps a word, a disk and 保存, or a tick and 保存済み once it is kept, ending at `right`. It is as wide
+/// in both, so that nothing moves. Answers its width.
+priv fn Page.save_button(mut g: Page, mut fonts: Fonts, right: i64, y: i64, saved: bool) -> i64 needs { Letters } {
+    let px = g.size(17)
+    let size = g.p(18)
+    let gap = g.p(6)
+    let w = size + gap + fonts.width("保存済み", px) + g.p(28)
+    let h = g.p(32)
+    let x = right - w
+    let (fill, ink) = if saved { (g.c.good, g.c.on_mark) } else { (g.c.primary, g.c.on_primary) }
+    g.fill(x, y, w, h, h / 2, fill)
+    let text = if saved { "保存済み" } else { "保存" }
+    let at = x + (w - size - gap - fonts.width(text, px)) / 2
+    let top = y + (h - size) / 2
+    let thick = std.num.max(g.p(2), 1)
+    // Lines on a square of 18.
+    let tick: Vec<(i64, i64)> = [(3, 9), (7, 13), (15, 5)]
+    let sheet: Vec<(i64, i64)> = [(2, 2), (12, 2), (16, 6), (16, 16), (2, 16), (2, 2)]
+    let shutter: Vec<(i64, i64)> = [(5, 2), (5, 6), (11, 6), (11, 2)]
+    let label: Vec<(i64, i64)> = [(5, 16), (5, 11), (13, 11), (13, 16)]
+    let drawn: Vec<Vec<(i64, i64)>> = if saved { [tick] } else { [sheet, shutter, label] }
+    for line in drawn {
+        for i in 1..line.len() {
+            g.scene.items.push(.Stroke { x0: at + size * line[i - 1].0 / 18, y0: top + size * line[i - 1].1 / 18, x1: at + size * line[i].0 / 18, y1: top + size * line[i].1 / 18, width: thick, color: ink })
+        }
+    }
+    g.bold(at + size + gap, y + g.p(22), px, ink, text)
+    g.scene.hits.push(Hit { x, y, w, h, act: .Save })
+    w
+}
+
 /// Room the corner buttons take on the right (close, menu, Study, recapture).
 priv const CORNER: i64 = 172
 
@@ -963,9 +994,7 @@ priv fn Page.heading(mut g: Page, v: View, mut fonts: Fonts, w: Word, current: u
     let entry: Option<Entry> = if current < all.len() { .Some(w.entries[all[current].0].clone()) } else { .None }
     if entry is .Some(e) {
         let saved = v.saved.contains(e.id)
-        let label = g.say(if saved { "Saved  保存済み" } else { "Save  保存" })
-        end -= name_width(mut fonts, label, g.size(15)) + g.p(32)
-        let _ = g.button(mut fonts, end, g.y, label, if saved { g.c.good } else { g.c.primary }, if saved { g.c.on_mark } else { g.c.on_primary }, .Save)
+        end -= g.save_button(mut fonts, end, g.y, saved)
         end -= g.p(12)
     }
     // The kind of word, in the colour of its mark in the sentence.

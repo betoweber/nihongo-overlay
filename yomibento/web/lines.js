@@ -1,5 +1,5 @@
 // What was read in games, newest first. The words of a line open their meaning, as in the overlay.
-import { api, art, copyButton, day, debounce, el, failed, heading, iconButton, ja, locale, memory, msg, onReach, pair, plural, reconcile, remove, ruby, segmented, speakButton, t, toast, upTo } from "./common.js";
+import { api, art, copyButton, day, debounce, el, failed, heading, iconButton, ja, locale, memory, msg, onReach, pair, plural, reconcile, remove, ruby, saveButton, savedLink, segmented, speakButton, t, toast, upTo } from "./common.js";
 import { kanjiBlock, senses } from "./entry.js";
 import { kanaField } from "./kana-input.js";
 import { reportLine } from "./report.js";
@@ -56,7 +56,6 @@ export default async function lines(box, app) {
     const save = el("span", { class: "card-save" });
     const [, kind, own = w.type] = KINDS[w.type] || [];
     let at = 0;
-    const saved = (id, fresh = "") => el("a", { class: "button saved " + fresh, href: "#words/" + id }, t("Saved. Open"));
     async function show(index) {
       at = index;
       pages.replaceChildren(...(ids.length > 1 ? [
@@ -71,16 +70,16 @@ export default async function lines(box, app) {
         body.replaceChildren(
           spelled !== w.surface || ids.length > 1 ? el("p", { class: "from" }, ja(spelled, "headword"), entry.kana[0] !== spelled && ja(entry.kana[0], "soft")) : "",
           senses(entry, 4), ...(entry.kanji_info.length ? [el("details", {}, el("summary", {}, t("Kanji in this word")), ...kanjiBlock(entry.kanji_info).slice(1))] : []));
-        const button = el("button", { class: "primary", onclick: async () => {
+        const button = saveButton(t("Save {word}", { word: spelled }), { class: "primary", onclick: async () => {
           button.disabled = true;
           try {
             await api("words", { entry: entry.id, word: w.base || w.surface, sentence: s.text, translation: s.translation });
-            button.replaceWith(saved(entry.id, "just-saved"));
+            button.replaceWith(savedLink(entry.id, "just-saved"));
             toast(t("Saved {word}", { word: spelled }));
             app.refresh();
           } catch (e) { button.disabled = false; toast(e.message); }
-        } }, t("Save"));
-        save.replaceChildren(entry.saved ? saved(entry.id) : button);
+        } });
+        save.replaceChildren(entry.saved ? savedLink(entry.id) : button);
       } catch (e) { body.replaceChildren(el("p", { class: "error" }, e.message)); }
     }
     // The steps of a conjugated word say more than the notes on its endings, and take their place.

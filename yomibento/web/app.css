@@ -639,14 +639,14 @@ progress::-moz-progress-bar{background:var(--mint);border-radius:7px}
 @media (max-width:640px){
   body,body:has(>#nav[hidden]){display:block}
   #scrollbar{bottom:calc(72px + env(safe-area-inset-bottom))}
-  #nav{position:fixed;z-index:20;top:auto;bottom:0;left:0;right:0;width:auto;padding:4px max(16px,env(safe-area-inset-right)) calc(4px + env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left));border-right:0;overflow:visible}
+  #nav{position:fixed;z-index:20;top:auto;bottom:0;left:0;right:0;width:auto;padding:6px max(22px,env(safe-area-inset-right)) calc(6px + env(safe-area-inset-bottom)) max(22px,env(safe-area-inset-left));border-right:0;overflow:visible}
   .brand,.sync{display:none}
   .sync.error{display:block;position:absolute;bottom:100%;left:0;right:0;background:var(--nav);padding:2px}
   #nav ul{display:flex;gap:2px}
   #nav li{flex:1;min-width:0}
-  #nav li a{height:auto;min-height:56px;font-size:11px}
+  #nav li a{height:auto;min-height:52px;border-radius:14px;font-size:11px}
   #nav li a :lang(ja){font-size:17px}
-  #nav .due{top:3px;left:calc(50% + 18px)}
+  #nav .due{top:1px;left:calc(50% + 18px)}
   /* Add is a round button over the list of words. Not over other pages: it would cover their own buttons. */
   #nav .nav-add{display:contents}
   #nav .nav-add a{position:fixed;right:16px;bottom:calc(80px + env(safe-area-inset-bottom));width:56px;min-height:56px;padding:0;border-radius:50%;background:var(--primary);box-shadow:0 3px 0 var(--primary-deep),0 6px 18px #0004;font-size:0}

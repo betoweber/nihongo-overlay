@@ -115,12 +115,13 @@ priv fn run() -> u8 needs { Host, std.sys.Stdio } {
     }
     fonts.free()
     if std.os.target() is .Linux { std.sys.Process.ignore_sigpipe() }
-    let app = App { stage: move stage, seen: Monitor { name: "", area: Area { x: 0, y: 0, w: 1280, h: 720 } }, view: View.new(), fonts: move fonts, data: data_dir(), worker: Worker.new(), spot: .None, hand: .None, centre: .None, hold: .None, grip: .None, marked: .None, board: .None, anim_canvas: .None, was: .None, kept: .None, mouse: .None, playing: .None, debounce: Debounce.new(), game: Game.running() }
+    let app = App { stage: move stage, seen: Monitor { name: "", area: Area { x: 0, y: 0, w: 1280, h: 720 } }, view: View.new(), fonts: move fonts, data: data_dir(), worker: Worker.new(), spot: .None, hand: .None, centre: .None, hold: .None, grip: .None, marked: .None, board: .None, anim_canvas: .None, was: .None, kept: .None, mouse: .None, playing: .None, over: .None, debounce: Debounce.new(), game: Game.running() }
     let desktop = std.sys.Env.var("XDG_CURRENT_DESKTOP") ?? ""
     // The installer sets the shortcuts up in these two.
     app.keeper = keeper(desktop)
     app.listens = who_listens(app.keeper)
     let session = yomibento.desktop.current_session()
+    one_by_one(app.data)
     app.load_settings()
     if word.is_empty() {
         // A desktop that asks whether we may see the screen does so now and not in the middle of a game.

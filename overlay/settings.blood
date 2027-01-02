@@ -9,7 +9,6 @@ pub const OLD_KEY: str = "Ctrl+Alt+J"
 pub struct Settings {
     pub reading: str = "romaji"
     pub translation: str = "show"
-    pub freeze: bool = false
     pub read_key: str = NEW_KEY
     /// Whether the shortcut that is new in 0.3.0 was offered, or another one was chosen since.
     pub offered: bool = false
@@ -147,26 +146,126 @@ pub fn tell_introduction(data: str, step: str) -> bool needs { Host } {
 @derive(std.Json)
 priv struct Programs { pub programs: Vec<Decided> = [] }
 
-/// `id` is `yomibento.desktop.Program.id`.
+/// `id` is `yomibento.desktop.Program.id`. `pause`: yes where the game is paused while the strip is open; 0.3.0 also
+/// wrote a no, which is the same as nothing. `off`: the shortcut does nothing there. `guarded`: a guard against cheating lay beside it, so it is never paused. `seen`: when
+/// the strip was last opened in it, in unix seconds.
 @derive(std.Json)
-priv struct Decided { pub id: str, pub pause: bool = false }
+pub struct Decided { pub id: str, pub name: str = "", pub pause: Option<bool>, pub off: bool = false, pub guarded: bool = false, pub seen: i64 = 0 }
+
+/// Whether anything was chosen for it.
+pub fn Decided.is_chosen(p: Decided) -> bool { p.pause == .Some(true) || p.off }
+
+/// How many programs without a decision are kept, those used last.
+priv const RECENT: u64 = 12
 
 priv fn programs_in(data: str) -> Programs needs { std.sys.Fs } {
     try { std.json.decode<Programs>(read_or_empty("$data/programs.json"))? } catch { _ => Programs {} }
 }
 
-/// Whether this game may be paused; nothing when nobody was asked yet.
-pub fn may_pause(data: str, id: str) -> Option<bool> needs { std.sys.Fs } {
-    for p in programs_in(data).programs { if p.id == id { return .Some(p.pause) } }
-    .None
+/// Whether the game is paused while the strip is open, however it was started. A no from 0.3.0 for just this way counts.
+pub fn may_pause(data: str, id: str) -> bool needs { std.sys.Fs } { pause_in(programs_in(data).programs, id) }
+
+pub fn pause_in(all: Vec<Decided>, id: str) -> bool {
+    for p in all { if p.id == id && p.pause is .Some(yes) { return yes } }
+    for p in all { if p.pause == .Some(true) && yomibento.desktop.may_be_same(p.id, id) { return true } }
+    false
 }
 
-pub fn keep_pause(data: str, id: str, pause: bool) -> bool needs { Sys, Native, std.sys.Fs } {
+pub fn any_pause(data: str) -> bool needs { std.sys.Fs } {
+    for p in programs_in(data).programs { if p.pause == .Some(true) { return true } }
+    false
+}
+
+@derive(std.Json)
+priv struct Before { pub freeze: Option<bool> }
+
+/// Until 0.3.0 one switch said whether any game was paused, `freeze`, and each game was asked about on top. Where it was
+/// off none was, so a yes from before is taken back; where it was on each yes stays. The switch goes from the file.
+pub fn one_by_one(data: str) needs { Sys, Native, std.sys.Fs } {
+    let old = try { std.json.decode<Before>(read_or_empty("$data/overlay.json"))?.freeze } catch { _ => .None }
+    let .Some(on) = old else { return }
+    if !on && any_pause(data) {
+        let all: Vec<Decided> = []
+        for p in programs_in(data).programs { let q = p.clone(); q.pause = .None; all.push(move q) }
+        if !replace("$data/programs.json", std.json.encode(Programs { programs: move all })) { return }
+    }
+    let s = load_settings(data)
+    let _ = save_settings(data, s, s, 0)
+}
+
+/// Whether the shortcut does nothing in it, however it was started.
+pub fn off_in(all: Vec<Decided>, id: str) -> bool {
+    for p in all { if p.off && yomibento.desktop.may_be_same(p.id, id) { return true } }
+    false
+}
+
+pub fn is_off(data: str, id: str) -> bool needs { std.sys.Fs } { off_in(programs_in(data).programs, id) }
+
+/// Whether there is any program the shortcut does nothing in.
+pub fn any_off(data: str) -> bool needs { std.sys.Fs } {
+    for p in programs_in(data).programs { if p.off { return true } }
+    false
+}
+
+/// What is to change about a program.
+@derive(Copy)
+pub enum Change { Pause(bool), Off(bool) }
+
+/// Writes down what was chosen for a program, as the last one. What is no longer so ends for every way it was started.
+pub fn decide(data: str, id: str, name: str, what: Change) -> bool needs { Sys, Native, std.sys.Fs } {
+    let all = programs_in(data).programs.clone()
+    let one = Decided { id: id.clone(), pause: .None }
+    let rest: Vec<Decided> = []
+    for old in all {
+        if old.id == id { one = old.clone(); continue }
+        let p = old.clone()
+        if yomibento.desktop.may_be_same(p.id, id) {
+            if what is .Pause(_) { p.pause = .None }
+            if what is .Off(_) { p.off = false }
+        }
+        rest.push(move p)
+    }
+    match what {
+        .Pause(now) => one.pause = if now { .Some(true) } else { .None }
+        .Off(now) => one.off = now
+    }
+    if !name.is_empty() { one.name = name.clone() }
+    write_programs(data, move rest, move one)
+}
+
+priv fn write_programs(data: str, move all: Vec<Decided>, move last: Decided) -> bool needs { Sys, Native, std.sys.Fs } {
     try { std.sys.Fs.make_dir_all(data)? } catch { std.sys.IoError { .. } => return false }
-    let all: Vec<Decided> = []
-    for p in programs_in(data).programs { if p.id != id { all.push(p.clone()) } }
-    all.push(Decided { id: id.clone(), pause })
-    replace("$data/programs.json", std.json.encode(Programs { programs: all }))
+    all.push(move last)
+    replace("$data/programs.json", std.json.encode(Programs { programs: kept(all) }))
+}
+
+/// Without the programs that were only used, but for the last ones.
+pub fn kept(all: Vec<Decided>) -> Vec<Decided> {
+    let loose: u64 = 0
+    for p in all { if !p.is_chosen() { loose += 1 } }
+    let out: Vec<Decided> = []
+    for p in all {
+        if !p.is_chosen() && loose > RECENT { loose -= 1 } else { out.push(p.clone()) }
+    }
+    out
+}
+
+/// Every program something is known about, the last one first.
+pub fn programs_seen(data: str) -> Vec<Decided> needs { std.sys.Fs } {
+    let all = programs_in(data).programs.clone()
+    [all[all.len() - 1 - i].clone() for i in 0..all.len()]
+}
+
+/// The strip was opened in it. Written again after an hour only.
+pub fn keep_seen(data: str, it: Known, now: i64) needs { Sys, Native, std.sys.Fs } {
+    let one = Decided { id: it.id.clone(), pause: .None }
+    let rest: Vec<Decided> = []
+    for p in programs_in(data).programs { if p.id == it.id { one = p.clone() } else { rest.push(p.clone()) } }
+    if one.name == it.name && one.guarded == it.guarded && now - one.seen < 3600 && now >= one.seen { return }
+    one.name = it.name.clone()
+    one.guarded = it.guarded
+    one.seen = now
+    let _ = write_programs(data, move rest, move one)
 }
 
 /// What to multiply the monitor's scale by.

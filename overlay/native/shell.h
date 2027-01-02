@@ -11,8 +11,11 @@ int32_t yomibento_shell_open(void);
 /* One line for each monitor: name, x, y, width, height, scale in percent, tabs between. */
 int64_t yomibento_shell_monitors(char *out, size_t size);
 /* The window in front: pid, monitor, 1 when it covers its monitor bare, the file of its program,
- * and its left, top, width and height in ten-thousandths of the monitor with spaces between; or nothing. */
+ * its left, top, width and height in ten-thousandths of the monitor with spaces between, and its title, on macOS the
+ * program's name; or nothing. */
 int64_t yomibento_shell_front(char *out, size_t size);
+/* The same of every program with a window open, one line each; of its place only zeros. */
+int64_t yomibento_shell_programs(char *out, size_t size);
 /* How a program was started: its arguments, one a line, and on macOS after a form feed its environment. */
 int64_t yomibento_shell_details(uint32_t pid, char *out, size_t size);
 void yomibento_shell_aim(const char *monitor);

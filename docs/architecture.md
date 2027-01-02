@@ -47,10 +47,13 @@ Writers replace a file (write to a temporary name, then rename) or append one wh
     that is dragged then stays there for that reading only. Until 0.3.0 every drag was kept, in `place`, which is no longer read.
   - `read_key`: the shortcut, where the overlay listens for it itself. Until 0.3.0 it was `Ctrl+Alt+J`, and `install.py` writes that one down for
     whoever had the overlay before. `offered`: they were offered the new one, which happens once, or chose one since.
-  - `freeze`: stop games while the strip is open, those with a yes in `programs.json`. Off by default.
   - `introduced`: the overlay, started first by somebody who never used Study, opened Study once, where the introduction is.
-- `programs.json`: only the overlay reads and writes it, and it never leaves the computer: `{"programs":[{"id":"…","pause":true}]}`, whether each game
-  may be paused. `id` says which program it is (`desktop/program.blood`).
+- `programs.json`: only the overlay reads and writes it, and it never leaves the computer: `{"programs":[{"id":"…","name":"…","pause":true,"off":false,"seen":0}]}`:
+  the programs the strip was used in, the last one at the end. `id` says which program it is (`desktop/program.blood`), `pause` that it is paused while the
+  strip is open (until 0.3.0 `false` was an answer too, and `freeze` in `overlay.json` a switch for all: `one_by_one` in `settings.blood`), `off` that the shortcut does nothing there, not even take a
+  picture, `guarded` that an anti-cheat lay beside it, so that it is never paused, and `seen` when the strip was last opened in it (unix seconds).
+  Both count for the same game started in another way too (`may_be_same`). Of those
+  without a decision only the last 12 are kept.
 - `shortcut.wait`: there for the few seconds in which Study's settings wait for a new shortcut: since when (ms). The old shortcut, pressed
   then, adds ` pressed` instead of reading the screen, and Study says that it is already the one.
 - `intro.wait`: there while the introduction in Study goes on: since when (ms), and what the overlay did last: ` ready`, ` taken` (another

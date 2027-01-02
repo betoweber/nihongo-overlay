@@ -80,9 +80,9 @@ pub struct Hit { pub x: i64, pub y: i64, pub w: i64, pub h: i64, pub act: Act, p
 
 /// The part of a scene that scrolls when the strip cannot be as tall as its text: rows `from` to `to`,
 /// made of these items and hits. The sentence around it stays where it is. `apart` is how far under it the arrow is that
-/// says there is more, if not the usual.
+/// says there is more, if not the usual; `sign` is the same where what scrolls is no lines of text.
 @derive(Copy)
-pub struct Scrolled { pub from: i64, pub to: i64, pub item: u64, pub items: u64, pub hit: u64, pub hits: u64, pub apart: i64 = 0 }
+pub struct Scrolled { pub from: i64, pub to: i64, pub item: u64, pub items: u64, pub hit: u64, pub hits: u64, pub apart: i64 = 0, pub sign: i64 = 0 }
 
 /// `fixed` (what is on the sheet's edge, a message's buttons) and then `bar` (the text's buttons and the menu) are
 /// drawn last, over `items`.
@@ -204,6 +204,14 @@ pub fn Scene.paint(s: Scene, mut fonts: Fonts, height: i64, scroll: i64, radius:
     move c
 }
 
+/// What is drawn on it, without a sheet under it.
+pub fn Scene.alone(s: Scene, mut fonts: Fonts, through: bool) -> Canvas needs { Letters } {
+    let c = Canvas.new(s.width.to_u64(), s.height.to_u64())
+    for item in s.items { c.put(mut fonts, item, 0, s.height) }
+    if !through { c.solid() }
+    move c
+}
+
 /// What says that the scrolling part holds more: a bar at its side for how much, and under it an
 /// arrow while there is more further down.
 priv fn Canvas.more(mut c: Canvas, s: Scene, scroll: i64, over: i64, fine: i64, rim: i64) {
@@ -214,7 +222,7 @@ priv fn Canvas.more(mut c: Canvas, s: Scene, scroll: i64, over: i64, fine: i64, 
     c.round(s.width - rim - w * 2, at, w, long, w, s.rim, 255)
     if scroll >= over { return }
     let x = s.width / 2
-    let y = s.part.from + tall + std.num.max(fine / 6, s.part.apart)
+    let y = s.part.from + tall + std.num.max(fine / 6, std.num.max(s.part.apart, s.part.sign))
     let half = fine / 2
     let thick = std.num.max(fine / 6, 2)
     c.stroke(x - half, y, x, y + half / 2, thick, s.rim)

@@ -47,11 +47,11 @@ priv const UNDER: i64 = 6
 
 /// The name of a section: left of its controls when there is room, above them otherwise. `tall` is how high these are.
 /// Answers where the controls start.
-priv fn Page.section(mut g: Page, mut fonts: Fonts, color: u32, text: str, tall: i64) -> i64 needs { Letters } {
+pub fn Page.section(mut g: Page, mut fonts: Fonts, color: u32, text: str, tall: i64) -> i64 needs { Letters } {
     g.y += g.p(ROW)
     // As wide as the longest name, whatever the language and the system's font make of it.
     let column = g.p(196)
-    for name in ["Language  言語", "Readings  読み方", "Translation  訳", "Theme  色", "Size  大きさ", "Background  背景", "Game  ゲーム", "Shortcut  ショートカット", "Startup  起動"] {
+    for name in ["Language  言語", "Readings  読み方", "Translation  訳", "Theme  色", "Size  大きさ", "Background  背景", "Shortcut  ショートカット", "By program  アプリ別", "Startup  起動"] {
         column = std.num.max(column, name_width(mut fonts, g.say(name), g.size(15)) + g.p(12))
     }
     if g.is_wide() {
@@ -67,7 +67,7 @@ priv fn Page.section(mut g: Page, mut fonts: Fonts, color: u32, text: str, tall:
 priv fn Page.is_wide(g: Page) -> bool { g.inner >= g.p(640) }
 
 /// A thin line between two groups of sections.
-priv fn Page.divide(mut g: Page) {
+pub fn Page.divide(mut g: Page) {
     g.y += g.p(14)
     let thin = std.num.max(g.p(1), 1)
     g.fill(g.pad, g.y, g.inner, thin, 0, g.c.line)
@@ -252,6 +252,7 @@ priv fn Page.sample(mut g: Page, mut fonts: Fonts, x: i64, y: i64, w: i64, h: i6
 pub const PANEL_WIDTH: i64 = 760
 
 pub fn Page.settings(mut g: Page, v: View, mut fonts: Fonts) needs { Letters } {
+    if v.listing { g.programs(v, mut fonts); return }
     let title = g.say("Settings  設定")
     let twice: [i64; 2] = [0, std.num.max(g.p(1), 1)]
     for dx in twice { let _ = g.name(mut fonts, g.pad + dx, g.y + g.p(24), g.size(21), g.c.ink, title) }
@@ -272,25 +273,16 @@ pub fn Page.settings(mut g: Page, v: View, mut fonts: Fonts) needs { Letters } {
     g.background(v, mut fonts)
     g.divide()
 
-    let left = g.section(mut fonts, g.c.verb, "Game  ゲーム", 32)
-    g.switch(mut fonts, left, v.prefs.freeze, "Pause the game with the strip open", "experimental", .Freeze)
-    g.careful(mut fonts, left, "Asks once per game. Offline games only.")
-
     let keys = g.section(mut fonts, g.c.romaji, "Shortcut  ショートカット", 32)
     match v.keys {
         .Unbound => g.wrapped(mut fonts, keys, g.pad + g.inner - keys, 22, 15, g.c.soft, g.say("In your system's keyboard settings, bind the command “yomibento toggle” to a key."))
         .Ours | .Desktop => g.shortcut(v, mut fonts, keys, 0, v.key)
     }
+    g.by_program(v, mut fonts)
     let start = g.section(mut fonts, g.c.noun, "Startup  起動", 32)
     g.switch(mut fonts, start, v.starts, "Start with the computer", "", .Startup)
     g.scene.part = Scrolled { from, to: g.y, item, items: g.scene.items.len() - item, hit, hits: g.scene.hits.len() - hit }
-    g.divide()
-    g.y += g.p(12)
-    let _ = g.button(mut fonts, g.pad, g.y, g.say("Open Study  勉強"), g.c.card, g.c.ink, .Study)
-    let done = g.say("Done  完了")
-    let wide = name_width(mut fonts, done, g.size(15)) + g.p(32)
-    let _ = g.button(mut fonts, g.pad + g.inner - wide, g.y, done, g.c.primary, g.c.on_primary, .Done)
-    g.y += g.p(32)
+    g.foot(v, Button { act: .Study, icon: .Study })
 }
 
 /// A switch and what it does, with a small label after it: a track with a knob at the side it is on.
@@ -319,13 +311,13 @@ priv fn Page.switch(mut g: Page, mut fonts: Fonts, left: i64, on: bool, label: s
 }
 
 /// What one has to know before saying yes, with the sign for that.
-priv fn Page.careful(mut g: Page, mut fonts: Fonts, left: i64, text: str) needs { Letters } {
+pub fn Page.careful(mut g: Page, mut fonts: Fonts, left: i64, text: str, ink: u32) needs { Letters } {
     g.y += g.p(UNDER)
     let (x, y) = (left, g.y + g.p(3))
     let thick = std.num.max(g.p(3) / 2, 1)
     let lines: [(i64, i64, i64, i64); 5] = [(7, 1, 13, 12), (13, 12, 1, 12), (1, 12, 7, 1), (7, 5, 7, 8), (7, 10, 7, 10)]
     for l in lines { g.scene.items.push(.Stroke { x0: x + g.p(l.0), y0: y + g.p(l.1), x1: x + g.p(l.2), y1: y + g.p(l.3), width: thick, color: g.c.warn }) }
-    g.wrapped(mut fonts, left + g.p(22), g.pad + g.inner - left - g.p(22), 20, 14, g.c.warn, g.say(text))
+    g.wrapped(mut fonts, left + g.p(22), g.pad + g.inner - left - g.p(22), 20, 14, ink, g.say(text))
 }
 
 /// A shortcut as the keys to press; answers how wide they are.
@@ -356,7 +348,7 @@ priv fn Page.shortcut(mut g: Page, v: View, mut fonts: Fonts, left: i64, which: 
     if waiting { g.text(left, g.y + g.p(21), g.size(15), g.c.romaji, g.say("Press the new keys… (Esc cancels)")) }
     else {
         let after = if keys.is_empty() { 0 } else { g.keycaps(mut fonts, left, keys) + g.p(6) }
-        let _ = g.button(mut fonts, left + after, g.y, g.say("Change"), g.c.card, g.c.ink, .Key(which))
+        g.round(v, left + after, g.y, Button { act: .Key(which), icon: .Edit })
     }
     g.y += g.p(32)
 }

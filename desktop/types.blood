@@ -29,6 +29,9 @@ pub struct Window {
     pub x11: u64
 }
 
+/// An open window, for a list of the programs there are.
+pub struct Open { pub pid: u32, pub title: str, pub class: str }
+
 /// RGBA, rows without gaps.
 pub struct Picture { pub width: u32, pub height: u32, pub pixels: Vec<u8> }
 

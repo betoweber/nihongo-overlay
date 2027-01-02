@@ -4,7 +4,8 @@ namespace yomibento.overlay
 /// A scene at its place on the canvas, `height` of it shown from `scroll` on.
 pub struct Sheet { pub scene: Scene, pub x: i64 = 0, pub y: i64 = 0, pub height: i64, pub scroll: i64 = 0 }
 
-pub struct Board { pub text: Sheet, pub card: Option<Sheet> = .None, pub pop: Option<Sheet> = .None }
+/// `label` tells what a button is called. Nothing on it can be pressed.
+pub struct Board { pub text: Sheet, pub card: Option<Sheet> = .None, pub pop: Option<Sheet> = .None, pub label: Option<Sheet> = .None }
 
 /// How far a sheet can scroll.
 pub fn Sheet.over(s: Sheet) -> i64 { std.num.max(s.scene.height - s.height, 0) }
@@ -26,6 +27,17 @@ pub fn board(move text: Sheet, move card: Option<Sheet>, move pop: Option<Sheet>
     text.x -= left
     text.y -= top
     Board { text: move text, card: moved(move card, left, top), pop: moved(move pop, left, top) }
+}
+
+/// The same with a label, whose place is counted from the canvas as it was.
+pub fn Board.labelled(move b: Board, move label: Sheet) -> Board {
+    let (left, top) = (std.num.min(label.x, 0), std.num.min(label.y, 0))
+    b.text.x -= left
+    b.text.y -= top
+    b.card = moved(std.mem.take(mut b.card), left, top)
+    b.pop = moved(std.mem.take(mut b.pop), left, top)
+    b.label = moved(.Some(move label), left, top)
+    move b
 }
 
 priv fn moved(move sheet: Option<Sheet>, left: i64, top: i64) -> Option<Sheet> {
@@ -97,14 +109,16 @@ pub fn Board.paint(b: Board, mut fonts: Fonts, scale: f64, through: bool, chosen
 
 priv fn Board.sheets(b: Board, mut fonts: Fonts, radius: i64, through: bool) -> Canvas needs { Letters } {
     let text = b.text.scene.paint(mut fonts, b.text.height, b.text.scroll, radius, through)
-    if b.card.is_none() && b.pop.is_none() { return move text }
+    if b.card.is_none() && b.pop.is_none() && b.label.is_none() { return move text }
     let width = b.text.x + b.text.scene.width
     let height = b.text.y + b.text.height
     if b.card is .Some(s) { width = std.num.max(width, s.x + s.scene.width); height = std.num.max(height, s.y + s.height) }
     if b.pop is .Some(s) { width = std.num.max(width, s.x + s.scene.width); height = std.num.max(height, s.y + s.height) }
+    if b.label is .Some(s) { width = std.num.max(width, s.x + s.scene.width); height = std.num.max(height, s.y + s.height) }
     let out = Canvas.new(width.to_u64(), height.to_u64())
     out.lay(text, b.text.x, b.text.y)
     if b.card is .Some(s) { out.lay(s.scene.paint(mut fonts, s.height, s.scroll, radius, through), s.x, s.y) }
     if b.pop is .Some(s) { out.lay(s.scene.paint(mut fonts, s.height, s.scroll, radius, through), s.x, s.y) }
+    if b.label is .Some(s) { out.lay(s.scene.alone(mut fonts, through), s.x, s.y) }
     move out
 }

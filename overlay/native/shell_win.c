@@ -209,6 +209,46 @@ void yomibento_shell_aim(const char *monitor) {
     aimed = find(monitor);
 }
 
+static void file_of(DWORD pid, char *out, int size) {
+    wchar_t path[MAX_PATH * 2] = L"";
+    DWORD length = MAX_PATH * 2;
+    HANDLE p = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid);
+    if (p) { QueryFullProcessImageNameW(p, 0, path, &length); CloseHandle(p); }
+    narrow(path, out, size);
+}
+static void title_of(HWND w, char *out, int size) {
+    wchar_t title[200] = L"";
+    GetWindowTextW(w, title, 200);
+    for (wchar_t *c = title; *c; c++) if (*c < 32) *c = ' ';
+    narrow(title, out, size);
+}
+
+typedef struct { char *out; size_t size, at; } Lines;
+static BOOL CALLBACK on_program(HWND w, LPARAM p) {
+    Lines *all = (Lines *)p;
+    static HRESULT(WINAPI *ask)(HWND, DWORD, void *, DWORD);
+    if (!ask) ask = (HRESULT(WINAPI *)(HWND, DWORD, void *, DWORD))(void *)GetProcAddress(LoadLibraryW(L"dwmapi"), "DwmGetWindowAttribute");
+    /* What the task bar shows: no tools, nothing owned by another window, nothing that Windows keeps out of sight (14, DWMWA_CLOAKED). */
+    DWORD hidden = 0, pid = 0;
+    if (ask) ask(w, 14, &hidden, sizeof hidden);
+    if (!IsWindowVisible(w) || hidden || GetWindow(w, GW_OWNER) || (GetWindowLongW(w, GWL_EXSTYLE) & WS_EX_TOOLWINDOW) || w == GetShellWindow()) return TRUE;
+    char file[MAX_PATH * 6], title[800], line[MAX_PATH * 6 + 900];
+    GetWindowThreadProcessId(w, &pid);
+    title_of(w, title, sizeof title);
+    if (!title[0] || pid == GetCurrentProcessId()) return TRUE;
+    file_of(pid, file, sizeof file);
+    int n = snprintf(line, sizeof line, "%lu\t\t0\t%s\t0 0 0 0\t%s\n", pid, file, title);
+    if (n <= 0 || all->at + (size_t)n + 1 > all->size) return FALSE;
+    memcpy(all->out + all->at, line, (size_t)n);
+    all->at += (size_t)n;
+    return TRUE;
+}
+int64_t yomibento_shell_programs(char *out, size_t size) {
+    Lines all = {out, size, 0};
+    EnumWindows(on_program, (LPARAM)&all);
+    return (int64_t)all.at;
+}
+
 int64_t yomibento_shell_front(char *out, size_t size) {
     HWND w = GetForegroundWindow();
     if (!w || w == window) return 0;
@@ -221,16 +261,13 @@ int64_t yomibento_shell_front(char *out, size_t size) {
     RECT m = info.rcMonitor;
     int covers = r.left <= m.left && r.top <= m.top && r.right >= m.right && r.bottom >= m.bottom;
     if ((GetWindowLongW(w, GWL_STYLE) & WS_CAPTION) == WS_CAPTION || IsZoomed(w) || w == GetShellWindow()) covers = 0;
-    wchar_t path[MAX_PATH * 2] = L"";
-    DWORD length = MAX_PATH * 2;
-    HANDLE p = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid);
-    if (p) { QueryFullProcessImageNameW(p, 0, path, &length); CloseHandle(p); }
-    char name[MAX_PATH * 6], screen[32], line[MAX_PATH * 6 + 200];
-    narrow(path, name, sizeof name);
+    char name[MAX_PATH * 6], title[800], screen[32], line[MAX_PATH * 6 + 1000];
+    file_of(pid, name, sizeof name);
+    title_of(w, title, sizeof title);
     narrow(info.szDevice[0] == '\\' ? info.szDevice + 4 : info.szDevice, screen, sizeof screen);
     long wide = max(m.right - m.left, 1), tall = max(m.bottom - m.top, 1);
-    snprintf(line, sizeof line, "%lu\t%s\t%d\t%s\t%ld %ld %ld %ld", pid, screen, covers, name, MulDiv(r.left - m.left, 10000, wide),
-             MulDiv(r.top - m.top, 10000, tall), MulDiv(r.right - r.left, 10000, wide), MulDiv(r.bottom - r.top, 10000, tall));
+    snprintf(line, sizeof line, "%lu\t%s\t%d\t%s\t%ld %ld %ld %ld\t%s", pid, screen, covers, name, MulDiv(r.left - m.left, 10000, wide),
+             MulDiv(r.top - m.top, 10000, tall), MulDiv(r.right - r.left, 10000, wide), MulDiv(r.bottom - r.top, 10000, tall), title);
     return put(out, size, line);
 }
 

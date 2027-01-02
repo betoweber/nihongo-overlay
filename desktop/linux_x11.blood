@@ -191,6 +191,22 @@ pub fn X.active(x: X, monitors: [Monitor]) -> Option<Window> needs { Xlib, XRes,
     })
 }
 
+/// The windows that are open, each with the process the server knows behind it and the one it claims.
+pub fn X.open_windows(x: X) -> Vec<(Open, u32)> needs { Xlib, XRes, Posix, std.Unsafe } {
+    let out: Vec<(Open, u32)> = []
+    for w in words(x.property(x.root, "_NET_CLIENT_LIST").view_of()) {
+        let kinds = words(x.property(w, "_NET_WM_WINDOW_TYPE").view_of())
+        if !kinds.is_empty() && !kinds.contains(x.atom("_NET_WM_WINDOW_TYPE_NORMAL")) { continue }
+        let pid = x.client_pid(w)
+        let classes = x.property(w, "WM_CLASS")
+        let class = until_zero(classes.view_of(), std.bytes.of_str(until_zero(classes.view_of(), 0)).len() + 1)
+        let title = until_zero(x.property(w, "_NET_WM_NAME").view_of(), 0)
+        if title.is_empty() { title = until_zero(x.property(w, "WM_NAME").view_of(), 0) }
+        out.push((Open { pid, title, class }, x.claimed_pid(w)))
+    }
+    out
+}
+
 /// The panels in sight. One under a full-screen window is not.
 pub fn X.bars(x: X) -> Vec<Area> needs { Xlib, std.Unsafe } {
     let found: Vec<Area> = []

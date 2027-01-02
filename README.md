@@ -125,9 +125,11 @@ Texts you only step past are not kept.
 The Overlay's settings are in the **⋯** menu of the strip. You can also open **Ukiwa** again while it runs: it shows buttons for
 its settings, for Study and for closing it. The shortcut and what starts with the computer are in Study's settings too.
 
+For each game or program you can choose whether the strip opens there and whether the game is paused meanwhile, on the page
+**アプリ別 By program** of the strip's settings, also before you use it there for the first time.
+
 Close it before you play online. It injects nothing into the game and never reads its memory, but anti-cheat programs may dislike any
-window on top. Pausing the game is optional and off at first. Turned on, it asks once in each game, and a game is paused only if you
-said yes there.
+window on top. No game is paused unless you turned that on for it.
 
 ## Your data
 

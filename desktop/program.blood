@@ -123,6 +123,66 @@ pub fn program_of(f: Facts) -> Option<Program> {
     .Some(Program { id: move id, folders })
 }
 
+/// Folders that say nothing of which program lies in them.
+priv const PLACES: str = " bin bin32 bin64 win32 win64 win_x64 x64 x86 x86_64 amd64 linux linux64 binaries release build dist app usr opt local lib games game contents macos "
+/// Files that many games have by this name.
+priv const COMMON: str = " game main launcher start run play app nw client "
+
+priv fn is_place(folder: str) -> bool { listed(PLACES, folder) || folder.ends_with(":") }
+
+/// The folder that a file is best known by: the nearest one with a name of its own. Empty without any.
+priv fn home_of(path: str) -> str {
+    let parts = path.replace("\\", "/").split("/")
+    for i in 2..parts.len() + 1 {
+        let part = parts[parts.len() - i].trim()
+        if !part.is_empty() && !is_place(part) { return part.clone() }
+    }
+    ""
+}
+
+/// What an id says of the program, without how it was started: its file, or the one that a runtime or an emulator was given.
+priv fn file_in(id: str) -> str {
+    let parts = id.split("|")
+    let path = parts[parts.len() - 1].clone()
+    if parts.len() > 1 && (is_runtime(path) || is_emulator(path)) { parts[parts.len() - 2].clone() } else { path }
+}
+
+/// Whether two ids may be one game that was started in two ways: by Steam and by a shortcut of its own, from another disk,
+/// by another Wine. For what must never happen in it. A yes is for the one id it was given to.
+pub fn may_be_same(a: str, b: str) -> bool {
+    if a == b { return true }
+    let (one, two) = (file_in(a), file_in(b))
+    let name = plain_name(one)
+    if name.is_empty() || name != plain_name(two) { return false }
+    let (from, to) = (lower(home_of(one)), lower(home_of(two)))
+    from == to && !(from.is_empty() && listed(COMMON, name))
+}
+
+/// What to call a program of which only the id is known.
+pub fn name_in(id: str) -> str {
+    let path = file_in(id).replace("\\", "/")
+    let parts = path.split("/")
+    for i in 2..parts.len() { if lower(parts[i - 1]) == "common" && lower(parts[i - 2]) == "steamapps" { return parts[i].clone() } }
+    let file = last_part(path)
+    if lower(file).ends_with(".exe") { file = file[0..file.len() - 4].clone() }
+    let home = home_of(path)
+    if listed(COMMON, file) && !home.is_empty() { home } else { file }
+}
+
+/// Whether it is a program that is never stopped, whatever its window looks like: a browser, a terminal, a launcher.
+pub fn never_stops(id: str) -> bool {
+    let name = plain_name(file_in(id))
+    kind_of(name, name, "").is_some()
+}
+
+/// What to call a program in a list: as its window does, which for a game is its name. A browser's window is called after
+/// the page, and a terminal's after the command: those go by their file.
+pub fn name_of(title: str, path: str, class: str) -> str {
+    let file = last_part(path).replace(" (deleted)", "")
+    if lower(file).ends_with(".exe") { file = file[0..file.len() - 4].clone() }
+    if title.trim().is_empty() || kind_of(file, file, class).is_some() { file } else { title.trim().clone() }
+}
+
 /// Whether the files beside the game say that it is guarded against cheating. Nobody asks the game itself.
 pub fn Program.is_guarded(p: Program) -> bool needs { std.sys.Fs } {
     for folder in p.folders {

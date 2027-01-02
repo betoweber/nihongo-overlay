@@ -18,14 +18,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - **A shorter card.** The steps of a verb are in squares, one for each letter, so that you see what changes from one to the next. A verb with more than three steps shows them one at a time. The kanji one by one (漢字), the other meanings (意味) and the other words it may be (別の語) have a button each and are closed until you want them.
 - **The strip opens by the text it reads, every time.** Moving it by hand counts for that reading only. If yours was stuck somewhere because you moved it once, it is free again after the update.
 - **In the middle of the text on a monitor that stands upright too.** The card goes beside the strip if it fits, and over or under it if not, without moving the strip or covering the game's text.
-
-### Changed
 - **Study looks flatter.** Buttons, cards and answers have an even, thin border instead of a thick one at the bottom, and the words of a line are written like in the strip: no boxes, a coloured line under each word.
 - **The three choices of how much help you get are the same size**, with the word at the same height in all three.
 - **A whole word in かな practice says that it is a word**, where the letters あいうえお stood above it whatever the word was.
 - **The logo is clearer at small sizes**, in the tab of the browser and in the task bar of Windows and macOS.
 
 ### Fixed
+
 - **The logo is drawn right on Linux.** In the menu, the task bar and the window of KDE its yellow sheet was black.
 
 ## [0.3.0] - 2027-01-01

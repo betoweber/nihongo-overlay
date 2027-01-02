@@ -229,6 +229,7 @@ pub fn Stage.out_of_reach(s: Stage) -> bool needs { Host } { std.os.target() is 
 
 /// Whether a key or a button of the mouse is down. Whoever had them then is who has to hear that they are let go.
 pub fn Stage.pressing(s: Stage) -> bool needs { Host } {
+    if !(std.os.target() is .Linux) { return false }
     s.conn is .Some(c) && c.pressing(true)
 }
 
@@ -239,6 +240,7 @@ priv const STAYS_DOWN: u64 = 2_000_000_000
 /// Takes keys and mouse from a game that holds the mouse: nothing is done to the game, which gets them again with
 /// `give_back`, or by itself when this program ends. To be asked again while it answers `Later`.
 pub fn Stage.take_over(mut s: Stage) -> Taken needs { Host } {
+    if !(std.os.target() is .Linux) { return .Nothing }
     if s.leaving != 0 { return .Later }
     let .Some(c) = s.conn else { return .Nothing }
     if s.taken == .Nothing {
@@ -267,6 +269,7 @@ pub fn Stage.give_back(mut s: Stage, all: bool) needs { Host } {
 
 /// At once: a shortcut of the desktop is on its way.
 pub fn Stage.give_back_now(mut s: Stage) needs { Host } {
+    if !(std.os.target() is .Linux) { return }
     if s.taken == .Nothing { return }
     s.taken = .Nothing
     s.leaving = 0
@@ -284,6 +287,7 @@ pub fn Stage.is_turning(s: Stage) -> bool { s.turned != 0 }
 /// Whether another window came to the front since the mouse was taken. Some desktops say for a moment that none is,
 /// only because the keys went elsewhere.
 pub fn Stage.turned_away(mut s: Stage) -> bool needs { Host } {
+    if !(std.os.target() is .Linux) { return false }
     if s.turned == 0 || std.sys.Clock.now() < s.turned + 150_000_000 { return false }
     s.turned = 0
     let .Some(c) = s.conn else { return false }
@@ -297,6 +301,7 @@ pub fn Stage.is_leaving(s: Stage) -> bool { s.leaving != 0 }
 
 /// Looks whether what was asked to go back can.
 pub fn Stage.settle(mut s: Stage) needs { Host } {
+    if !(std.os.target() is .Linux) { return }
     if s.leaving == 0 { return }
     if std.sys.Clock.now() < s.leaving + STAYS_DOWN && s.conn is .Some(c) && c.pressing(s.all) { return }
     s.give_back_now()

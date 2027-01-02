@@ -7,7 +7,7 @@ import { catchKeys, keycaps } from "./shortcut.js";
 
 // The line of the game: [text, kana, kind, dictionary number, meaning, dictionary word, its kana]
 const LINE = [["勇者", "ゆうしゃ", "noun", 1539800, msg("hero")], ["よ", "", "particle"], ["、"], ["この", "", "other"], ["村", "むら", "noun", 1406820, msg("village")], ["を", "", "particle"],
-  ["救って", "すくって", "verb", 1229060, msg("to save"), "救う", "すくう"], ["くれないか", "", "verb"], ["。"]];
+  ["救ってくれない", "すくってくれない", "verb", 1229060, msg("to save"), "救う", "すくう"], ["か", "", "particle"], ["。"]];
 const TEXT = LINE.map(w => w[0]).join(""), TRANSLATION = "Hero, won't you save this village?";
 const MAC = /^Mac/.test(navigator.platform);
 const PATIENCE = 12000; // then perhaps the keys do nothing here

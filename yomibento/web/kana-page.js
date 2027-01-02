@@ -1,5 +1,5 @@
 // Kana practice and the chart, drawn on manuscript paper squares.
-import { api, art, el, heading, iconButton, ja, locale, maru, memory, msg, pair, pronounce, saveButton, segmented, speakButton, t, toast } from "./common.js";
+import { api, art, captioned, drawnButton, el, heading, iconButton, ja, locale, maru, memory, msg, pair, pronounce, saveButton, segmented, speakButton, t, toast } from "./common.js";
 import { convert, hiragana, katakana } from "./kana-input.js";
 import { Order } from "./kana-order.js";
 import { Lesson, rowOf } from "./lesson.js";
@@ -210,7 +210,7 @@ export default async function kana(box, app) {
   const counted = (all = chosen()) => t("{got} of {of} learned", { got: all.filter(x => learned(x[0])).length, of: all.length });
   const bar = () => el("div", { class: "kana-bar" },
     el("span", { class: "kana-progress soft" }, counted()),
-    el("button", { type: "button", onclick: () => setMode(true) }, pair("表", t("Chart & rows"))));
+    captioned(drawnButton("table", "表", t("Chart & rows"), { onclick: () => setMode(true) })));
 
   // The letters of the row, and how well each is known.
   const strip = (row, kana) => el("ol", { class: "kana-row", lang: "ja", "data-n": row.length }, row.map(c => {

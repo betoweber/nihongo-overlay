@@ -576,10 +576,11 @@ priv fn Page.tick(mut g: Page, at: i64, x: i64, y: i64) -> i64 {
 priv fn Page.lines(mut g: Page, v: View, mut fonts: Fonts, x: i64, y: i64, most: u64) -> i64 needs { Letters } {
     let end = g.p(28)
     let count = v.count()
-    let of = if v.flows(v.block) { "" } else { "行" }
-    let label = "$count$of"
+    let label = "$count"
     let px = g.size(15)
-    let number = fonts.width("$most$of", px) + g.p(4)
+    // Lines of writing beside it: a number alone was taken for the size of the letters.
+    let drawing = g.p(16)
+    let number = drawing + g.p(4) + fonts.width("$most", px) + g.p(4)
     let off = faint(g.c.card, g.c.ink, 35)
     let (less, more) = (count > 1, count < most)
     let other = x + end + number
@@ -589,7 +590,13 @@ priv fn Page.lines(mut g: Page, v: View, mut fonts: Fonts, x: i64, y: i64, most:
     g.drawn(x, top, end, 28, if less { g.c.ink } else { off }, [(8, 14), (20, 14)])
     g.drawn(other, top, end, 28, if more { g.c.ink } else { off }, [(8, 14), (20, 14)])
     g.drawn(other, top, end, 28, if more { g.c.ink } else { off }, [(14, 8), (14, 20)])
-    g.text(x + end + (number - fonts.width(label, px)) / 2, y + g.p(23), px, g.c.ink, label)
+    let from = x + end + (number - drawing - g.p(4) - fonts.width(label, px)) / 2
+    let over = y + (g.p(DOCK) - drawing) / 2
+    g.drawn(from, over, drawing, 28, g.c.soft, [(4, 6), (24, 6)])
+    g.drawn(from, over, drawing, 28, g.c.soft, [(4, 14), (24, 14)])
+    g.drawn(from, over, drawing, 28, g.c.soft, [(4, 22), (15, 22)])
+    g.text(from + drawing + g.p(4), y + g.p(23), px, g.c.ink, label)
+    g.scene.hits.push(Hit { x: x + end, y, w: number, h: g.p(DOCK), act: .Count })
     if less { g.scene.hits.push(Hit { x, y, w: end, h: g.p(DOCK), act: .Less }) }
     if more { g.scene.hits.push(Hit { x: other, y, w: end, h: g.p(DOCK), act: .More }) }
     other + end + g.p(2)

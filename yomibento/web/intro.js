@@ -127,7 +127,7 @@ export default function introduction(main, app, end) {
     const logo = el("div", { class: "mark" });
     mark().then(svg => logo.replaceChildren(svg), () => {});
     body.append(logo, ...title("日本語で遊ぼう", t("Play in Japanese")),
-      el("p", { class: "soft sub" }, hosted ? t("Save words from your games on the computer, and review them here.") : t("Press a key in any game, and the line opens with its reading, meaning and sound.")), looks());
+      el("p", { class: "soft sub" }, hosted ? t("Save words on the computer, and review them here.") : t("Press a key over any game, site, manga or video, and the line opens with its reading, meaning and sound.")), looks());
     foot.append(big("はじめる", t("Start"), () => go(2)));
   }
 

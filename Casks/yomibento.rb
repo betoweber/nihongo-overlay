@@ -6,7 +6,7 @@ cask "yomibento" do
 
   url "https://github.com/betoweber/yomibento/releases/download/v#{version}/Ukiwa-macos-arm64-app.tar.gz"
   name "Ukiwa"
-  desc "Read and learn the Japanese in your games"
+  desc "Read and learn the Japanese on your screen"
   homepage "https://github.com/betoweber/yomibento"
 
   depends_on arch: :arm64

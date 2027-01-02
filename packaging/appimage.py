@@ -25,7 +25,7 @@ STUDY = config.DATA / "venv/bin/python"
 ENVIRONMENT = {k: v for k, v in os.environ.items() if k not in ("APPDIR", "APPIMAGE", "ARGV0", "OWD")}
 
 PORTUGUESE = {
-    "Read and learn the Japanese in your games": "Leia e aprenda o japonês dos seus jogos",
+    "Read and learn the Japanese on your screen": "Leia e aprenda o japonês da sua tela",
     "Install": "Instalar", "Update": "Atualizar", "Try again": "Tentar de novo", "Remove": "Remover", "Keep": "Manter", "Close": "Fechar",
     "Open the overlay": "Abrir o overlay", "Open Study": "Abrir o Study",
     "Automatic translation": "Tradução automática",
@@ -154,9 +154,9 @@ class Window:
 
     def show_first(self):
         if build(APP) == build(BUNDLE) and STUDY.exists() and config.OVERLAY.exists():
-            return self.show_ready("Read and learn the Japanese in your games")
+            return self.show_ready("Read and learn the Japanese on your screen")
         self.page()
-        self.text(232, self.say("Read and learn the Japanese in your games"), 15, self.SOFT)
+        self.text(232, self.say("Read and learn the Japanese on your screen"), 15, self.SOFT)
         self.round(40, 268, 420, 356, 20, self.FACE, self.LINE, "option")
         self.round(60, 298, 88, 326, 9, self.ACCENT if self.translate else self.BACK, self.ACCENT if self.translate else self.LINE, "option")
         if self.translate:

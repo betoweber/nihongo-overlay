@@ -29,7 +29,7 @@ export default async function report(box, app) {
   };
   const [textRow, text] = field("本文", t("Japanese text"), told.text, 2);
   const [translationRow, translation] = field("翻訳", t("Translation"), told.translation, 2);
-  const [moreRow, more] = field("説明", t("What happened, and in which game (optional)"), "", 3);
+  const [moreRow, more] = field("説明", t("What happened, and where (optional)"), "", 3);
   text.lang = "ja";
 
   const kinds = el("div", { class: "levels kinds", role: "group", "aria-label": t("What is wrong?") }, KINDS.map(([japanese, name, about]) =>
@@ -101,7 +101,7 @@ export default async function report(box, app) {
     ready();
   } }), el("span", {}, pair("画像", t("Include a picture"))));
   const about = el("p", { class: "soft" }, own ? told.whole ? t("It shows the screen, taken when you clicked in the overlay. It is only on this computer until you send it.")
-    : t("It shows the game's window, taken when you clicked in the overlay. It is only on this computer until you send it.")
+    : t("It shows the window you were reading, taken when you clicked in the overlay. It is only on this computer until you send it.")
     : t("Choose one from this computer. It stays here until you send it."));
 
   const go = el("button", { type: "button", class: "primary", onclick: send });

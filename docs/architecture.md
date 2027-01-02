@@ -4,7 +4,7 @@ Two products that work alone and better together.
 
 | | **Ukiwa** | **Ukiwa Study** |
 | --- | --- | --- |
-| What | Reads the Japanese in a game when a shortcut is pressed and explains it in a strip over the game | Keeps the words, for practice: words, review, kana, lines read |
+| What | Reads the Japanese on the screen, in a game or anywhere else, when a shortcut is pressed and explains it in a strip over it | Keeps the words, for practice: words, review, kana, lines read |
 | When it runs | In the background while playing. Almost nothing in memory until the shortcut is pressed | Only while its window is open (or on a server, for the phone) |
 | Made with | Blood (`overlay/`, `desktop/`, `reader/`, `translate/`, `third_party/jisho/`) | Python standard library + `fsrs` (`yomibento/`), HTML and JavaScript (`yomibento/web/`) |
 

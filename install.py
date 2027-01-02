@@ -345,7 +345,7 @@ def launchers():
         # KWin gives pictures of the screen only to a program whose entry asks for it. It may look at any of the three.
         pictures = "StartupNotify=false\nX-KDE-DBUS-Restricted-Interfaces=org.kde.KWin.ScreenShot2\n"
         entries.append(("yomibento", "Ukiwa", f'"{OVERLAY}"',
-                        f"Comment=Read Japanese in games\nCategories=Education;\n{pictures}Actions=settings;\n\n"
+                        f"Comment=Read the Japanese on your screen\nCategories=Education;\n{pictures}Actions=settings;\n\n"
                         f'[Desktop Action settings]\nName=Settings\nExec="{OVERLAY}" settings\n'))
         if config.plasma():
             entries += [(f"yomibento-{verb}", title, f'"{OVERLAY}" {verb}', f"NoDisplay=true\nX-KDE-Shortcuts={keys}\n{pictures}")

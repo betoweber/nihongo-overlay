@@ -180,6 +180,8 @@ pub fn Stage.take_keys(mut s: Stage, ask: bool, x: i32, y: i32) -> bool needs { 
     // They come already.
     if s.taken != .Nothing && s.leaving == 0 {
         s.typing = true
+        // Any key may be in a shortcut.
+        if !(std.os.target() is .Linux) { return Native.take_keys(0) != 0 }
         return true
     }
     if std.os.target() is .Linux {
@@ -194,14 +196,17 @@ pub fn Stage.take_keys(mut s: Stage, ask: bool, x: i32, y: i32) -> bool needs { 
             return true
         }
     }
-    s.typing = if std.os.target() is .Linux { if s.conn is .Some(c) && s.window is .Some(w) { c.take_keys(w) } else { false } } else { Native.take_keys() != 0 }
+    s.typing = if std.os.target() is .Linux { if s.conn is .Some(c) && s.window is .Some(w) { c.take_keys(w) } else { false } } else { Native.take_keys(0) != 0 }
     s.typing
 }
 
 pub fn Stage.ignore_keys(mut s: Stage) needs { Host } {
     if !s.typing { return }
     s.typing = false
-    if s.taken != .Nothing && s.typist.is_none() { return }
+    if s.taken != .Nothing && s.typist.is_none() {
+        if !(std.os.target() is .Linux) { let _ = Native.take_keys(1) }
+        return
+    }
     if std.os.target() is .Linux { if s.conn is .Some(c) { if std.mem.take(mut s.typist) is .Some(w) { c.destroy(w) } else { c.ignore_keys() } } } else { Native.ignore_keys() }
 }
 
@@ -224,8 +229,9 @@ pub fn Stage.pointer_held(s: Stage) -> bool needs { Host } {
     if std.os.target() is .Linux { if s.conn is .Some(c) { c.pointer_held() } else { false } } else { Native.pointer_held() != 0 }
 }
 
-/// Whether the mouse cannot come to the strip at all. Only Linux has a way to it so far.
-pub fn Stage.out_of_reach(s: Stage) -> bool needs { Host } { std.os.target() is .Linux && s.pointer_held() }
+/// Whether the mouse cannot come to the strip at all. On Windows the strip is then used with keys, and macOS has no way
+/// to it so far.
+pub fn Stage.out_of_reach(s: Stage) -> bool needs { Host } { !(std.os.target() is .MacOs) && s.pointer_held() }
 
 /// Whether a key or a button of the mouse is down. Whoever had them then is who has to hear that they are let go.
 pub fn Stage.pressing(s: Stage) -> bool needs { Host } {
@@ -238,9 +244,13 @@ priv const LETS_GO: u64 = 300_000_000
 priv const STAYS_DOWN: u64 = 2_000_000_000
 
 /// Takes keys and mouse from a game that holds the mouse: nothing is done to the game, which gets them again with
-/// `give_back`, or by itself when this program ends. To be asked again while it answers `Later`.
+/// `give_back`, or by itself when this program ends. To be asked again while it answers `Later`. On Windows only the keys
+/// that the strip is used with: the mouse is the game's, and so is every other key.
 pub fn Stage.take_over(mut s: Stage) -> Taken needs { Host } {
-    if !(std.os.target() is .Linux) { return .Nothing }
+    if !(std.os.target() is .Linux) {
+        if s.taken == .Nothing && Native.take_keys(1) != 0 { s.taken = .Keys }
+        return s.taken
+    }
     if s.leaving != 0 { return .Later }
     let .Some(c) = s.conn else { return .Nothing }
     if s.taken == .Nothing {
@@ -262,6 +272,8 @@ pub fn Stage.take_over(mut s: Stage) -> Taken needs { Host } {
 /// the keys too. Until then nobody hears them.
 pub fn Stage.give_back(mut s: Stage, all: bool) needs { Host } {
     if s.taken == .Nothing || s.leaving != 0 { return }
+    // A key that is still down is waited for over there.
+    if !(std.os.target() is .Linux) { s.give_back_now(); return }
     s.leaving = std.num.max(std.sys.Clock.now(), 1)
     s.all = all
     s.settle()
@@ -269,12 +281,12 @@ pub fn Stage.give_back(mut s: Stage, all: bool) needs { Host } {
 
 /// At once: a shortcut of the desktop is on its way.
 pub fn Stage.give_back_now(mut s: Stage) needs { Host } {
-    if !(std.os.target() is .Linux) { return }
     if s.taken == .Nothing { return }
     s.taken = .Nothing
     s.leaving = 0
     s.turned = 0
     s.typing = false
+    if !(std.os.target() is .Linux) { Native.ignore_keys(); return }
     if s.conn is .Some(c) { c.give_back() }
 }
 

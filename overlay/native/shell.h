@@ -30,12 +30,13 @@ void yomibento_shell_pointing(int32_t hand);
 /* Shortcut `which` as modifier bits (Shift 1, Ctrl 4, Alt 8, Meta 64) and a key: a-z, 0-9, F1-F24, space. */
 int32_t yomibento_shell_grab(int32_t which, uint32_t mods, const char *key);
 void yomibento_shell_ungrab(int32_t which);
-/* From here to `ignore_keys` every key pressed is told as "typed". */
-int32_t yomibento_shell_take_keys(void);
+/* From here to `ignore_keys` every key pressed is told as "typed", or with `few` only those that the strip is used with. */
+int32_t yomibento_shell_take_keys(int32_t few);
 void yomibento_shell_ignore_keys(void);
+/* Whether a game keeps the pointer in a part of the screen (1), hides it (2), or both (3). */
 int32_t yomibento_shell_pointer_held(void);
 /* Waits up to `ms` (-1: for ever) and answers one line:
- * key WHICH | typed MODS NAME | button N X Y AX AY | move X Y AX AY | up | command WORD | worker.
+ * key WHICH | typed MODS NAME | away | button N X Y AX AY | move X Y AX AY | up | command WORD | worker.
  * X and Y count from the strip's corner, AX and AY are on the desktop, as the monitors' places are. Empty after the wait. */
 int64_t yomibento_shell_wait(int32_t ms, char *out, size_t size);
 /* Writes a monitor's pixels to `path` as RGBA. 0 with the reason in `why` after a failure. */

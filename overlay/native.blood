@@ -17,7 +17,7 @@ pub shareable extern service Native {
     fn pointing(hand: i32) = "yomibento_shell_pointing"
     fn grab(which: i32, mods: u32, key: std.ffi.CStr) -> i32 = "yomibento_shell_grab"
     fn ungrab(which: i32) = "yomibento_shell_ungrab"
-    fn take_keys() -> i32 = "yomibento_shell_take_keys"
+    fn take_keys(few: i32) -> i32 = "yomibento_shell_take_keys"
     fn ignore_keys() = "yomibento_shell_ignore_keys"
     fn pointer_held() -> i32 = "yomibento_shell_pointer_held"
     fn wait(ms: i32, mut out: [u8]) -> i64 = "yomibento_shell_wait"
@@ -77,6 +77,8 @@ pub enum Happening {
     Left
     /// A click beside the strip, while it has the mouse of a game that holds it.
     Outside
+    /// Another window came to the front while the strip had a game's keys.
+    Away
     Command(str)
     Worker
 }
@@ -91,6 +93,7 @@ pub fn happening(line: str) -> Option<Happening> {
         "button" if w.len() == 6 => .Some(.Pressed { button: n[1].to_u32(), x: n[2], y: n[3], across: n[4], down: n[5] })
         "move" if w.len() == 5 => .Some(.Moved { x: n[1], y: n[2], across: n[3], down: n[4] })
         "up" => .Some(.Released)
+        "away" => .Some(.Away)
         "left" => .Some(.Left)
         "command" if w.len() == 2 => .Some(.Command(w[1].clone()))
         "worker" => .Some(.Worker)

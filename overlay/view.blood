@@ -70,6 +70,10 @@ pub struct View {
     /// The translation opened or closed for this text, whatever the settings say.
     pub turned: Option<bool>
     /// The word under the mouse.
+    /// The mark of the background's bar under the mouse, whether the mouse holds its knob, and whether the arrow keys move it.
+    pub stop: Option<u64>
+    pub held: bool = false
+    pub keyed: bool = false
     pub over: Option<u64>
     pub picked: Option<u64>
     pub page: u64 = 0
@@ -96,7 +100,7 @@ pub struct View {
 }
 
 pub fn View.new() -> View {
-    View { line: .None, turned: .None, over: .None, picked: .None, listening: .None, sounding: .None, saved: Set.new(), known: Set.new() }
+    View { line: .None, turned: .None, over: .None, stop: .None, picked: .None, listening: .None, sounding: .None, saved: Set.new(), known: Set.new() }
 }
 
 pub fn View.show_message(mut v: View, phase: Phase, message: str) {

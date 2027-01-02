@@ -35,8 +35,6 @@ pub struct App {
     /// Where in the strip the mouse holds it, and whether it has moved yet.
     pub grip: Option<(i64, i64)>
     pub dragged: bool = false
-    /// The mouse holds the knob of the background, not the strip.
-    pub sliding: bool = false
     /// It is on another monitor than when it was drawn.
     pub moved: bool = false
     /// Where it was put by hand: the monitor, if not the one being read, and the place there. For this reading only,
@@ -419,7 +417,6 @@ pub fn App.hide(mut a: App) needs { Host } {
     a.stop_listening()
     a.grip = .None
     a.dragged = false
-    a.sliding = false
     a.moved = false
     a.fonts.free()
     trim_memory()
@@ -824,6 +821,7 @@ priv fn App.keep_settings(mut a: App) needs { Host } {
 
 priv fn App.stop_listening(mut a: App) needs { Host } {
     a.view.listening = .None
+    a.view.keyed = false
     if a.listen_until == 0 { return }
     a.listen_until = 0
     a.stage.ignore_keys()
@@ -852,10 +850,13 @@ priv fn App.set_ground(mut a: App, i: u64) needs { Host } {
 
 /// The knob was let go: that is the choice. For a while the arrow keys move it too.
 priv fn App.let_go(mut a: App) needs { Host } {
-    a.sliding = false
+    a.view.held = false
     a.stop_listening()
     if a.view.prefs.ground != a.settings.ground { a.keep_settings() }
-    if a.stage.take_keys(a.listens == .Desktop && (std.sys.Env.var("WAYLAND_DISPLAY") ?? "").len() > 0, a.x, a.y) { a.listen_until = std.sys.Clock.now() + 10 * SECOND }
+    if a.stage.take_keys(a.listens == .Desktop && (std.sys.Env.var("WAYLAND_DISPLAY") ?? "").len() > 0, a.x, a.y) {
+        a.view.keyed = true
+        a.listen_until = std.sys.Clock.now() + 10 * SECOND
+    }
     a.draw()
 }
 
@@ -871,6 +872,7 @@ priv fn App.arrow(mut a: App, key: str) needs { Host } {
         "End" => at = all.len() - 1
         _ => {
             a.stop_listening()
+            a.draw()
             return
         }
     }
@@ -997,15 +999,16 @@ pub fn App.happened(mut a: App, what: Happening) needs { Host } {
                 if before.0 != a.scroll || before.1 != a.card_scroll { a.draw() }
             } else if button == 1 {
                 if a.board is .Some(b) && b.hit(x, y) is .Some(act) && act is .Ground(_) {
-                    a.sliding = true
+                    a.view.held = true
                     a.slide_to(x)
+                    a.draw()
                 } else { a.grip = .Some((x, y)) }
             }
         }
         // A press that moves takes the strip along; one that stays is a click.
         .Released => {
             let held = a.grip
-            if a.sliding { a.let_go() }
+            if a.view.held { a.let_go() }
             else if a.dragged { a.drop() }
             else {
                 a.grip = .None
@@ -1013,23 +1016,24 @@ pub fn App.happened(mut a: App, what: Happening) needs { Host } {
             }
         }
         .Moved { x, y, across, down } => {
-            if a.sliding { a.slide_to(x) }
+            if a.view.held { a.slide_to(x) }
             else if a.grip.is_some() { a.drag(across, down) }
             else if a.board is .Some(b) {
                 let under = b.hit(x, y)
                 a.stage.pointing(under.is_some())
-                a.hover(if under is .Some(act) && act is .Word(i) { .Some(i) } else { .None })
+                a.hover(if under is .Some(act) && act is .Word(i) { .Some(i) } else { .None }, if under is .Some(act) && act is .Ground(i) { .Some(i) } else { .None })
             }
         }
-        .Left => { if a.grip.is_none() { a.hover(.None) } }
+        .Left => { if a.grip.is_none() && !a.view.held { a.hover(.None, .None) } }
     }
 }
 
-/// The word under the mouse, which then stands out. Not while the strip still slides: the next move of the mouse does it.
-priv fn App.hover(mut a: App, word: Option<u64>) needs { Host } {
-    let now = word ?? NO_WORD
-    if a.anim_start != 0 || now == (a.view.over ?? NO_WORD) { return }
+/// The word or the mark of the background under the mouse, which then stands out. Not while the strip still slides: the
+/// next move of the mouse does it.
+priv fn App.hover(mut a: App, word: Option<u64>, stop: Option<u64>) needs { Host } {
+    if a.anim_start != 0 || (word ?? NO_WORD) == (a.view.over ?? NO_WORD) && (stop ?? NO_WORD) == (a.view.stop ?? NO_WORD) { return }
     a.view.over = word
+    a.view.stop = stop
     if a.stage.is_shown() { a.draw() }
 }
 

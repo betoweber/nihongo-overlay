@@ -50,6 +50,27 @@ pub fn Canvas.round(mut c: Canvas, x: i64, y: i64, w: i64, h: i64, radius: i64, 
     }
 }
 
+/// A small sheet over what is there: `alpha` of 255 of `fill` inside a solid rim.
+pub fn Canvas.glass(mut c: Canvas, x: i64, y: i64, w: i64, h: i64, radius: i64, thick: i64, fill: u32, alpha: u32, rim: u32) {
+    let r = std.num.min(radius, std.num.min(w, h) / 2)
+    for row in 0..h {
+        let down = std.num.min(row, h - 1 - row)
+        for col in 0..w {
+            let along = std.num.min(col, w - 1 - col)
+            // How far in from the outer edge the middle of this pixel is.
+            let depth = if down < r && along < r {
+                let dx = (r - along).to_f64() - 0.5
+                let dy = (r - down).to_f64() - 0.5
+                r.to_f64() - std.f64.sqrt(dx * dx + dy * dy)
+            } else { std.num.min(down, along).to_f64() + 0.5 }
+            let inner = share(depth, thick)
+            if inner > 0 { c.dot(x + col, y + row, fill, alpha * inner / 255) }
+            let edge = share(depth, 0) - inner
+            if edge > 0 { c.dot(x + col, y + row, rim, edge) }
+        }
+    }
+}
+
 /// What the strip lies on: `fill`, `alpha` of 255 of it, inside a solid rim `thick` wide, with round corners. As wide as the canvas.
 pub fn Canvas.sheet(mut c: Canvas, y: i64, h: i64, radius: i64, thick: i64, fill: u32, rim: u32, alpha: u32) {
     let w = c.width.to_i64()

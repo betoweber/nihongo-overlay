@@ -501,7 +501,7 @@ test "the strip can be read over any game, however much of that shows through" {
     assert settings_from(r#"{"ground":"40"}"#).ground == "90" && settings_from(r#"{"ground":"80"}"#).ground == "80"
 }
 
-test "the background is chosen with a knob that stops at five marks" {
+test "the background is a bar that stops at five marks, and the page with it is solid" {
     provide { FreeType, Native, std.Unsafe } {
         let fonts = Fonts.fake()
         let v = View.new()
@@ -509,12 +509,13 @@ test "the background is chosen with a knob that stops at five marks" {
         assert v.prefs.ground == "90"
         for widest in [1400i64, 420] {
             let s = layout(v, mut fonts, 1.0, widest, .Some(true))
+            assert s.ground == 255
             let marks = [h.clone() for h in s.hits if h.act is .Ground(_)]
             assert marks.len() == 5
             // One beside the other, with nothing between them to miss.
             for i in 1..5 { assert marks[i].x == marks[i - 1].x + marks[i - 1].w && marks[i].y == marks[0].y && marks[i].h == 32 }
         }
-        assert v.act(.Ground(4)) is .Keep && v.prefs.ground == "80"
+        assert v.act(.Ground(0)) is .Keep && v.prefs.ground == "80"
         assert v.act(.Ground(9)) is .Keep && v.prefs.ground == "80"
     }
 }
@@ -594,7 +595,7 @@ test "on a short screen the settings scroll between their title and Done, which 
         v.settings = true
         v.problem = "Another program already uses Meta+E."
         let s = layout(v, mut fonts, 1.0, 1232, .Some(true))
-        let room = 672
+        let room = 500
         let over = s.height - room
         assert over > 0 && s.part.to - s.part.from - over >= 48
         for h in s.hits {

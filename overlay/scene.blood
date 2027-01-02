@@ -17,40 +17,40 @@ pub struct Colors {
     pub mark: u32,
 }
 
-pub struct Theme { pub id: str, pub name: str, pub about: str, pub colors: Colors }
+pub struct Theme { pub id: str, pub name: str, pub colors: Colors }
 
-priv fn theme(id: str, name: str, about: str, colors: Colors) -> Theme {
-    Theme { id: id.clone(), name: name.clone(), about: about.clone(), colors }
+priv fn theme(id: str, name: str, colors: Colors) -> Theme {
+    Theme { id: id.clone(), name: name.clone(), colors }
 }
 
 /// Every theme, the usual one first. Study has the same ones under the same names (yomibento/web/app.css).
 pub fn themes() -> Vec<Theme> {
     [
-        theme("grape", "Grape", "Deep grape and candy colours.", Colors {
+        theme("grape", "Grape", Colors {
             panel: 0x1B1940, rim: 0x6163EE, card: 0x292960, line: 0x3C3D82, ink: 0xFAFAFF, soft: 0xB6B6E0, kana: 0xD4D4F4,
             primary: 0xFFC531, on_primary: 0x261D47, romaji: 0xFFC531,
             noun: 0x8CD3FF, verb: 0xFF8FB1, adjective: 0xC6EC72, other: 0xFFB168, particle: 0xCBADFF, on_mark: 0x1B1940,
             good: 0x6BE3B8, warn: 0xFFB168, bad: 0xFF8FA6, mark: 0xFFC531
         }),
-        theme("tako", "Azuki", "Red, like sweet beans.", Colors {
+        theme("tako", "Azuki", Colors {
             panel: 0x351014, rim: 0xE2604F, card: 0x4A191E, line: 0x662A2E, ink: 0xFFF6EF, soft: 0xF2C4B8, kana: 0xF9DDD4,
             primary: 0xFF8A66, on_primary: 0x2A0A0D, romaji: 0xFFD27A,
             noun: 0x9CD8FF, verb: 0xFFA6CF, adjective: 0xCFEA7C, other: 0xFFB347, particle: 0xDABDFF, on_mark: 0x2A0A0D,
             good: 0x8BE8BF, warn: 0xFFC15E, bad: 0xFFB1A1, mark: 0xFF8A66
         }),
-        theme("matcha", "Matcha", "Green tea.", Colors {
+        theme("matcha", "Matcha", Colors {
             panel: 0x17271B, rim: 0x6FA862, card: 0x223A29, line: 0x345339, ink: 0xF6FBEF, soft: 0xBCD2B1, kana: 0xD9E8D0,
             primary: 0xBDE37C, on_primary: 0x14240F, romaji: 0xF4E28B,
             noun: 0x90D6F5, verb: 0xFFA0B8, adjective: 0xE9E45F, other: 0xFFB36B, particle: 0xD0B6FF, on_mark: 0x14240F,
             good: 0x78E6C4, warn: 0xFFC061, bad: 0xFF9F8B, mark: 0xBDE37C
         }),
-        theme("milk", "Milk", "Light, with ink letters.", Colors {
+        theme("milk", "Milk", Colors {
             panel: 0xFFF9F0, rim: 0x6163EE, card: 0xEDEDFC, line: 0xDEDEF6, ink: 0x231D45, soft: 0x564E7C, kana: 0x443C69,
             primary: 0x4B4DED, on_primary: 0xFFFFFF, romaji: 0x7A4200,
             noun: 0x07639F, verb: 0xAD1F5C, adjective: 0x44720A, other: 0x9A4A00, particle: 0x6A3BBF, on_mark: 0xFFFFFF,
             good: 0x0A704C, warn: 0x7F3D00, bad: 0xB0261C, mark: 0x4B4DED
         }),
-        theme("plain", "Plain", "Calm and dark.", Colors {
+        theme("plain", "Plain", Colors {
             panel: 0x17191D, rim: 0x565C67, card: 0x23262C, line: 0x353A43, ink: 0xF2F3F5, soft: 0xB4BAC4, kana: 0xD0D5DD,
             primary: 0xE4E7EC, on_primary: 0x17191D, romaji: 0xD8C58C,
             noun: 0x8FBCE8, verb: 0xE7A0B2, adjective: 0xB2CC8A, other: 0xDDAA78, particle: 0xBCABE2, on_mark: 0x17191D,
@@ -70,6 +70,8 @@ pub fn theme_of(id: str) -> Theme {
 pub enum Item {
     Box { x: i64, y: i64, w: i64, h: i64, r: i64, color: u32, alpha: u32 }
     Text { x: i64, y: i64, size: u32, color: u32, text: str }
+    /// A small sheet over what was drawn before it: `alpha` of its fill, inside a solid rim.
+    Glass { x: i64, y: i64, w: i64, h: i64, r: i64, thick: i64, fill: u32, alpha: u32, rim: u32 }
     Stroke { x0: i64, y0: i64, x1: i64, y1: i64, width: i64, color: u32 }
 }
 
@@ -181,6 +183,7 @@ priv fn Canvas.more(mut c: Canvas, s: Scene, scroll: i64, over: i64, fine: i64, 
 priv fn Canvas.put(mut c: Canvas, mut fonts: Fonts, item: Item, up: i64, height: i64) needs { Letters } {
     match item {
         .Box { x, y, w, h, r, color, alpha } => c.round(x, y - up, w, h, r, color, alpha)
+        .Glass { x, y, w, h, r, thick, fill, alpha, rim } => c.glass(x, y - up, w, h, r, thick, fill, alpha, rim)
         .Text { x, y, size, color, text } => {
             let at = y - up
             if at > 0 && at - size.to_i64() < height { c.text(mut fonts, x, at, text, size, color) }

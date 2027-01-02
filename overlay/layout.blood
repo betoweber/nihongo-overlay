@@ -251,11 +251,13 @@ priv fn Page.waiting(mut g: Page, v: View, mut fonts: Fonts) -> i64 needs { Lett
 
 priv fn panel(v: View, c: Colors, mut fonts: Fonts, scale: f64, max_width: i64) -> Scene needs { Letters } {
     let width = std.num.min(scaled(scale, PANEL_WIDTH), max_width)
-    let pad = scaled(scale, 16)
-    let g = Page { scene: Scene { width, height: 0, fill: c.panel, ground: ground_of(v.prefs.ground, false), rim: c.rim }, scale, y: pad, pad, inner: width - pad * 2, c, lang: v.prefs.language.clone() }
+    let wide = width >= scaled(scale, 688)
+    let pad = scaled(scale, if wide { 24 } else { 18 })
+    let top = scaled(scale, if wide { 20 } else { 16 })
+    let g = Page { scene: Scene { width, height: 0, fill: c.panel, rim: c.rim }, scale, y: top, pad, inner: width - pad * 2, c, lang: v.prefs.language.clone() }
     g.settings(v, mut fonts)
-    g.close(width - pad - g.p(32), pad)
-    g.scene.height = g.y + pad
+    g.close(width - pad - g.p(32), top)
+    g.scene.height = g.y + top
     g.grip()
     move g.scene
 }

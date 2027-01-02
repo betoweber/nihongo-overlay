@@ -179,7 +179,7 @@ pub fn size_factor(size: str) -> f64 {
 }
 
 /// How much of the sheet may be there, of 100. Under 80 the letters could not be told from a bright game.
-pub fn grounds() -> Vec<str> { ["100", "95", "90", "85", "80"] }
+pub fn grounds() -> Vec<str> { ["80", "85", "90", "95", "100"] }
 
 /// How much of a sheet is there, of 255. The card holds small text in full lines and lets less through.
 pub fn ground_of(ground: str, card: bool) -> u32 {

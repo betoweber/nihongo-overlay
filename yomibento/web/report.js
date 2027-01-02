@@ -1,5 +1,5 @@
 // Telling a problem with a text. Nothing leaves this computer before the button is pressed, and then only what the page shows.
-import { api, art, el, heading, ja, msg, pair, t, toast } from "./common.js";
+import { api, art, captioned, drawnButton, el, heading, ja, msg, pair, t, toast } from "./common.js";
 
 const KINDS = [["翻訳", msg("Wrong translation"), msg("The translation says something else.")],
   ["言葉", msg("Wrong word"), msg("Words joined or cut, or another reading or meaning.")],
@@ -89,9 +89,9 @@ export default async function report(box, app) {
     }
     throw new Error(t("The picture is too large."));
   }
-  const startOver = own ? el("button", { type: "button", onclick: original }, pair("元に戻す", t("Start over"))) : null;
-  const tools = el("div", { class: "actions" },
-    el("button", { type: "button", onclick: () => pick.click() }, pair("選ぶ", own ? t("Choose another") : t("Choose a picture"))),
+  const startOver = own ? captioned(drawnButton("undo", "元に戻す", t("Start over"), { onclick: original })) : null;
+  const tools = el("div", { class: "actions told" },
+    captioned(drawnButton("picture", "選ぶ", own ? t("Choose another") : t("Choose a picture"), { onclick: () => pick.click() })),
     startOver);
   const frame = el("div", { class: "report-picture" },
     el("p", { class: "report-drawn" }, t("Drag over the picture to cover a part of it.")), canvas, tools, pick);
@@ -104,8 +104,13 @@ export default async function report(box, app) {
     : t("It shows the window you were reading, taken when you clicked in the overlay. It is only on this computer until you send it.")
     : t("Choose one from this computer. It stays here until you send it."));
 
-  const go = el("button", { type: "button", class: "primary", onclick: send });
-  const busy = on => { sending = go.disabled = on; go.replaceChildren(...on ? pair("送信中", t("Sending…")) : pair("送る", t("Send"))); };
+  const go = drawnButton("send", "送る", t("Send"), { class: "primary", onclick: send });
+  const busy = on => {
+    sending = go.disabled = on;
+    go.lastChild.textContent = on ? "送信中" : "送る";
+    go.title = on ? t("Sending…") : t("Send");
+    go.setAttribute("aria-label", go.title);
+  };
   busy(false);
   const forget = () => { if (!fromLine && told.id) api("report/" + told.id, null, "DELETE").catch(() => {}); app.state.report = false; };
   async function send() {
@@ -119,7 +124,7 @@ export default async function report(box, app) {
       forget();
       box.replaceChildren(heading("報告", t("Report a problem")), el("div", { class: "finish", role: "status" }, el("div", { class: "cheer" }, art("nothing-due")),
         el("h2", { lang: "ja" }, "ありがとう！"), el("p", { class: "lead" }, t("Your report was sent. Thank you!")),
-        el("div", { class: "actions" }, el("a", { class: "button primary", href: "#lines" }, pair("台詞", t("Lines"))))));
+        el("div", { class: "actions" }, captioned(drawnButton("lines", "台詞", t("Lines"), { tag: "a", class: "button primary", href: "#lines" })))));
     } catch (e) { toast(e.message); } finally { busy(false); }
   }
   function ready() {

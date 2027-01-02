@@ -33,6 +33,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - **Long text opens small, at the sentence you point at.** On a web page, in a book or in a long message the strip reads only the sentence under the mouse, in about two rows, and starts with a whole word. That sentence is underlined on the page, and the strip stands above it, so that what you read next stays free. Over other writing nothing shows through the strip, whatever you chose for the background. **+** adds the next part, **−** takes it away, and the arrows go to the one before or after. On Wayland outside KDE the strip cannot know where the mouse is, and begins where the text begins. The short lines of a game are read as before.
 - **In the middle of the text on a monitor that stands upright too.** The card goes beside the strip if it fits, and over or under it if not, without moving the strip or covering the game's text.
 - **Study looks flatter.** Buttons, cards and answers have an even, thin border instead of a thick one at the bottom, and the words of a line are written like in the strip: no boxes, a coloured line under each word.
+- **Less text in the buttons of Study:** a drawing and short Japanese inside, and the translation small under it, in the letter chart and in the page to report a problem.
+- **The line in the introduction is cut into words as in the strip:** 救ってくれない and か.
 - **The three choices of how much help you get are the same size**, with the word at the same height in all three.
 - **A whole word in かな practice says that it is a word**, where the letters あいうえお stood above it whatever the word was.
 - **The logo is clearer at small sizes**, in the tab of the browser and in the task bar of Windows and macOS.

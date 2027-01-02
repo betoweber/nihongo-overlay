@@ -145,7 +145,7 @@ pub fn Scene.acts(s: Scene) -> Vec<Act> {
     for _ in s.bar_hits {
         let next: Option<Hit> = .None
         for h in s.bar_hits { if h.x > from && (next is .None || next is .Some(n) && h.x < n.x) { next = .Some(h) } }
-        if next is .Some(n) { out.push(n.act); from = n.x }
+        if next is .Some(n) { if n.act != .Count { out.push(n.act) }; from = n.x }
     }
     for h in s.fixed_hits { out.push(h.act) }
     move out

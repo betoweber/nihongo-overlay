@@ -12,8 +12,8 @@ pub enum Act {
     Up, Down,
     /// Whether the strip is kept where it is, or opens by the text each time.
     Pin(bool),
-    /// One line more or less of the text on the screen.
-    More, Less,
+    /// One line more or less of the text on the screen, and how many there are, which only has a name.
+    More, Less, Count,
     /// Something is wrong with this text, or with what was not read.
     Report,
     /// Yes to the shortcut that is offered.
@@ -473,6 +473,7 @@ priv fn View.done(mut v: View, act: Act) -> Effect {
         }
         .More => return v.read_lines(v.count() + 1)
         .Less => { if v.count() > 1 { return v.read_lines(v.count() - 1) } }
+        .Count => {}
         .Pin(yes) => return .Pin(yes)
         .Size(i) => return v.choose(size_choices(), i, act)
         .Ground(i) => {

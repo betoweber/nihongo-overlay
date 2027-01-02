@@ -1,5 +1,5 @@
 <p align="center">
-  <picture><source media="(prefers-color-scheme: dark)" srcset="docs/pictures/hero-dark.webp"><img src="docs/pictures/hero-light.webp" alt="Ukiwa: play in Japanese. A strip over a game explains the word 勇者, and a phone asks for the same word in Study." width="860"></picture>
+  <picture><source media="(prefers-color-scheme: dark)" srcset="docs/pictures/hero-dark.webp"><img src="docs/pictures/hero-light.webp" alt="Ukiwa: play, read and watch in Japanese. A strip over a game gives the reading and the sound of each word of the line." width="860"></picture>
 </p>
 
 <p align="center">
@@ -12,10 +12,11 @@
   <a href="#licence-and-credits">Credits</a>
 </p>
 
-Learn Japanese by playing games, from your first kana to fluency. An *ukiwa* (浮き輪) is a swim ring: it holds you up in Japanese that is
-still too deep for you. It is two programs that work alone and better together, on Linux, Windows and macOS:
+Learn Japanese with what you already enjoy: games first, and also sites, manga and videos. From your first kana to fluency. An *ukiwa*
+(浮き輪) is a swim ring: it holds you up in Japanese that is still too deep for you. It is two programs that work alone and better together,
+on Linux, Windows and macOS:
 
-- **Ukiwa**, the overlay. A shortcut reads the screen and explains the line in a strip over the game.
+- **Ukiwa**, the overlay. A shortcut reads the screen and explains the line in a strip over whatever is on it.
 - **Ukiwa Study**, the study app. It keeps your words and helps you remember them.
 
 Until version 0.2.3 it was called Yomibento. It updates itself as before and keeps your words and settings.
@@ -40,9 +41,9 @@ Until version 0.2.3 it was called Yomibento. It updates itself as before and kee
 
 ## Features
 
-### In the game
+### While you play, read or watch
 
-- **Any game.** It reads the window in front, so nothing needs setting up for each game.
+- **Any window.** A game, a site, a manga page with vertical text, a video with subtitles, a program. Nothing to set up for each one.
 - **Every word explained.** Reading, meaning, grammar notes and kanji. 救ってくれない finds 救う and shows
   each step between the two, with what it means and how it sounds.
 - **As much text as you want.** Long texts come a few lines at a time: **−** and **+** take a line away or add the next one.
@@ -72,12 +73,12 @@ and translate with.
 
 | System | Install | Then open it from |
 | --- | --- | --- |
-| Windows 10 or 11, 64-bit | download [**Ukiwa-Setup-x86_64.exe**](https://github.com/betoweber/yomibento/releases/latest/download/Ukiwa-Setup-x86_64.exe) and open it | the Start menu |
-| 64-bit Linux: X11, KDE, GNOME, Sway and others with Wayland | download [**Ukiwa-x86_64.AppImage**](https://github.com/betoweber/yomibento/releases/latest/download/Ukiwa-x86_64.AppImage), allow it to run (Properties → Permissions) and open it | the application menu |
+| Windows 10 or 11, 64-bit | download [**Ukiwa-Setup-x86_64.exe**](https://github.com/betoweber/ukiwa/releases/latest/download/Ukiwa-Setup-x86_64.exe) and open it | the Start menu |
+| 64-bit Linux: X11, KDE, GNOME, Sway and others with Wayland | download [**Ukiwa-x86_64.AppImage**](https://github.com/betoweber/ukiwa/releases/latest/download/Ukiwa-x86_64.AppImage), allow it to run (Properties → Permissions) and open it, or `curl -fsSL https://ukiwa.app/install.sh \| sh` in a terminal | the application menu |
 | macOS 15 or newer on Apple silicon (M1 and later) | with [Homebrew](https://brew.sh), the two lines below in Terminal | the Applications folder in your home folder |
 
 ```sh
-brew tap betoweber/ukiwa https://github.com/betoweber/yomibento
+brew tap betoweber/ukiwa https://github.com/betoweber/ukiwa
 brew install --cask ukiwa
 ```
 
@@ -107,8 +108,8 @@ less) and `--remove` (removes the programs and keeps your data). On an Intel Mac
 ## Use
 
 1. Open **Ukiwa Study**. The first time it asks how much help you want and has you save a first word, with the overlay open beside it.
-2. In the game, in a window or a borderless full screen, press **Shift + F8** when there is a line to read. Press it again for the next one; if
-   the text is still the same, the strip closes. On a Mac, and on some laptops, that is **Fn + Shift + F8**.
+2. With Japanese on the screen, press **Shift + F8**. Press it again for the next line; if the text is still the same, the strip closes. On a Mac,
+   and on some laptops, that is **Fn + Shift + F8**. Games have to be in a window or a borderless full screen.
 3. Save the words you want to keep. Ukiwa Study brings them back just before you forget them. It opens from the menu of your system or with the
    book on the strip.
 
@@ -128,8 +129,8 @@ its settings, for Study and for closing it. The shortcut and what starts with th
 For each game or program you can choose whether the strip opens there and whether the game is paused meanwhile, on the page
 **アプリ別 By program** of the strip's settings, also before you use it there for the first time.
 
-Close it before you play online. It injects nothing into the game and never reads its memory, but anti-cheat programs may dislike any
-window on top. No game is paused unless you turned that on for it.
+Ukiwa does not change the game or read its memory. Even so, an anti-cheat can wrongly flag programs that sit over a game: **in online games,
+use it at your own risk**. No game is paused unless you turned that on for it.
 
 ## Your data
 
@@ -140,7 +141,7 @@ You choose:
 - **Also on your own server**, to practise on your phone. You need Docker and an address with HTTPS:
 
   ```sh
-  git clone https://github.com/betoweber/yomibento && cd yomibento
+  git clone https://github.com/betoweber/ukiwa && cd ukiwa
   echo "YOMIBENTO_PASSWORD=a-password-of-12-letters-or-more" > deploy/.env && chmod 600 deploy/.env
   docker compose -f deploy/compose.yml up -d --build
   ```
@@ -157,6 +158,7 @@ Reading and translating happen on your computer, and no picture of your screen s
 ## Limits
 
 - Reading the screen, the kana readings and the automatic translation are sometimes wrong. Very decorated letters are the hardest.
+- On a manga page a comma or a full stop may be missing, and a last column with a single letter may be left out.
 - On Windows, the strip may not appear over games in exclusive full screen. Use a borderless window.
 - On Wayland, the strip needs XWayland, which almost every system already has.
 - It reads only the window in front, and a button reads the whole screen. On Wayland outside KDE it always reads the whole screen.

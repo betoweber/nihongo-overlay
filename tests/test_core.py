@@ -1285,6 +1285,10 @@ class Homebrew(unittest.TestCase):
 class Site(unittest.TestCase):
     """The download page, site/, which site/build.py writes from site/src/."""
 
+    def test_its_pictures_are_there(self):
+        for picture in re.findall(r"url\((img/.*?)\)", (ROOT / "site/site.css").read_text("utf-8")):
+            self.assertTrue((ROOT / "site" / picture).is_file(), picture)
+
     def test_the_page_is_the_one_in_src(self):
         sys.path.insert(0, str(ROOT / "site"))
         self.addCleanup(sys.path.remove, str(ROOT / "site"))
@@ -1299,7 +1303,14 @@ class Site(unittest.TestCase):
         for name, language in (("index.html", "en"), ("pt.html", "pt")):
             page = (ROOT / "site" / name).read_text("utf-8")
             for link in re.findall(r'<(?:img|link|script)[^>]*?(?:src|href)="(.*?)"', page):
+                # Its own address is for search engines; the rest is asked for from wherever the page is.
+                link = link.removeprefix("https://ukiwa.app/") or "index.html"
                 self.assertTrue((ROOT / "site" / link).is_file(), link)
+            for sound in re.findall(r'data-say="(.*?)"', page):
+                self.assertTrue((ROOT / "site/voice" / f"{sound}.mp3").is_file(), sound)
+            # What Discord and others show of a shared link: a whole address, with the picture of the same language.
+            picture = re.search(r'"og:image" content="https://ukiwa.app/(.*?)"', page)[1]
+            self.assertTrue((ROOT / "site" / picture).is_file() and language in picture, picture)
             for shot, mode in re.findall(r'data-shot="([\w-]+)"( data-mode)?', page):
                 for look in config.THEMES:
                     for light in ({"milk": ("light",), "plain": ("dark",)}.get(look, ("light", "dark")) if mode else ("",)):

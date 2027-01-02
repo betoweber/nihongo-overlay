@@ -1,11 +1,11 @@
 [
- {"w": "勇者", "r": "ゆうしゃ", "ro": "yuusha", "k": "n", "jp": "名詞", "kind": ["noun", "substantivo"], "say": [["hero; the brave; man of valour (valor)"]]},
- {"w": "よ", "r": "", "ro": "yo", "k": "pa", "jp": "助詞", "kind": ["particle", "partícula"], "say": [["tells the listener something new, with emphasis.", "avisa o ouvinte de algo novo, com ênfase."]]},
+ {"w": "勇者", "r": "ゆうしゃ", "ro": "yuusha", "k": "n", "jp": "名詞", "kind": ["noun", "substantivo"], "say": ["hero; the brave; man of valour (valor)"], "example": ["彼は勇者の誉れが高い。", "He is celebrated for his bravery."], "kanji": [["勇", "courage, bravery", "ユウ　いさ.む"], ["者", "someone, person", "シャ　もの"]]},
+ {"w": "よ", "ro": "yo", "k": "pa", "jp": "助詞", "kind": ["particle", "partícula"], "say": ["tells the listener something new, with emphasis.", "avisa o ouvinte de algo novo, com ênfase."]},
  {"w": "、"},
- {"w": "この", "r": "", "ro": "kono", "k": "o", "jp": "連体詞", "kind": ["pre-noun word", "pré-nominal"], "say": [["this"], ["last (couple of years, etc.); these; past; this"]]},
- {"w": "村", "r": "むら", "ro": "mura", "k": "n", "jp": "名詞", "kind": ["noun", "substantivo"], "say": [["village"]]},
- {"w": "を", "r": "", "ro": "o", "k": "pa", "jp": "助詞", "kind": ["particle", "partícula"], "say": [["marks the object of the action. Read o.", "marca o objeto da ação. Lê-se o."]]},
- {"w": "救ってくれない", "r": "すくってくれない", "ro": "sukuttekurenai", "k": "v", "jp": "動詞", "kind": ["verb", "verbo"], "say": [["救ってくれ<b>ない</b> → 救<b>ってくれる</b> → 救う"], ["to rescue (someone); to save; to help (out of a difficulty); to relieve (from)"]]},
- {"w": "か", "r": "", "ro": "ka", "k": "pa", "jp": "助詞", "kind": ["particle", "partícula"], "say": [["makes a question. Between options: “or”.", "forma uma pergunta. Entre opções: “ou”."]]},
+ {"w": "この", "ro": "kono", "k": "o", "jp": "連体詞", "kind": ["pre-noun word", "pré-nominal"], "say": ["this"]},
+ {"w": "村", "r": "むら", "ro": "mura", "k": "n", "jp": "名詞", "kind": ["noun", "substantivo"], "say": ["village"], "example": ["町は村よりも大きい。", "Towns are larger than villages."], "kanji": [["村", "village, town", "ソン　むら"]]},
+ {"w": "を", "ro": "o", "k": "pa", "jp": "助詞", "kind": ["particle", "partícula"], "say": ["marks the object of the action. Read o.", "marca o objeto da ação. Lê-se o."]},
+ {"w": "救ってくれない", "r": "すくってくれない", "ro": "sukuttekurenai", "k": "v", "jp": "動詞", "kind": ["verb", "verbo"], "of": ["godan, transitive", "godan, transitivo"], "say": ["to rescue (someone); to save; to help (out of a difficulty); to relieve (from)"], "also": ["to save (spiritually); to redeem (from sin); to deliver (from suffering, distress, etc.); to bring to salvation"], "example": ["その犬は少女の命を救った。", "The dog saved the girl's life."], "kanji": [["救", "save, help, rescue", "キュウ　すく.う"]], "base": {"w": "救う", "r": "すくう", "ro": "sukuu"}},
+ {"w": "か", "ro": "ka", "k": "pa", "jp": "助詞", "kind": ["particle", "partícula"], "say": ["makes a question. Between options: “or”.", "forma uma pergunta. Entre opções: “ou”."]},
  {"w": "。"}
 ]

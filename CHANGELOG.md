@@ -20,7 +20,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   - A click beside the strip gives both back to the game. The strip stays to be read, and the shortcut brings you back to it. **Esc** closes it.
   - Changing windows gives everything back, and so do Alt + Tab and the keys for the sound or a picture of the screen, which work as always.
   - Everything in the strip has a key: **← →** for the words, **Enter** for the card, **Space** to hear it, **S** to save, **T** for the translation, **Tab** for the buttons. Where a game does not let go of the mouse, the strip shows these keys.
-  - Nothing is done to the game itself. This was tried with test programs under Proton, in KDE and in an X11 desktop. On Windows and macOS nothing changes yet.
+  - Nothing is done to the game itself. This was tried with test programs under Proton, in KDE and in an X11 desktop.
+- **In games that hold the mouse on Windows, the strip has keys.** The same keys as above work the strip while it is open, and it shows them; the game hears every other key as always, and the mouse stays with the game. This was tried with test programs in Wine and not yet on a real Windows. On macOS nothing changes yet.
 
 ### Changed
 

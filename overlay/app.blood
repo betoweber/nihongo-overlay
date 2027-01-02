@@ -1178,6 +1178,7 @@ pub fn App.happened(mut a: App, what: Happening) needs { Host } {
             else { a.key(mods, key) }
         }
         .Outside => a.to_game(false)
+        .Away => a.leave()
         .Shortcut(_) => { if !told_study(a.data) { a.command("toggle") } }
         .Command(word) => a.command(word)
         .Worker => a.hear()

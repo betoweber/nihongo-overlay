@@ -28,6 +28,19 @@ def tile(word):
             f'<small class="ro">{word["ro"]}</small></button>')
 
 
+# The steps as the app gives them for the verb of the line (reader/ladder.blood).
+VERB = (("救ってくれ", "ない", "negative|negativo", "not rescue (for me)"), ("救", "ってくれる", "do for me|fazer para mim", "rescue (for me)"),
+        ("救う", "", "in the dictionary|no dicionário", "rescue"))
+
+
+def step(stays, leaves, rule, meaning):
+    """One letter to a box, always in the same column: what leaves is left empty below."""
+    boxes = [f"<i>{c}</i>" for c in stays] + [f'<i class="out">{c}</i>' for c in leaves]
+    boxes += ["<i></i>"] * (7 - len(boxes))
+    ending = f'<em lang="ja">{leaves}</em> ' if leaves else ""
+    return f'<li{"" if leaves else ' class="base"'}><b class="boxes" lang="ja" role="img" aria-label="{stays + leaves}">{"".join(boxes)}</b><p><span lang="en">{meaning}</span><small>{ending}{{{{{rule}}}}}</small></p></li>'
+
+
 def pages(words):
     themes = dict(re.findall(r'\["(\w+)", msg\("(\w+)"\)', (ROOT / "yomibento/web/looks.js").read_text("utf-8")))
     portuguese = (ROOT / "yomibento/web/pt.js").read_text("utf-8")
@@ -36,7 +49,7 @@ def pages(words):
     # The systems' logos (third_party/NOTICES.md), once: the buttons point at them.
     logos = '<svg hidden aria-hidden="true">' + "".join(f'<symbol id="logo-{f.stem}" viewBox="0 0 24 24">{re.search("<path.*/>", f.read_text("utf-8"))[0]}</symbol>'
                                                        for f in sorted((SRC / "logos").glob("*.svg"))) + "</svg>\n"
-    text = (SRC / "page.html").read_text("utf-8").replace("TILES", "".join(map(tile, words))).replace("COPY", COPY).replace("LOOKS", looks).replace("LOGOS", logos)
+    text = (SRC / "page.html").read_text("utf-8").replace("TILES", "".join(map(tile, words))).replace("COPY", COPY).replace("VERB", "".join(step(*s) for s in VERB)).replace("LOOKS", looks).replace("LOGOS", logos)
     for n, (name, language) in enumerate((("index.html", "en"), ("pt.html", "pt"))):
         page = re.sub(r"\{\{(.*?)\|(.*?)\}\}", lambda m: m[n + 1], text, flags=re.S)
         # Without JavaScript the pictures are the usual theme's.

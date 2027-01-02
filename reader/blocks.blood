@@ -6,13 +6,15 @@ pub struct Rect { pub left: i64, pub top: i64, pub right: i64, pub bottom: i64 }
 
 pub struct Seen { pub text: str, pub at: Rect }
 
-priv struct Block { lines: Vec<str>, places: Vec<Rect>, score: i64 = 0 }
+priv struct Block { lines: Vec<str>, places: Vec<Rect>, score: i64 = 0, flow: u64 = 0, at: u64 = 0, parts: Vec<Rect> = [], column: Option<Rect> = .None }
 
-/// A block's lines joined by newlines, the box of each and the box around them all, in the picture's pixels.
-pub struct Found { pub text: str, pub lines: Vec<Rect>, pub around: Rect }
+/// A block's lines joined by newlines, the box of each and the box around them all, in the picture's pixels. A piece of
+/// running text has one box, `next` says which block goes on after it, `parts` is what it takes of each line, and `column`
+/// where all of that text is.
+pub struct Found { pub text: str, pub lines: Vec<Rect>, pub around: Rect, pub next: Option<u64> = .None, pub parts: Vec<Rect> = [], pub column: Option<Rect> = .None }
 
 /// The most lines a learner gets at once.
-priv const AT_ONCE: u64 = 3
+pub const AT_ONCE: u64 = 3
 
 priv fn union(a: Rect, b: Rect) -> Rect {
     Rect {
@@ -56,7 +58,7 @@ priv fn beside(l: Rect, last: Rect) -> bool {
     width * 5 > before * 3 && width * 5 < before * 8 && far(l.top, last.top) < width && l.right <= last.left + width / 2 && last.left - l.right < width
 }
 
-priv fn upright(r: Rect) -> bool { (r.bottom - r.top) * 2 >= (r.right - r.left) * 3 }
+pub fn upright(r: Rect) -> bool { (r.bottom - r.top) * 2 >= (r.right - r.left) * 3 }
 
 /// Longer Japanese text, more kana and a sentence end look like dialogue rather than a menu. Latin
 /// letters count nothing: a long address beside one Japanese word is not a sentence.
@@ -117,7 +119,7 @@ pub fn japanese_part(line: str) -> str {
 }
 
 /// Whether a line ends its sentence, closing marks aside.
-priv fn ends(line: str) -> bool {
+pub fn ends(line: str) -> bool {
     let last: u32 = 0
     for c: u32 in line.chars() { if !(c == '」' || c == '』' || c == '）' || c == ')' || c == '"') { last = c } }
     last == '。' || last == '！' || last == '？' || last == '!' || last == '?' || last == '…'
@@ -219,7 +221,10 @@ pub fn portions(lines: [str], n: u64) -> Vec<u64> {
     move out
 }
 
-pub fn blocks(move seen: Vec<Seen>) -> Vec<Found> {
+pub fn blocks(move seen: Vec<Seen>) -> Vec<Found> { blocks_at(move seen, .None) }
+
+/// The same with the place of the mouse on the picture: the sentence of running text under it comes first.
+pub fn blocks_at(move seen: Vec<Seen>, mouse: Option<(i64, i64)>) -> Vec<Found> {
     // Columns are read from the right, lines from the top.
     seen.sort_by { a, b => if upright(a.at) && upright(b.at) { b.at.left.cmp(a.at.left) } else { a.at.top.cmp(b.at.top) } }
     let whole: Vec<Block> = []
@@ -239,7 +244,26 @@ pub fn blocks(move seen: Vec<Seen>) -> Vec<Found> {
         } else { whole.push(Block { lines: [move text], places: [line.at] }) }
     }
     let found: Vec<Block> = []
+    let flows: u64 = 0
     for b in move whole {
+        if is_running(b.lines.view_of(), b.places.view_of()) {
+            flows += 1
+            let pieces = sentences(b.lines.view_of(), b.places.view_of())
+            let most: i64 = 0
+            for p in pieces { most = std.num.max(most, weigh([p.text.clone()])) }
+            let column = b.places[0]
+            for r in b.places { column = union(column, r) }
+            for i in 0..pieces.len() {
+                let p = pieces[i].clone()
+                // Without a mouse on it the text begins where it begins.
+                let score = if i == 0 { most } else { std.num.min(weigh([p.text.clone()]), most - 1) }
+                if mouse is .Some(m) && under(p.parts.view_of(), m.0, m.1) { score = 1_000_000 }
+                let around = p.parts[0]
+                for r in p.parts { around = union(around, r) }
+                found.push(Block { lines: [p.text.clone()], places: [around], score, flow: flows, at: i, parts: p.parts.clone(), column: .Some(column) })
+            }
+            continue
+        }
         // A name read as part of the line leads the translation astray.
         let name: u64 = if names_speaker(b.lines.view_of(), b.places.view_of()) { 1 } else { 0 }
         let under: u64 = if name == 0 && signed(b.lines.view_of(), b.places.view_of()) { 1 } else { 0 }
@@ -271,7 +295,9 @@ pub fn blocks(move seen: Vec<Seen>) -> Vec<Found> {
     for b in found {
         let around = b.places[0]
         for p in b.places { around = union(around, p) }
-        out.push(Found { text: std.text.join(b.lines, "\n"), lines: b.places.clone(), around })
+        let next: Option<u64> = .None
+        if b.flow > 0 { for i in 0..found.len() { if found[i].flow == b.flow && found[i].at == b.at + 1 { next = .Some(i) } } }
+        out.push(Found { text: std.text.join(b.lines, "\n"), lines: b.places.clone(), around, next, parts: b.parts.clone(), column: b.column })
     }
     move out
 }
@@ -304,6 +330,6 @@ pub fn only(move found: Vec<Found>, wanted: str) -> Vec<Found> {
         if much > best { best = much; at = i }
     }
     if best < 60 { return move found }
-    let one = Found { text: found[at].text.clone(), lines: found[at].lines.clone(), around: found[at].around }
+    let one = Found { text: found[at].text.clone(), lines: found[at].lines.clone(), around: found[at].around, parts: found[at].parts.clone(), column: found[at].column }
     [move one]
 }

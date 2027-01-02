@@ -190,10 +190,12 @@ pub fn App.draw(mut a: App) needs { Host } {
     if reading && known && a.spot.is_none() {
         let first = layout(a.view, mut a.fonts, a.scale, widest, .Some(true))
         // Rather where a picked word's card has room too.
-        let spare = std.num.max((420.0 * a.scale).to_i32() - first.height.to_i32(), 0)
-        let found = spot(a.monitor, a.game_place(), first.height.to_i32(), spare, margin.to_i32(), margin.to_i32())
+        let runs = a.column().is_some()
+        // Of running text, where two rows of it have room: what is on the far side is read next.
+        let spare = std.num.max(((if runs { 264.0 } else { 420.0 }) * a.scale).to_i32() - first.height.to_i32(), 0)
+        let found = spot(a.monitor, a.game_place(), first.height.to_i32(), spare, margin.to_i32(), if runs { (18.0 * a.scale + 0.5).to_i32() } else { margin.to_i32() })
         // Under a text that goes on: clear of the lines that may be added.
-        if !found.up {
+        if !found.up && !runs {
             for more in 1..4 {
                 let .Some(t) = a.place_of(a.view.count() + more) else { continue }
                 let next = Spot { up: false, edge: t.y + t.h + margin.to_i32(), room: found.edge + found.room - t.y - t.h - margin.to_i32() }
@@ -203,6 +205,7 @@ pub fn App.draw(mut a: App) needs { Host } {
         a.spot = .Some(found)
         up = .Some(found.up)
     }
+    if reading && known && a.view.solid.is_none() { a.view.solid = .Some(a.over_writing(widest, up ?? true)) }
     let scene = layout(a.view, mut a.fonts, a.scale, widest, up)
     let room = a.monitor.h.to_i64() - margin * 2
     if (reading || a.centre.is_some()) && a.spot is .Some(s) {
@@ -215,7 +218,12 @@ pub fn App.draw(mut a: App) needs { Host } {
     let wide = scene.width.to_i32()
     // Over or under the middle of the text, or in the middle of the monitor.
     let middle = a.monitor.x + a.monitor.w / 2
-    if reading && a.on == a.seen.name && a.text_place() is .Some(t) { middle = t.x + t.w / 2 }
+    // Of running text, of all of it: the strip does not go from side to side with each sentence. One about as wide as the
+    // monitor is in the middle of this.
+    if reading && a.on == a.seen.name && a.text_place() is .Some(t) {
+        let runs = a.column()
+        if runs is .None || wide < a.monitor.w - (120.0 * a.scale).to_i32() { let over = runs ?? t; middle = over.x + over.w / 2 }
+    }
     let x = (a.centre ?? middle) - wide / 2
     if a.centre.is_none() { x = std.num.max(std.num.min(x, a.monitor.x + a.monitor.w - margin.to_i32() - wide), a.monitor.x + margin.to_i32()) }
     let gap = (APART.to_f64() * a.scale + 0.5).to_i32()
@@ -342,12 +350,59 @@ priv fn App.game_place(a: App) -> Option<Area> { on_screen(a.view.found_with_nam
 
 priv fn App.place_of(a: App, n: u64) -> Option<Area> { on_screen(a.view.found_lines(n).view_of(), a.picture_width, a.picture_height, a.seen.area) }
 
+/// Whether the strip is about to lie on other writing. Of running text always: what is not under it now will be with the
+/// next sentence.
+priv fn App.over_writing(mut a: App, widest: i64, up: bool) -> bool needs { Host } {
+    if a.column().is_some() { return true }
+    if a.on != a.seen.name { return false }
+    let .Some(s) = a.spot else { return false }
+    let first = layout(a.view, mut a.fonts, a.scale, widest, .Some(up))
+    let (wide, tall) = (first.width.to_i32(), std.num.max(first.height.to_i32(), (200.0 * a.scale).to_i32()))
+    let middle = if a.text_place() is .Some(t) { t.x + t.w / 2 } else { a.monitor.x + a.monitor.w / 2 }
+    let lines: Vec<Area> = []
+    for i in 0..a.view.lines.len() { if i != a.view.block { for r in a.areas(a.view.lines[i]) { lines.push(r) } } }
+    on_writing(Area { x: (a.centre ?? middle) - wide / 2, y: s.top(tall), w: wide, h: tall }, lines.view_of())
+}
+
+/// Where all of the running text is that the sentence being read belongs to.
+priv fn App.column(a: App) -> Option<Area> { on_screen(a.view.column().view_of(), a.picture_width, a.picture_height, a.seen.area) }
+
+priv fn App.areas(a: App, boxes: Vec<Vec<i64>>) -> Vec<Area> {
+    let out: Vec<Area> = []
+    for b in boxes { if on_screen(b.view_of(), a.picture_width, a.picture_height, a.seen.area) is .Some(r) { out.push(r) } }
+    move out
+}
+
+/// Underlines what is being read of running text.
+priv fn App.underline(mut a: App, parts: Vec<Area>) needs { Host } {
+    let others: Vec<Area> = []
+    for p in a.view.parts { for r in a.areas(p) { others.push(r) } }
+    let lead = between_lines(parts.view_of(), others.view_of(), (10.0 * a.scale).to_i32())
+    let (pad, air, bar, thin) = under_lines(lead.to_i64(), a.scale)
+    let more = std.num.max(pad, air + bar + thin).to_i32()
+    let all = parts[0]
+    for p in parts {
+        let (right, bottom) = (std.num.max(all.x + all.w, p.x + p.w), std.num.max(all.y + all.h, p.y + p.h))
+        all.x = std.num.min(all.x, p.x)
+        all.y = std.num.min(all.y, p.y)
+        all.w = right - all.x
+        all.h = bottom - all.y
+    }
+    let here = [Area { x: p.x - all.x + more, y: p.y - all.y + more, w: p.w, h: p.h } for p in parts]
+    let canvas = underlines((all.w + more * 2).to_i64(), (all.h + more * 2).to_i64(), here.view_of(), lead.to_i64(), a.scale, theme_of(a.settings.theme).colors)
+    a.stage.aim(a.seen)
+    a.stage.mark(all.x - more, all.y - more, canvas)
+    a.stage.aim(Monitor { name: a.on.clone(), area: a.monitor })
+}
+
 /// Frames the text being read, when there are others it could be.
 priv fn App.mark(mut a: App) needs { Host } {
     let now = (a.view.block, a.view.count())
     if a.marked is .Some(n) && n.0 == now.0 && n.1 == now.1 { return }
     a.marked = .Some(now)
     let .Some(t) = a.text_place() else { a.stage.unmark(); return }
+    let parts = a.areas(a.view.strokes())
+    if !parts.is_empty() { a.underline(parts); return }
     // No wider than the frame itself needs: more lays it over the lines above and below.
     let air = (6.0 * a.scale).to_i64().to_i32()
     let frame = marker((t.w + air * 2).to_i64(), (t.h + air * 2).to_i64(), a.scale, theme_of(a.settings.theme).colors)
@@ -365,7 +420,8 @@ priv fn App.stay(mut a: App, same: bool) {
     let at = if same { b.text.scene.lines_at } else { b.text.scene.texts_at }
     a.hold = if at >= 0 { .Some((same, a.x + at.to_i32())) } else { .None }
     let covers = a.game_place() is .Some(t) && t.x < a.x + wide && t.x + t.w > a.x && t.y < a.y + tall && t.y + t.h > a.y
-    if covers && a.hand.is_none() { a.spot = .None }
+    // More of running text is higher at once, and may need the other side.
+    if (covers || same && a.column().is_some()) && a.hand.is_none() { a.spot = .None }
 }
 
 /// Follows the mouse that holds the strip.
@@ -574,7 +630,9 @@ priv fn App.read_after(mut a: App, again: bool, was: Option<str>, found: Option<
     if shown { std.sys.Clock.sleep(std.time.millis(150)) }
     let target = if found is .Some(t) { t.clone() } else { what_to_read() }
     let name = target.monitor.clone()
-    let window: Option<Vec<i64>> = if a.whole || target.part.is_empty() { .None } else { .Some(target.part.clone()) }
+    let window: Vec<i64> = if a.whole { [] } else { target.part.clone() }
+    // The mouse that a game holds points at nothing.
+    let mouse: Option<(i64, i64)> = if a.stage.pointer_held() { .None } else { target.mouse }
     a.aim(name)
     a.put_back()
     if (std.sys.Env.var("YOMIBENTO_WORKER") ?? "").is_empty() && !has_models(a.data) {
@@ -605,11 +663,12 @@ priv fn App.read_after(mut a: App, again: bool, was: Option<str>, found: Option<
     a.picture_width = size.0
     a.picture_height = size.1
     a.view.start()
-    a.view.partly = window.is_some()
-    let part: Vec<i64> = if window is .Some(w) { pixels_of(w.view_of(), size.0, size.1) } else { [0, 0, 0, 0] }
+    a.view.partly = !window.is_empty()
+    let part: Vec<i64> = if window.is_empty() { [0, 0, 0, 0] } else { pixels_of(window.view_of(), size.0, size.1) }
+    let at: (i64, i64) = if mouse is .Some(m) { (m.0 * size.0.to_i64() / 10_000, m.1 * size.1.to_i64() / 10_000) } else { (-1, -1) }
     a.scroll = AT_WORDS
     if a.was.is_none() { a.draw() }
-    a.request = std.json.encode(ReadRequest { id: a.id, image: a.image.clone(), width: size.0, height: size.1, left: part[0], top: part[1], wide: part[2], tall: part[3], only: only_text(read_or_empty("${a.data}/intro.wait"), std.sys.Clock.wall().ns / 1_000_000), translate: a.settings.translation != "off" })
+    a.request = std.json.encode(ReadRequest { id: a.id, image: a.image.clone(), width: size.0, height: size.1, left: part[0], top: part[1], wide: part[2], tall: part[3], mouse_x: at.0, mouse_y: at.1, only: only_text(read_or_empty("${a.data}/intro.wait"), std.sys.Clock.wall().ns / 1_000_000), translate: a.settings.translation != "off" })
     a.ask()
     // Last, so that the picture need not wait for it.
     if !again || was.is_some() {

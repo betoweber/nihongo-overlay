@@ -57,6 +57,14 @@ pub struct View {
     /// The same of each of their lines, and how many lines were asked for; 0 for the text as it was found.
     pub lines: Vec<Vec<Vec<i64>>> = []
     pub taken: u64 = 0
+    /// Of each text that is a sentence of running text, the one after it; less than 0 for none.
+    pub next: Vec<i64> = []
+    /// Whether the strip lies on other writing, whose letters would mix with its own: then nothing shows through. Found
+    /// out once for each picture (`App.draw`), so that it does not change with the strip open.
+    pub solid: Option<bool> = .None
+    /// `parts` and `columns` of `Reply`.
+    pub parts: Vec<Vec<Vec<i64>>> = []
+    pub columns: Vec<Vec<i64>> = []
     /// Whether anything was done with this text: a word looked up, a sound, its translation, a line more or less.
     pub used: bool = false
     /// How far the button to copy has turned into a tick, 0 to 100.
@@ -209,7 +217,11 @@ pub fn View.apply(mut v: View, r: Reply) -> bool {
             v.boxes = r.boxes.clone()
             v.lines = r.lines.clone()
             v.taken = 0
-            v.order = if v.boxes.len() == v.blocks.len() { down_the_screen(v.boxes.view_of()) } else { [] }
+            v.solid = .None
+            v.order = if v.boxes.len() == v.blocks.len() { in_reading_order(down_the_screen(v.boxes.view_of()).view_of(), r.next) } else { [] }
+            v.next = if r.next.len() == v.blocks.len() { r.next.clone() } else { [] }
+            v.parts = if r.parts.len() == v.blocks.len() { r.parts.clone() } else { [] }
+            v.columns = if r.columns.len() == v.blocks.len() { r.columns.clone() } else { [] }
             if v.blocks.is_empty() { v.show_nothing() }
         }
         "line" => {
@@ -266,6 +278,7 @@ pub fn View.found_lines(v: View, n: u64) -> Vec<i64> {
 /// reader keeps as a text of its own.
 pub fn View.found_with_name(v: View) -> Vec<i64> {
     let out = v.found()
+    if !v.column().is_empty() { return move out }
     if out.len() != 4 || v.boxes.len() != v.blocks.len() { return move out }
     let line = out[3] / std.num.max(v.count(), 1).to_i64()
     for i in 0..v.boxes.len() {
@@ -285,18 +298,27 @@ pub fn View.found_with_name(v: View) -> Vec<i64> {
 pub fn View.found(v: View) -> Vec<i64> { v.found_lines(v.count()) }
 
 /// The lines that can be read from here, as a text and one of its lines: those of the text itself, and
-/// those that go on under it on the screen. None when the reader does not say where the lines are.
+/// those that go on under it on the screen. Of running text they are its sentences. None when the reader does not say
+/// where the lines are.
 pub fn View.reach(v: View) -> Vec<(u64, u64)> {
     let out: Vec<(u64, u64)> = []
     if v.lines.len() != v.blocks.len() || !v.whole(v.block) { return move out }
     for i in 0..v.lines[v.block].len() { out.push((v.block, i)) }
+    if v.flows(v.block) {
+        let b = v.after(v.block)
+        while b is .Some(n) && v.whole(n) && out.len() <= v.blocks.len() {
+            out.push((n, 0))
+            b = v.after(n)
+        }
+        return move out
+    }
     let last = v.lines[v.block][v.lines[v.block].len() - 1].clone()
     // Columns go on to the left, and a text of columns is whole as it is.
     if last[3] > last[2] * 3 / 2 { return move out }
     let (at, count) = v.place()
     for k in at + 1..count {
         let b = if v.order.is_empty() { k } else { v.order[k] }
-        if !v.whole(b) { continue }
+        if !v.whole(b) || v.flows(b) { continue }
         let next = v.lines[b][0].clone()
         let gap = next[1] - last[1] - last[3]
         if gap > last[3] * 3 { break }
@@ -306,6 +328,31 @@ pub fn View.reach(v: View) -> Vec<(u64, u64)> {
         last = v.lines[b][v.lines[b].len() - 1].clone()
     }
     move out
+}
+
+/// How much of a sheet is there, of 255: what the settings say, or all of it over writing.
+pub fn View.sheet(v: View, card: bool) -> u32 { ground_of(if v.solid == .Some(true) { "100" } else { v.prefs.ground }, card) }
+
+/// What the running text being read takes of each line on the screen; empty for any other text.
+pub fn View.strokes(v: View) -> Vec<Vec<i64>> {
+    let out: Vec<Vec<i64>> = []
+    if v.parts.is_empty() { return move out }
+    let all = v.reach()
+    if all.is_empty() { all.push((v.block, 0)) }
+    for i in 0..std.num.min(std.num.max(v.count(), 1), all.len()) { for p in v.parts[all[i].0] { if p.len() == 4 { out.push(p.clone()) } } }
+    move out
+}
+
+/// Where the running text is that the one being read belongs to, or nothing.
+pub fn View.column(v: View) -> Vec<i64> { if v.block < v.columns.len() { v.columns[v.block].clone() } else { [] } }
+
+/// The sentence of running text after that one.
+priv fn View.after(v: View, b: u64) -> Option<u64> { if b < v.next.len() && v.next[b] >= 0 { .Some(v.next[b].to_u64()) } else { .None } }
+
+/// Whether that text is a sentence of running text with others around it.
+pub fn View.flows(v: View, b: u64) -> bool {
+    for n in v.next { if n == b.to_i64() { return true } }
+    v.after(b).is_some()
 }
 
 /// Whether every line of that text has its place.
@@ -327,7 +374,7 @@ pub fn View.text(v: View) -> str {
     let all = v.reach()
     let out: Vec<str> = []
     for i in 0..std.num.min(v.taken, all.len()) { out.push(v.blocks[all[i].0].split("\n")[all[i].1].clone()) }
-    std.text.join(out, "\n")
+    std.text.join(out, if v.flows(v.block) { "" } else { "\n" })
 }
 
 /// Whether there is a translation to show or hide, or one may still come.

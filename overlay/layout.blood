@@ -104,7 +104,7 @@ priv fn Page.save_width(g: Page, mut fonts: Fonts) -> i64 needs { Letters } { g.
 /// The width of the number between the counter's arrows, the same whatever it says.
 priv fn counted(v: View, mut fonts: Fonts, scale: f64) -> i64 needs { Letters } {
     let count = v.place().1
-    fonts.width("$count/$count", scaled(scale, 15).to_u64().to_u32()) + scaled(scale, 14)
+    fonts.width(if v.flows(v.block) && v.count() > 1 { "$count–$count/$count" } else { "$count/$count" }, scaled(scale, 15).to_u64().to_u32()) + scaled(scale, 14)
 }
 
 /// A page to measure on, which nobody sees.
@@ -144,7 +144,7 @@ pub fn layout(v: View, mut fonts: Fonts, scale: f64, max_width: i64, up: Option<
 priv fn notice(v: View, c: Colors, mut fonts: Fonts, scale: f64, max_width: i64) -> Scene needs { Letters } {
     let widest = std.num.min(scaled(scale, 880), max_width)
     let pad = scaled(scale, 14)
-    let g = Page { scene: Scene { width: 0, height: 0, fill: c.panel, ground: ground_of(v.prefs.ground, true), rim: c.rim }, scale, y: pad, pad: scaled(scale, 18), inner: 0, c, lang: v.prefs.language.clone() }
+    let g = Page { scene: Scene { width: 0, height: 0, fill: c.panel, ground: v.sheet(true), rim: c.rim }, scale, y: pad, pad: scaled(scale, 18), inner: 0, c, lang: v.prefs.language.clone() }
     let alone = v.phase == .Notice
     let corner = if alone { g.p(BUTTON) } else { dock_wide(v, mut fonts, scale, false, true) }
     let high = if alone { g.p(BUTTON) } else { g.p(DOCK) }
@@ -202,8 +202,10 @@ priv fn strip(v: View, c: Colors, mut fonts: Fonts, scale: f64, max_width: i64, 
         let p = probe(v, scale)
         buttons = std.num.max(buttons, p.aside(v, mut fonts))
     }
-    let width = std.num.clamp(std.num.max(natural_width(v, mut fonts, scale) + side, buttons) + sides, std.num.min(scaled(scale, 420), widest), widest)
-    let g = Page { scene: Scene { width, height: 0, fill: c.panel, ground: ground_of(v.prefs.ground, false), rim: if v.is_idle() { c.line } else { c.rim } }, scale, y: scaled(scale, ROOM_OVER), pad, inner: width - sides, c, lang: v.prefs.language.clone() }
+    let words = natural_width(v, mut fonts, scale)
+    if v.flows(v.block) && v.line.is_some() && words > widest - sides - side { words = even_width(v, mut fonts, scale, widest - sides - side) }
+    let width = std.num.clamp(std.num.max(words + side, buttons) + sides, std.num.min(scaled(scale, 420), widest), widest)
+    let g = Page { scene: Scene { width, height: 0, fill: c.panel, ground: v.sheet(false), rim: if v.is_idle() { c.line } else { c.rim } }, scale, y: scaled(scale, ROOM_OVER), pad, inner: width - sides, c, lang: v.prefs.language.clone() }
     if !up { g.bar(v, mut fonts, false); g.y += g.p(BETWEEN) }
     let from = g.y
     let item = g.scene.items.len()
@@ -214,8 +216,7 @@ priv fn strip(v: View, c: Colors, mut fonts: Fonts, scale: f64, max_width: i64, 
     if v.phase == .Shown { g.sentence(v, mut fonts) } else { g.waiting(v, mut fonts) }
     g.inner += side
     // Beside the middle of the words, or not too far from the edge that stays.
-    let words = g.y - g.scene.words
-    let middle = std.num.min(words / 2, g.p(150))
+    let middle = std.num.min((g.y - g.scene.words) / 2, g.p(150))
     let turn = if up { g.y - middle } else { g.scene.words + middle }
     if !up { g.beyond(v, mut fonts, false) }
     g.scene.part = Scrolled { from, to: g.y, item, items: g.scene.items.len() - item, hit, hits: g.scene.hits.len() - hit }
@@ -570,13 +571,15 @@ priv fn Page.tick(mut g: Page, at: i64, x: i64, y: i64) -> i64 {
     from + thin + g.p(4)
 }
 
-/// A line less, how many are being read, a line more; answers where they end.
+/// A line less, how many are being read, a line more; of running text its parts, which are no lines and not
+/// always sentences. Answers where they end.
 priv fn Page.lines(mut g: Page, v: View, mut fonts: Fonts, x: i64, y: i64, most: u64) -> i64 needs { Letters } {
     let end = g.p(28)
     let count = v.count()
-    let label = "$count行"
+    let of = if v.flows(v.block) { "" } else { "行" }
+    let label = "$count$of"
     let px = g.size(15)
-    let number = fonts.width("$most行", px) + g.p(4)
+    let number = fonts.width("$most$of", px) + g.p(4)
     let off = faint(g.c.card, g.c.ink, 35)
     let (less, more) = (count > 1, count < most)
     let other = x + end + number
@@ -597,7 +600,8 @@ priv fn Page.counter(mut g: Page, v: View, mut fonts: Fonts, x: i64, y: i64) -> 
     let end = g.p(26)
     let number = counted(v, mut fonts, g.scale)
     let (at, count) = v.place()
-    let label = "${at + 1}/$count"
+    // Parts that are read together are all named.
+    let label = if v.flows(v.block) && v.count() > 1 { "${at + 1}–${at + v.count()}/$count" } else { "${at + 1}/$count" }
     let px = g.size(15)
     let other = x + end + number
     // The number opens the list of them.
@@ -795,12 +799,18 @@ pub fn readings(v: View, w: Word) -> (str, str) {
         "unknown" if known => ""
         _ => if w.kana == w.surface { "" } else { w.kana.clone() }
     }
-    (move above, if v.prefs.reading == "romaji" { w.romaji.clone() } else { "" })
+    (move above, if v.prefs.reading == "romaji" && spelled(w.romaji) { w.romaji.clone() } else { "" })
+}
+
+/// Whether it is in Latin letters: a kanji whose reading nobody knows stays as it is.
+priv fn spelled(romaji: str) -> bool {
+    for c: u32 in romaji.chars() { if c >= 0x3000 { return false } }
+    true
 }
 
 /// One word of the sentence as a column: how wide, and how far from the one before. A tile is a word
 /// that can be picked; a `fresh` cell starts a row.
-struct Cell { word: u64, text: str, above: str, below: str, width: i64, gap: i64, tile: bool, fresh: bool = false }
+struct Cell { word: u64, text: str, above: str, below: str, width: i64, gap: i64, tile: bool, fresh: bool = false, opens: bool = false, clings: bool = false }
 
 /// Whether the text has white space at byte `i`, and how many bytes of it there are.
 priv fn blank(text: str, i: u64) -> u64 {
@@ -845,17 +855,61 @@ priv fn cells(v: View, mut fonts: Fonts, scale: f64) -> Vec<Cell> needs { Letter
         let inner = fonts.width(text, jp)
         inner = std.num.max(inner, fonts.width(above, small))
         inner = std.num.max(inner, fonts.width(below, small))
-        let opens = w.plain && (text.ends_with("「") || text.ends_with("『") || text.ends_with("（"))
+        let opens = w.plain && opening(text)
         let sticks = opened || w.plain && !opens && text.byte(0) >= 0x80
         // Between two words that cannot be picked the line itself says: addresses and names stay whole.
         // The text's own spaces and lines stay, as wide and where they were on the screen.
         let gap = if w.plain && plain_before { if spaced { scaled(scale, 8) } else { 0 } } else if spaced { scaled(scale, 24) }
             else if sticks { 0 } else { scaled(scale, 6) }
+        let clings = w.plain && !opens && (text.byte(0) >= 0x80 || text.starts_with(")") || text.starts_with("]"))
         opened = opens
         plain_before = w.plain
-        out.push(Cell { word: i, text: move text, above: move above, below: move below, width: inner + if w.plain { 0 } else { scaled(scale, 12) }, gap, tile: !w.plain, fresh: broke && !out.is_empty() })
+        out.push(Cell { word: i, text: move text, above: move above, below: move below, width: inner + if w.plain { 0 } else { scaled(scale, 12) }, gap, tile: !w.plain, fresh: broke && !out.is_empty(), opens, clings })
     }
     move out
+}
+
+priv fn opening(text: str) -> bool {
+    for c in ["「", "『", "（", "(", "［", "[", "【", "〈", "《", "“"] { if text.ends_with(c) { return true } }
+    false
+}
+
+/// Where the row that starts at `from` ends. A bracket that opens goes on to the next row with what is in it, and what
+/// closes one, or ends a sentence, does not begin a row.
+pub fn row_end(all: Vec<Cell>, from: u64, width: i64) -> u64 {
+    let end = from
+    let x: i64 = 0
+    while end < all.len() {
+        let next = x + all[end].width + (if end > from { all[end].gap } else { 0 })
+        if end > from && (all[end].fresh || next > width) { break }
+        x = next
+        end += 1
+    }
+    if end == all.len() || all[end].fresh { return end }
+    let at = end
+    while at > from + 1 && (all[at - 1].opens || all[at].clings) { at -= 1 }
+    if at > from + 1 || !all[from].opens && !all[at].clings { at } else { end }
+}
+
+priv fn rows_of(all: Vec<Cell>, width: i64) -> u64 {
+    let (from, rows): (u64, u64) = (0, 0)
+    while from < all.len() { from = row_end(all, from, width); rows += 1 }
+    rows
+}
+
+/// The narrowest that running text can be in no more rows than `width` gives it: so they are about as long.
+priv fn even_width(v: View, mut fonts: Fonts, scale: f64, width: i64) -> i64 needs { Letters } {
+    let all = cells(v, mut fonts, scale)
+    let least: i64 = 0
+    for c in all { least = std.num.max(least, c.width) }
+    if least >= width { return width }
+    let rows = rows_of(all, width)
+    let most = width
+    while least < most {
+        let half = (least + most) / 2
+        if rows_of(all, half) <= rows { most = half } else { least = half + 1 }
+    }
+    most
 }
 
 /// How wide the longest row of the text is.
@@ -882,7 +936,7 @@ pub fn card(v: View, mut fonts: Fonts, scale: f64, max_width: i64, up: bool) -> 
     let c = theme_of(v.prefs.theme).colors
     let width = std.num.min(scaled(scale, CARD), max_width)
     let pad = scaled(scale, 16)
-    let g = Page { scene: Scene { width, height: 0, fill: c.panel, ground: ground_of(v.prefs.ground, true), rim: if v.is_idle() { c.line } else { c.rim } }, scale, y: pad, pad, inner: width - pad * 2, c, lang: v.prefs.language.clone() }
+    let g = Page { scene: Scene { width, height: 0, fill: c.panel, ground: v.sheet(true), rim: if v.is_idle() { c.line } else { c.rim } }, scale, y: pad, pad, inner: width - pad * 2, c, lang: v.prefs.language.clone() }
     let said = g.heading(v, mut fonts, w)
     g.veil(v, 0)
     let more = !w.kanji.is_empty() || w.entries.len() > 1 || v.page < w.entries.len() && w.entries[v.page].senses.len() > 1
@@ -920,20 +974,16 @@ priv fn Page.sentence(mut g: Page, v: View, mut fonts: Fonts) needs { Letters } 
     let rows: u64 = 0
     let tiles_before = false
     while from < all.len() {
-        let end = from
+        let end = row_end(all, from, g.inner)
         let x = g.pad
         let has_above = false
         let has_below = false
         let tiles = false
-        while end < all.len() {
-            let c = all[end].clone()
-            let gap = if end > from { c.gap } else { 0 }
-            if end > from && (c.fresh || x + gap + c.width > right) { break }
-            x += gap + c.width
+        for i in from..end {
+            let c = all[i].clone()
             has_above = has_above || !c.above.is_empty()
             has_below = has_below || !c.below.is_empty()
             tiles = tiles || c.tile
-            end += 1
         }
         if rows > 0 { g.y += if tiles || tiles_before { g.p(8) } else { g.p(2) } }
         let above = if has_above { g.p(READING) } else { 0 }

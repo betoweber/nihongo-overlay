@@ -15,6 +15,7 @@ pub shareable extern service Xlib {
     fn free(p: u64) -> i32 = "XFree";
     fn geometry(d: Display, w: u64, mut root: u64, mut x: i32, mut y: i32, mut wd: u32, mut ht: u32, mut bw: u32, mut depth: u32) -> i32 = "XGetGeometry";
     fn translate(d: Display, src: u64, dst: u64, x: i32, y: i32, mut dx: i32, mut dy: i32, mut child: u64) -> i32 = "XTranslateCoordinates";
+    fn query_pointer(d: Display, w: u64, mut root: u64, mut child: u64, mut across: i32, mut down: i32, mut x: i32, mut y: i32, mut mask: u32) -> i32 = "XQueryPointer";
     fn get_image(d: Display, w: u64, x: i32, y: i32, wd: u32, ht: u32, planes: u64, format: i32) -> u64 = "XGetImage";
     fn monitors(d: Display, w: u64, active: i32, mut n: i32) -> u64 = "XRRGetMonitors";
     fn free_monitors(p: u64) = "XRRFreeMonitors";
@@ -107,6 +108,15 @@ priv fn until_zero(bytes: [u8], from: u64) -> str {
         out.push(bytes[i])
     }
     std.text.from_utf8(out) ?? ""
+}
+
+/// Where the mouse is among all monitors.
+pub fn X.mouse(x: X) -> Option<(i32, i32)> needs { Xlib } {
+    let (root, child): (u64, u64) = (0, 0)
+    let (across, down, _x, _y): (i32, i32, i32, i32) = (0, 0, 0, 0)
+    let mask: u32 = 0
+    if Xlib.query_pointer(x.d, x.root, mut root, mut child, mut across, mut down, mut _x, mut _y, mut mask) == 0 { return .None }
+    .Some((across, down))
 }
 
 pub fn X.monitors(x: X) -> Vec<Monitor> needs { Xlib, std.Unsafe } {

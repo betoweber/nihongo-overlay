@@ -32,19 +32,20 @@ pub fn monitors() -> Vec<Monitor> needs { Desktop } fails { Unavailable } {
     x.monitors()
 }
 
-/// The monitors and the window in front, asked for at once.
-priv fn desk() -> Desk needs { Desktop } fails { Unavailable } {
+/// The monitors, the window in front and the mouse, asked for at once. Of another Wayland desktop the mouse is not known:
+/// X tells where it last was over one of its own windows.
+pub fn desk() -> Desk needs { Desktop } fails { Unavailable } {
     if current_session() != .KdeWayland {
         let x = open_x()?
         defer x.close()
         let monitors = x.monitors()
         let window = x.active(monitors.view_of())
-        return Desk { monitors: move monitors, window: move window }
+        return Desk { monitors: move monitors, window: move window, mouse: if current_session() == .X11 { x.mouse() } else { .None } }
     }
     let found = kwin_desk()?
     let window: Option<Window> = .None
     if found.window is .Some(w) { window = .Some(seen_by_x(w, found.monitors.view_of())) }
-    Desk { monitors: found.monitors.clone(), window: move window, bars: found.bars.clone() }
+    Desk { monitors: found.monitors.clone(), window: move window, bars: found.bars.clone(), mouse: found.mouse }
 }
 
 /// Games under Proton are X windows: XWayland tells their id, and which process is really behind them.

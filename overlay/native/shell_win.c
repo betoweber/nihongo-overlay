@@ -266,8 +266,11 @@ int64_t yomibento_shell_front(char *out, size_t size) {
     title_of(w, title, sizeof title);
     narrow(info.szDevice[0] == '\\' ? info.szDevice + 4 : info.szDevice, screen, sizeof screen);
     long wide = max(m.right - m.left, 1), tall = max(m.bottom - m.top, 1);
-    snprintf(line, sizeof line, "%lu\t%s\t%d\t%s\t%ld %ld %ld %ld\t%s", pid, screen, covers, name, MulDiv(r.left - m.left, 10000, wide),
-             MulDiv(r.top - m.top, 10000, tall), MulDiv(r.right - r.left, 10000, wide), MulDiv(r.bottom - r.top, 10000, tall), title);
+    POINT p = {m.left - wide, m.top};
+    GetCursorPos(&p);
+    snprintf(line, sizeof line, "%lu\t%s\t%d\t%s\t%ld %ld %ld %ld %ld %ld\t%s", pid, screen, covers, name, MulDiv(r.left - m.left, 10000, wide),
+             MulDiv(r.top - m.top, 10000, tall), MulDiv(r.right - r.left, 10000, wide), MulDiv(r.bottom - r.top, 10000, tall),
+             (long)MulDiv(p.x - m.left, 10000, wide), (long)MulDiv(p.y - m.top, 10000, tall), title);
     return put(out, size, line);
 }
 

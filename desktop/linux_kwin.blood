@@ -16,6 +16,8 @@ all.forEach(function (b) {
     var g = b.frameGeometry;
     out.push(["bar", Math.round(g.x), Math.round(g.y), Math.round(g.width), Math.round(g.height)].join("\t"));
 });
+var p = workspace.cursorPos;
+if (p) out.push(["mouse", Math.round(p.x), Math.round(p.y)].join("\t"));
 var w = workspace.activeWindow;
 if (w) {
     var g = w.frameGeometry;

@@ -113,8 +113,8 @@ pub fn told(v: View, act: Act) -> str {
         .Recapture => "Read again  読み直す"
         .SayLine => "Listen  読み上げ"
         .Copy => "Copy  コピー"
-        .Less => "A line less  行を減らす"
-        .More => "A line more  行を増やす"
+        .Less => if v.flows(v.block) { "A part less  短く" } else { "A line less  行を減らす" }
+        .More => if v.flows(v.block) { "A part more  続きも" } else { "A line more  行を増やす" }
         .Up => "Text before  前の文"
         .Down => "Next text  次の文"
         .Others => "All the texts  一覧"

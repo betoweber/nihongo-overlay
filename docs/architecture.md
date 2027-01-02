@@ -120,15 +120,19 @@ Writers replace a file (write to a temporary name, then rename) or append one wh
 
 One JSON object a line on standard input and output. Logs go to standard error.
 
-- in `{"id":1,"op":"read","image":"/run/user/…/yomibento.rgba","width":1920,"height":1080,"translate":true,"left":0,"top":0,"wide":0,"tall":0,"only":""}` (the worker deletes the file after loading it;
-  the four numbers are the window to read, in pixels, and all of the picture without a width; `only`, which the introduction uses, is the one text
+- in `{"id":1,"op":"read","image":"/run/user/…/yomibento.rgba","width":1920,"height":1080,"translate":true,"left":0,"top":0,"wide":0,"tall":0,"mouse_x":-1,"mouse_y":-1,"only":""}` (the worker deletes the file after loading it;
+  the four numbers are the window to read, in pixels, and all of the picture without a width; then where the mouse is, or less than 0; `only`, which the introduction uses, is the one text
   to answer with where it is on the picture)
 - in `{"id":2,"op":"analyze","text":"…","translate":true}`, `{"id":3,"op":"translate","text":"…"}`
 - out, in order, all with the `id`:
-  - `{"event":"blocks","blocks":["the most likely dialogue","other text on screen",…],"boxes":[[x,y,width,height],…],"lines":[[[x,y,width,height],…],…]}`
+  - `{"event":"blocks","blocks":["the most likely dialogue","other text on screen",…],"boxes":[[x,y,width,height],…],"lines":[[[x,y,width,height],…],…],"next":[-1,…],"parts":[[[x,y,width,height],…],…],"columns":[[x,y,width,height],…]}`
     (`read` only). One box for each block, around all its lines, and one for each line of each block, in pixels of the picture. A long text comes
     as several blocks of up to three lines. The overlay marks the text it shows with the boxes, steps through them from top to bottom, and adds
     lines to a text or takes them away: it joins the lines and asks to `analyze` them.
+    Running text, as web pages and books have it, comes a sentence a block, at most 42 letters each, wherever its lines break (`reader/running.blood`).
+    The sentence under the mouse is then the first block, and `next` is the number of the block that goes on after each, or -1: the overlay adds a
+    sentence at a time there. `parts` is what a block takes of each line, which the overlay underlines, and `columns` the box of the whole text.
+    The boxes of a game have none of these.
   - `{"event":"line","line":{"text":"…","words":[…]}}`
   - `{"event":"translation","text":"…"}` when asked for and a model is installed
   - `{"event":"done"}` or `{"event":"error","message":"…"}`

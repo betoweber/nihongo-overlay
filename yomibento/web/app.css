@@ -459,10 +459,10 @@ progress::-moz-progress-bar{background:var(--mint);border-radius:7px}
    deeper ones of the strip's Milk, which show on white. */
 [data-kind=noun]{--kind:var(--sky);--rule:var(--day,#07639f) var(--dusk,var(--sky))}[data-kind=verb]{--kind:var(--pink);--rule:var(--day,#ad1f5c) var(--dusk,var(--pink))}[data-kind=adjective]{--kind:var(--mint);--rule:var(--day,#44720a) var(--dusk,var(--mint))}
 [data-kind=particle]{--kind:var(--lilac);--rule:var(--day,#6a3bbf) var(--dusk,var(--lilac))}[data-kind=other]{--kind:var(--orange);--rule:var(--day,#9a4a00) var(--dusk,var(--orange))}
-.tile{position:relative;display:inline-block;max-width:100%;min-width:0;min-height:44px;padding:3px 4px 8px;font:inherit;line-height:1.5;border-radius:10px;border-color:transparent;background:none}
+.tile{position:relative;display:inline-block;max-width:100%;min-width:0;min-height:44px;padding:5px 4px 8px;font:inherit;line-height:1.5;border:2px solid transparent;border-radius:10px;background:none}
 .tile::after{content:"";position:absolute;inset:auto 4px 2px;height:3px;border-radius:2px;background:var(--rule)}
 .tile:hover{border-color:transparent;background:var(--wash)}
-.tile[aria-expanded=true]{background:var(--kind);border-color:var(--kind);color:var(--night)}
+.tile[aria-expanded=true]{margin-bottom:3px;padding-bottom:5px;background:var(--kind);border-color:var(--kind);color:var(--night)}
 .tile[aria-expanded=true]::after{content:none}
 .tile[aria-expanded=true] rt,.tile[aria-expanded=true] .over{color:inherit}
 .word-place:not(:empty){margin-top:12px}
@@ -507,7 +507,9 @@ progress::-moz-progress-bar{background:var(--mint);border-radius:7px}
 .meta span{min-width:0}
 .meta>button{flex:none}.meta>button:last-child{margin-right:-10px}
 .meta>span{margin-right:auto}
-@media (max-width:899px){.lines-page .toolbar>.kana-field{flex-basis:100%}.lines li:not(.notes li,.senses li,.kanji li,.ladder li){padding:16px 14px 6px}.line{font-size:22px}.tile{min-width:44px}.card-body summary,.less summary{min-height:44px}.line-word{padding:12px}.pages:empty+.card-save{margin-left:0}}
+@media (max-width:899px){.lines-page .toolbar>.kana-field{flex-basis:100%}.lines li:not(.notes li,.senses li,.kanji li,.ladder li){padding:16px 14px 6px}.line{font-size:22px}
+  /* A short word is touched a little beside it too. */
+  .tile::before{content:"";position:absolute;inset:0 -4px}.card-body summary,.less summary{min-height:44px}.line-word{padding:12px}.pages:empty+.card-save{margin-left:0}}
 
 /* Kana */
 .kana-page{display:grid;grid-template-columns:minmax(0,1fr);gap:24px;align-items:start}
@@ -655,7 +657,7 @@ main:has(.intro){padding:0}
 .one-line{display:grid;gap:14px;width:min(560px,100%);margin-top:14px;padding:18px;border:2px solid var(--line);border-radius:28px;background:var(--surface);text-align:left}
 .one-line .tiles{font-size:22px}
 .tile.still{cursor:default}
-.tile.still:hover{border-color:transparent}
+.tile.still:hover{background:none}
 .won{display:grid;justify-items:center;gap:2px;margin:20px 0 10px;padding:28px 56px 30px;border-radius:30px;background:var(--primary);color:var(--on-primary);animation:pop-in .3s var(--ease) both}
 .won .headword{font-size:72px;font-weight:600;line-height:1.45}
 .won rt{color:inherit;font-size:.3em}

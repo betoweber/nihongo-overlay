@@ -52,7 +52,8 @@ def open_window():
     """Open the app. Returns the process to wait for, or None when the window cannot be followed."""
     qml = shutil.which("qml6")
     if config.plasma() and qml:
-        icon = str(config.WEB / "icon.svg")
+        # It has a drawing of its own for the small sizes.
+        icon = str(config.WEB.parent.parent / "overlay/native/icon.ico")
         view = subprocess.Popen(
             ["yomibento-study", "--qwindowicon", icon, "--qwindowtitle", NAME, str(Path(__file__).parent / "window.qml"), "--", str(config.PORT)],
             executable=qml,

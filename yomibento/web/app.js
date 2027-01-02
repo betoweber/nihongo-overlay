@@ -16,7 +16,7 @@ const PAGES = [["practice", "練習", msg("Practice"), practice], ["words", "言
 const REPORT = ["report", "報告", msg("Report a problem"), report];
 const NAME = "Ukiwa Study", KANA = "うきわ", TAGLINE = msg("Read your games. Keep the words.");
 // The product's logo, where it presents itself.
-const logo = () => el("img", { class: "logo", src: "icon.svg", alt: "" });
+const logo = () => el("img", { class: "logo", src: "ukiwa.svg", alt: "" });
 const main = $("#main"), nav = $("#nav");
 let current = null, view = null, turn = 0, live = null, introducing = false;
 

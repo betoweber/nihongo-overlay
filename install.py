@@ -50,6 +50,8 @@ PACKED, OVERLAY_PARTS = {
 }.get(sys.platform, ("yomibento-linux-x86_64.tar.gz", ["yomibento", "libyomibento_ct2.so"]))
 RELEASE = "https://github.com/betoweber/yomibento/releases/latest/download/" + PACKED
 APPS = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local/share") / "applications"
+# Its name was icon.svg until 0.3.0. That one came out wrong in KDE, which may still have it in memory.
+ICON = HERE / "yomibento/web/ukiwa.svg"
 ENTRIES = ["yomibento-study", "yomibento", "yomibento-read", "yomibento-toggle"]
 KEY, KEY_BEFORE = "Shift+F8", "Ctrl+Alt+J"  # the second until 0.3.0: whoever has it keeps it, and the overlay offers the new one once
 SHORTCUTS = [("toggle", "Ukiwa: capture text or close", KEY)]
@@ -356,7 +358,7 @@ def launchers():
         if os.path.lexists(entry):  # still there after remove_launchers: not ours
             print("Left alone, it is not ours:", entry)
             continue
-        entry.write_text(f"[Desktop Entry]\nType=Application\nName={title}\nExec={run}\nIcon={HERE / 'yomibento/web/icon.svg'}\n"
+        entry.write_text(f"[Desktop Entry]\nType=Application\nName={title}\nExec={run}\nIcon={ICON}\n"
                          f"X-Yomibento=1\n{more}", "utf-8")
     refresh_menu()
     return message

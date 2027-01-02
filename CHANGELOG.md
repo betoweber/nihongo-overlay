@@ -19,6 +19,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - **The strip opens by the text it reads, every time.** Moving it by hand counts for that reading only. If yours was stuck somewhere because you moved it once, it is free again after the update.
 - **In the middle of the text on a monitor that stands upright too.** The card goes beside the strip if it fits, and over or under it if not, without moving the strip or covering the game's text.
 
+### Fixed
+- **The logo is drawn right on Linux.** In the menu, the task bar and the window of KDE its yellow sheet was black.
+
 ## [0.3.0] - 2027-01-01
 
 ### Added

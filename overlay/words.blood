@@ -115,6 +115,7 @@ priv fn exact(english: str) -> str {
         "prefix" => "prefixo",
         "suffix" => "sufixo",
         "verb" => "verbo",
+        "dictionary  辞書形" => "dicionário  辞書形",
         "adjective" => "adjetivo-i",
         "na-adjective" => "adjetivo-na",
         "adverb" => "advérbio",

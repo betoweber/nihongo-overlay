@@ -44,11 +44,14 @@ test "an empty screen says so" {
     assert v.message == NOTHING
 }
 
-test "senses are paged and saving takes the entry on screen, once" {
+test "the other words are shown in turn, and saving takes the one on screen, once" {
     let v = shown()
     let _ = v.act(.Word(0))
-    assert v.word() is .Some(w) && pages(w).len() == 3
-    let _ = v.act(.Page(2))
+    assert v.word() is .Some(w) && w.entries.len() == 2
+    let _ = v.act(.Meanings)
+    assert v.more
+    let _ = v.act(.Page(1))
+    assert !v.more
     let first = v.act(.Save)
     assert first is .Save { entry, .. } && entry == 6
     let second = v.act(.Save)
@@ -941,7 +944,7 @@ test "the whole text is said in kana, with particles as they sound" {
     assert match v.act(.SayLine) { .Say(text) => text == "むらわ …！？", _ => false }
 }
 
-test "stepping through the meanings keeps the arrows in place and in sight" {
+test "what opens more of a card stays in place and in sight, whatever it opens" {
     provide { FreeType, Native, std.Unsafe } {
         let fonts = Fonts.fake()
         let v = shown()
@@ -951,8 +954,10 @@ test "stepping through the meanings keeps the arrows in place and in sight" {
         v.picked = .Some(0)
         for up in [true, false] {
             v.page = 0
+            v.more = false
             let .Some(first) = card(v, mut fonts, 1.0, 1400, up) else { assert false; return }
             v.page = 1
+            v.more = true
             let .Some(second) = card(v, mut fonts, 1.0, 1400, up) else { assert false; return }
             assert second.height > first.height
             let places: Vec<i64> = []
@@ -965,8 +970,42 @@ test "stepping through the meanings keeps the arrows in place and in sight" {
                     }
                 }
             }
-            assert places.len() > 2
+            assert places.len() == 2
             for p in places { assert p == places[0] }
+        }
+    }
+}
+
+test "each step of a verb says what goes and what is left, beside its squares or under them" {
+    provide { FreeType, Native, std.Unsafe } {
+        let fonts = Fonts.fake()
+        let v = shown()
+        v.voice = true
+        let short: Vec<Rung> = [Rung { form: "食べた", ending: "た", rule: "past", meaning: "ate" }, Rung { form: "食べる", ending: "", rule: "", meaning: "eat" }]
+        let long: Vec<Rung> = [Rung { form: "食べさせられたくなかった", ending: "かった", rule: "past", meaning: "didn't want to be made to eat" }, Rung { form: "食べさせられたくない", ending: "くない", rule: "negative", meaning: "don't want to be made to eat" }, Rung { form: "食べる", ending: "", rule: "", meaning: "eat" }]
+        for ladder in [short, long] {
+            let last = ladder[ladder.len() - 1].clone()
+            v.line = .Some(Line { text: "a", words: [Word { surface: ladder[0].form.clone(), kana: "たべ", r#type: "動詞", entries: [Entry { id: 1, kanji: ["食べる"], kana: ["たべる"], senses: [Sense { gloss: ["to eat"], example: .None }] }], ladder: ladder.clone() }] })
+            v.picked = .Some(0)
+            for widest in [1400i64, 330] {
+                let .Some(c) = card(v, mut fonts, 1.0, widest, true) else { assert false; return }
+                let marked: u64 = 0
+                let empty: u64 = 0
+                let said = ""
+                for i in c.items {
+                    if i is .Glass { alpha, .. } && alpha == 0 { empty += 1 }
+                    if i is .Text { x, size, text, .. } { said.push("|$text"); assert x >= 0 && x + fonts.width(text, size) <= c.width }
+                    if i is .Box { color, w, .. } && w == 24 && color == theme_of("grape").colors.rim { marked += 1 }
+                }
+                // The places of the letters that went are there, as far as the longest form goes.
+                assert empty > 0 || ladder.len() == 2
+                let goes: u64 = 0
+                for r in ladder { goes += r.ending.len() / 3; assert said.contains("|${r.meaning}") || widest < 400; assert r.ending.is_empty() || said.contains("|${r.ending}|${r.rule}") }
+                assert marked == goes && said.contains("|辞書形|dictionary") && said.contains("|${char_text(0x98DF)}") && !last.form.is_empty()
+                for n in 0..ladder.len() { assert offers(c.hits, .SayRung(n)) }
+                for h in c.hits { assert h.x >= 0 && h.x + h.w <= c.width && h.y >= 0 && h.y + h.h <= c.height }
+                for a in 0..c.hits.len() { for b in a + 1..c.hits.len() { assert !crossed(c.hits[a], c.hits[b]) } }
+            }
         }
     }
 }

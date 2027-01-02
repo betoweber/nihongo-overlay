@@ -6,7 +6,7 @@ pub enum Phase { Notice, Reading, Shown, Failed }
 
 @derive(Copy, Eq)
 pub enum Act {
-    Word(u64), Save, Say, SayLine, Copy, SayRung(u64), Page(u64), Kanji, Translate, Others, Block(u64), Menu, Study, Off, Close, Recapture,
+    Word(u64), Save, Say, SayLine, Copy, SayRung(u64), Page(u64), Kanji, Meanings, Translate, Others, Block(u64), Menu, Study, Off, Close, Recapture,
     Settings, Language(u64), Reading(u64), Translation(u64), Theme(u64), Size(u64), Ground(u64), Freeze, Key(u64), Startup, Done,
     /// The text before or after this one on the screen.
     Up, Down,
@@ -78,9 +78,11 @@ pub struct View {
     /// The button under the mouse.
     pub near: Option<Act>
     pub picked: Option<u64>
+    /// Which of the dictionary's words the card shows, where the picked one may be several.
     pub page: u64 = 0
-    /// Whether the card shows the kanji one by one.
+    /// Whether the card shows the kanji one by one, and every meaning.
     pub kanji: bool = false
+    pub more: bool = false
     pub others: bool = false
     pub menu: bool = false
     /// The settings in use, and whether their page is what the strip shows.
@@ -118,6 +120,7 @@ pub fn View.start(mut v: View) {
     v.line = .None
     v.picked = .None
     v.page = 0
+    v.more = false
     v.turned = .None
     v.over = .None
     v.others = false
@@ -342,22 +345,6 @@ priv fn View.read_lines(mut v: View, n: u64) -> Effect {
     .Analyze(v.text())
 }
 
-/// The entry and first sense of each page of the picked word.
-pub fn pages(w: Word) -> Vec<(u64, u64)> {
-    let out: Vec<(u64, u64)> = []
-    for i in 0..w.entries.len() {
-        let n = std.num.max(w.entries[i].senses.len(), 1)
-        let first: u64 = 0
-        while first < n {
-            out.push((i, first))
-            first += SENSES_A_PAGE
-        }
-    }
-    move out
-}
-
-pub const SENSES_A_PAGE: u64 = 3
-
 pub fn View.word(v: View) -> Option<Word> {
     let .Some(i) = v.picked else { return .None }
     let .Some(line) = v.line else { return .None }
@@ -386,8 +373,13 @@ priv fn View.done(mut v: View, act: Act) -> Effect {
         .Word(i) => {
             v.picked = if v.picked is .Some(p) && p == i { .None } else { .Some(i) }
             v.page = 0
+            v.more = false
         }
-        .Page(n) => v.page = n
+        .Page(n) => {
+            v.page = n
+            v.more = false
+        }
+        .Meanings => v.more = !v.more
         .Kanji => v.kanji = !v.kanji
         .Translate => v.turned = .Some(!v.is_translated())
         .Others => v.others = !v.others
@@ -470,9 +462,8 @@ priv fn View.done(mut v: View, act: Act) -> Effect {
         }
         .Save => {
             if v.word() is .Some(w) {
-                let all = pages(w)
-                if v.page < all.len() {
-                    let id = w.entries[all[v.page].0].id
+                if v.page < w.entries.len() {
+                    let id = w.entries[v.page].id
                     if v.saved.insert(id) {
                         return .Save { entry: id, word: if w.base.is_empty() { w.surface.clone() } else { w.base.clone() } }
                     }

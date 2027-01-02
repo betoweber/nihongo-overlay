@@ -132,6 +132,11 @@ def main():
         check("it runs", overlay.poll() is None)
         time.sleep(4.5)  # the greeting goes
         print("       waiting:", memory(overlay.pid), "MB")
+        if sys.platform == "win32":  # what shell_win.c sees of a game that hides the mouse: this one does not
+            import ctypes
+            seen = (ctypes.c_uint64 * 3)(24)
+            ctypes.windll.user32.GetCursorInfo(seen)
+            print("       the mouse: flags", seen[0] >> 32, "cursor", seen[1])
         start = time.time()
         press()
         try:

@@ -32,7 +32,7 @@ priv fn not_shown() -> Vec<str> {
     ]
     let names = "off {}.part dictionary.sqlite \"op\":\"read\" read say portuguese toggle quit hello settings Escape PATH study fc-match
         sans-serif:lang=ja:weight=regular ctrl control shift alt super meta none romaji unknown tap guard cut shrink
-        wenquanyi nanum baekmuk worker KDE GNOME notify-send key typed button move up command en pt kana show small normal large space Ctrl+
+        wenquanyi nanum baekmuk worker KDE GNOME notify-send key typed away button move up command en pt kana show small normal large space Ctrl+
         Alt+ Shift+ Meta+ down mouse XQueryPointer analyze grape tako matcha milk plain Shift+F8 Ctrl+Alt+J Ctrl+Alt+Shift+J TEMP TMPDIR known line only
         word Xft.dpi: yomibento- Ukiwa sh blocks translation done error yomibento0yomibento0 uk exp adv ch aiueoy
         HOME LOCALAPPDATA onnxruntime.dll libonnxruntime.dylib libonnxruntime.so ctranslate2.dll libctranslate2.dylib

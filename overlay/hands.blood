@@ -34,6 +34,14 @@ pub fn App.mind(mut a: App) needs { Host } {
 /// The mouse came to a strip that was only to read: the game holds it no more. Not in the first moment, when the game may
 /// not have taken it again yet.
 pub fn App.free_again(mut a: App) needs { Host } {
+    // Nor was it held if it comes while the strip has only the keys: these go back.
+    if a.view.hands == .Keys {
+        a.stage.give_back_now()
+        a.view.hands = .Free
+        a.view.by_key = false
+        a.draw()
+        return
+    }
     if a.view.hands != .Game && a.view.hands != .Shut || std.sys.Clock.now() < a.given + 1_000_000_000 { return }
     a.view.hands = .Free
     a.draw()

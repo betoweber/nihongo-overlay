@@ -158,10 +158,9 @@ that `Casks/ukiwa.rb` gives to Homebrew. All three carry the same folder: a Pyth
 Study and `install.py`, which does the same work as from the source. The models are downloaded by it, not carried: the translation
 model's licence does not let us pass it on.
 
-The app was called Yomibento until 0.2.3. People see the new name everywhere; what only programs read keeps the first one: the
-data folder, the module and the commands, the headers, the variables, the Mac's identifier, the keys of the Windows registry. Each
-release also has its packages under the names that 0.2.3 looks for when it updates itself (`packaging/bundle.py --names-before`), and
-`tests/package.py --from 0.2.3` does such an update.
+The app was called Yomibento until 0.2.3, and its programs, modules and variables until 0.3.0. What still has that name, and why, is
+written in one place: [`ukiwa/before.py`](../ukiwa/before.py). Each release also has its packages under the names that 0.2.3 looks for
+when it updates itself (`packaging/bundle.py --names-before`), and `tests/package.py --from 0.2.3` and `--from 0.3.0` do such updates.
 
 - **Windows** keeps the folder in `%LOCALAPPDATA%\Programs\Yomibento`.
 - **The AppImage** copies the folder to `app/` in the data folder and opens it from there. KWin gives pictures of the screen only to a

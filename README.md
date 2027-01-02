@@ -123,11 +123,11 @@ place, choose **⋯ → ここに固定 Always open here**.
 Study keeps the text that was open when you closed the strip, and every other one in which you clicked a word, listened or opened the translation.
 Texts you only step past are not kept.
 
-The Overlay's settings are in the **⋯** menu of the strip. You can also open **Ukiwa** again while it runs: it shows buttons for
-its settings, for Study and for closing it. The shortcut and what starts with the computer are in Study's settings too.
+The strip's settings are in Ukiwa Study, in **設定 Settings**, under **オーバーレイ Overlay**; 設定 in the **⋯** menu of the strip opens them. You can also
+open **Ukiwa** again while it runs: it shows buttons for its settings, for Study and for closing it.
 
-For each game or program you can choose whether the strip opens there and whether the game is paused meanwhile, on the page
-**アプリ別 By program** of the strip's settings, also before you use it there for the first time.
+For each game or program you can choose there whether the strip opens in it and whether the game is paused meanwhile, also before you use it
+there for the first time.
 
 Ukiwa does not change the game or read its memory. Even so, an anti-cheat can wrongly flag programs that sit over a game: **in online games,
 use it at your own risk**. No game is paused unless you turned that on for it.

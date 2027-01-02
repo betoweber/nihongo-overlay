@@ -30,9 +30,6 @@ void yomibento_shell_pointing(int32_t hand);
 /* Shortcut `which` as modifier bits (Shift 1, Ctrl 4, Alt 8, Meta 64) and a key: a-z, 0-9, F1-F24, space. */
 int32_t yomibento_shell_grab(int32_t which, uint32_t mods, const char *key);
 void yomibento_shell_ungrab(int32_t which);
-/* From here to `ignore_keys` every key pressed is told as "typed". */
-int32_t yomibento_shell_take_keys(void);
-void yomibento_shell_ignore_keys(void);
 int32_t yomibento_shell_pointer_held(void);
 /* Waits up to `ms` (-1: for ever) and answers one line:
  * key WHICH | typed MODS NAME | button N X Y AX AY | move X Y AX AY | up | command WORD | worker.

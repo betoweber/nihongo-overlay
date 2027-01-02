@@ -35,7 +35,7 @@ Writers replace a file (write to a temporary name, then rename) or append one wh
   Study renames the file to `inbox.taking`, imports it, deletes it. A leftover `inbox.taking` is imported first. Importing twice changes nothing.
 - `saved.txt`: Study writes, the overlay reads. One dictionary id a line, with ` known` after it for words marked as known. The overlay adds its
   own fresh saves in memory until Study catches up.
-- `overlay.json`: settings of the overlay, which alone reads it (at every reading) and writes it (its settings page). Missing file or key = default:
+- `overlay.json`: settings of the overlay, which alone reads and writes it. Study's settings ask the overlay (`yomibento setting`, below). Missing file or key = default:
   `{"reading":"romaji","translation":"show","freeze":false,"read_key":"Shift+F8","offered":false,"introduced":false,"toggle_key":"Ctrl+Alt+Shift+J","size":"normal","ground":"90","pinned":""}` (`size`: `small`, `normal` or `large`)
   - `reading`: what stands with the words. `romaji` = kana and romaji, `kana` = kana above kanji, `unknown` = kana above kanji of words not
     marked known, `none` = nothing (still shown for the word that is picked).
@@ -54,6 +54,8 @@ Writers replace a file (write to a temporary name, then rename) or append one wh
   picture, `guarded` that an anti-cheat lay beside it, so that it is never paused, and `seen` when the strip was last opened in it (unix seconds).
   Both count for the same game started in another way too (`may_be_same`). Of those
   without a decision only the last 12 are kept.
+- `study.open`: the page of Study that the overlay opens it for, `settings/overlay`. Study, open already or just starting, goes there and deletes
+  it; one older than a minute is from a Study that did not open.
 - `shortcut.wait`: there for the few seconds in which Study's settings wait for a new shortcut: since when (ms). The old shortcut, pressed
   then, adds ` pressed` instead of reading the screen, and Study says that it is already the one.
 - `intro.wait`: there while the introduction in Study goes on: since when (ms), and what the overlay did last: ` ready`, ` taken` (another
@@ -75,18 +77,20 @@ Writers replace a file (write to a temporary name, then rename) or append one wh
 
 ## The overlay: one program, `yomibento`
 
-- `yomibento`: start in the background, say so in the strip for a moment. Again while running: say it is running, with buttons for its settings, for Study and to turn it off.
+- `yomibento`: start in the background, say so in the strip for a moment. Again while running: say it is running, with buttons for its settings (which are in Study), for Study and to turn it off.
 - `yomibento background`: the same without a word. "Start with the computer" runs this, from `~/.config/autostart`, the Run key or a launch agent;
   that entry is itself the setting (`overlay/desk.blood`).
 - `yomibento read`, `toggle`, `close` (the strip), `settings`, `quit`: tell the running one (Linux and macOS: a socket only this user can open; Windows: a message to its
   window); `read` starts it first when needed. KDE, GNOME and other Wayland desktops keep the shortcut and call these; elsewhere the overlay
-  holds the key itself. The settings page asks KDE (KGlobalAccel) or GNOME (gsettings) for another one.
+  holds the key itself. `yomibento setting key` asks KDE (KGlobalAccel) or GNOME (gsettings) for another one.
 - `yomibento portuguese`: puts the reader's notes, one a line, into Portuguese. Study asks it (`yomibento/lines.py`) after the worker has taken
   a line apart; the words are kept with the line, so the online copy shows them without having the overlay.
 - `yomibento-study say WORD`: pronounces a word and ends. The overlay's loudspeaker starts it; an open Study, which has the voice loaded, does the work.
 - `yomibento worker`: the process with the models. Started by the overlay, ends when idle or when its input closes.
-- `yomibento key [KEYS]`, `yomibento startup [on|off]`: short processes that answer with, and change, the shortcut and the start with the
-  computer. Study's settings ask them (`yomibento/startup.py`), and the running overlay is told to `reload`.
+- `yomibento setting [NAME VALUE]`, `yomibento program [ID open|never|pause|run]`: short processes that answer in one line of JSON with what is
+  set, or what is chosen for each program, and change one of them first when asked to (`overlay/asked.blood`); they end with 1 when that was
+  refused, as pausing a game with an anti-cheat is. Study's settings ask them (`yomibento/startup.py`), so each setting is kept in one place, and the
+  running overlay is told to `reload`: an open strip changes at once.
 - `yomibento cut`: only on Wayland outside KDE, a short process that turns the desktop's picture file into the pixels of one monitor, so
   that the overlay itself never holds a whole picture.
 
@@ -180,8 +184,8 @@ in the cask. The page says what `CHANGELOG.md` says about the version.
 
 ## Freezing the game
 
-Only when `freeze` is on (the overlay's settings page), only the process of the active full-screen window, never a desktop, browser or our own process, and only
-a game with a yes of its own. The strip asks the first time, without pausing; no answer is a no, and its menu changes it. A game is told from others by its file,
+Only the process of the active full-screen window, never a desktop, browser or our own process, and only
+a game for which that was turned on in Study's settings. A game is told from others by its file,
 with Steam's number, the prefix and the `.exe` under Wine, or what Java, Python or an emulator runs; what cannot be told is never stopped. Nor is a game with a
 known guard against cheating beside its files. Whether a game is played online is not guessed. The game always resumes:
 when the strip closes, when the overlay ends or crashes (a small guard process resumes it), and after 5 minutes at most.

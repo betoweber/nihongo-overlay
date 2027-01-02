@@ -7,24 +7,21 @@ pub enum Phase { Notice, Reading, Shown, Failed }
 @derive(Copy, Eq)
 pub enum Act {
     Word(u64), Save, Say, SayLine, Copy, SayRung(u64), Rung(u64), Page(u64), Kanji, Meanings, Translate, Others, Block(u64), Menu, Study, Off, Close, Recapture,
-    Settings, Language(u64), Reading(u64), Translation(u64), Theme(u64), Size(u64), Ground(u64), Key(u64), Startup, Done,
+    /// Study's page of the strip's settings.
+    Settings,
     /// The text before or after this one on the screen.
     Up, Down,
     /// Whether the strip is kept where it is, or opens by the text each time.
     Pin(bool),
-    /// One line more or less of the text on the screen.
-    More, Less,
+    /// One line more or less of the text on the screen, and how many there are, which only has a name.
+    More, Less, Count,
     /// Something is wrong with this text, or with what was not read.
     Report,
     /// Yes to the shortcut that is offered.
     Switch,
     /// Read all of the screen and not only the window in front.
     Whole,
-    /// Whether this game is paused while the strip is open.
-    /// The page of what never happens in which program, and back from it to the settings; whether the strip never opens in
-    /// one of them, and whether that one is never paused.
-    Programs, Back, NoOpen(u64), PauseIn(u64),
-    /// The same two for the program being read, and the first one taken back.
+    /// The strip never opens in the program being read, and that taken back.
     Never, Undo
 }
 
@@ -32,9 +29,8 @@ pub enum Act {
 @derive(Copy, Eq)
 pub enum Ask { Nothing, Offer, Taken }
 
-/// What a click asks the program to do beyond redrawing. `Keep` is for changed settings, `Listen` for
-/// the keys of a new shortcut.
-pub enum Effect { Redraw, Close, Recapture, Study, Off, Settings, Keep, Listen, Startup, Analyze(str), Save { entry: i64, word: str }, Say(str), Copy(str), Report, Switch, Whole, Pin(bool), Programs, Never, Undo, NoOpen(u64), PauseIn(u64) }
+/// What a click asks the program to do beyond redrawing.
+pub enum Effect { Redraw, Close, Recapture, Study, Off, Settings, Analyze(str), Save { entry: i64, word: str }, Say(str), Copy(str), Report, Switch, Whole, Pin(bool), Never, Undo }
 
 /// Who has the mouse, where a game holds it for itself: the strip with the keys, the strip the keys alone, the game again
 /// or, where neither can be taken, still. `Free`: no game holds it.
@@ -80,10 +76,6 @@ pub struct View {
     pub translates: bool = false
     /// The translation opened or closed for this text, whatever the settings say.
     pub turned: Option<bool>
-    /// The mark of the background's bar under the mouse, whether the mouse holds its knob, and whether the arrow keys move it.
-    pub stop: Option<u64>
-    pub held: bool = false
-    pub keyed: bool = false
     /// The word under the mouse.
     pub over: Option<u64>
     /// The button under the mouse.
@@ -101,26 +93,14 @@ pub struct View {
     pub more: bool = false
     pub others: bool = false
     pub menu: bool = false
-    /// The settings in use, and whether their page is what the strip shows.
+    /// The settings in use.
     pub prefs: Settings = Settings {}
-    pub settings: bool = false
-    /// Whether the settings show what was chosen for each program, those programs, and for how many something was.
-    pub listing: bool = false
-    pub programs: Vec<Listed> = []
-    pub decided: u64 = 0
     /// The program being read, where it can be told from others.
     pub here: Option<Listed>
     /// The program that has just gone on the list, which the notice is about.
     pub excluded: str = ""
-    pub keys: Keys = .Ours
     /// The shortcut as whoever listens for it has it; empty for none, or one we cannot name.
     pub key: str = ""
-    /// Whether the overlay starts with the computer.
-    pub starts: bool = false
-    /// The shortcut being changed: 0 to read, 1 to show or hide.
-    pub listening: Option<u64>
-    /// What went wrong on the settings page.
-    pub problem: str = ""
     pub saved: Set<i64>
     pub known: Set<i64>
     /// Whether a word can be said aloud here (by Ukiwa Study's voice).
@@ -128,7 +108,7 @@ pub struct View {
 }
 
 pub fn View.new() -> View {
-    View { line: .None, turned: .None, over: .None, near: .None, stop: .None, picked: .None, listening: .None, sounding: .None, here: .None, saved: Set.new(), known: Set.new() }
+    View { line: .None, turned: .None, over: .None, near: .None, picked: .None, sounding: .None, here: .None, saved: Set.new(), known: Set.new() }
 }
 
 pub fn View.show_message(mut v: View, phase: Phase, message: str) {
@@ -386,13 +366,12 @@ pub fn View.can_translate(v: View) -> bool {
 pub fn View.is_translated(v: View) -> bool { v.turned ?? (v.prefs.translation == "show") }
 
 /// Whether the strip is only to read: a game has the mouse.
-pub fn View.is_idle(v: View) -> bool { v.phase == .Shown && !v.settings && (v.hands == .Game || v.hands == .Shut) }
+pub fn View.is_idle(v: View) -> bool { v.phase == .Shown && (v.hands == .Game || v.hands == .Shut) }
 
 /// What the keyboard has chosen.
 pub fn View.chosen(v: View) -> Option<Act> {
     if !v.by_key { return .None }
     if v.over is .Some(i) { return .Some(.Word(i)) }
-    if v.stop is .Some(i) { return .Some(.Ground(i)) }
     v.near
 }
 
@@ -473,12 +452,8 @@ priv fn View.done(mut v: View, act: Act) -> Effect {
         }
         .More => return v.read_lines(v.count() + 1)
         .Less => { if v.count() > 1 { return v.read_lines(v.count() - 1) } }
+        .Count => {}
         .Pin(yes) => return .Pin(yes)
-        .Size(i) => return v.choose(size_choices(), i, act)
-        .Ground(i) => {
-            if i < grounds().len() { v.prefs.ground = grounds()[i].clone() }
-            return .Keep
-        }
         .Menu => v.menu = !menu
         .Study => return .Study
         .Report => return .Report
@@ -488,35 +463,8 @@ priv fn View.done(mut v: View, act: Act) -> Effect {
         .Close => return .Close
         .Recapture => return .Recapture
         .Settings => return .Settings
-        .Language(i) => return v.choose(language_choices(), i, act)
-        .Reading(i) => return v.choose(reading_choices(), i, act)
-        .Translation(i) => return v.choose(translation_choices(), i, act)
-        .Theme(i) => {
-            let all = themes()
-            if i >= all.len() { return .Redraw }
-            v.prefs.theme = all[i].id.clone()
-            return .Keep
-        }
-        .Startup => return .Startup
-        .Key(which) => {
-            v.listening = .Some(which)
-            return .Listen
-        }
-        .Programs => return .Programs
-        .Back => {
-            v.listing = false
-            return .Settings
-        }
-        .NoOpen(i) => { if i < v.programs.len() { return .NoOpen(i) } }
-        .PauseIn(i) => { if i < v.programs.len() && v.programs[i].lock == .Nothing { return .PauseIn(i) } }
         .Never => return .Never
         .Undo => return .Undo
-        .Done => {
-            v.settings = false
-            v.listing = false
-            // Back to the line, or away when the page was opened on its own.
-            if v.phase == .Notice || v.phase == .Failed { return .Close }
-        }
         .Say => {
             // The word as it was read, not the reading of whichever entry is shown: 生スクリーム, not 生.
             if v.word() is .Some(w) {
@@ -581,17 +529,4 @@ priv fn View.show_block(mut v: View, i: u64) -> Effect {
     }
     v.others = false
     .Redraw
-}
-
-priv fn View.choose(mut v: View, all: Vec<Choice>, i: u64, act: Act) -> Effect {
-    if i >= all.len() { return .Redraw }
-    let value = all[i].value.clone()
-    match act {
-        .Language(_) => v.prefs.language = move value
-        .Reading(_) => v.prefs.reading = move value
-        .Translation(_) => v.prefs.translation = move value
-        .Size(_) => v.prefs.size = move value
-        _ => {}
-    }
-    .Keep
 }

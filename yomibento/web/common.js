@@ -256,7 +256,13 @@ const DRAWN = {
   add: "M12 5v14M5 12h14",
   report: "M6 21V4.5M6 5h12.5l-3 4.5 3 4.5H6",
   close: "M6 6l12 12M18 6L6 18",
+  table: "M3 4h18v16H3zM3 9h18M3 15h18M9 4v16",
+  picture: "M3 4h18v16H3zM4 17l6-6 4 4 3-3 3 4M8 8v.01",
+  send: "M3 11l17-7-6 16-3-7zM11 13l9-9",
+  lines: "M4 3h16v13h-8l-5 5v-5H4zM8 8h8M8 12h6",
   back: "M19 12H5M11 6l-6 6 6 6",
+  lock: "M5.5 11h13v9.5h-13zM8 11V7.5a4 4 0 0 1 8 0V11M12 15.5v.5",
+  warning: "M12 4L2.5 20h19zM12 10v4.5M12 17v.01",
   save: "M5 4h11l4 4v11a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1zM8.5 4v4.5h6V4M8 20v-6h8v6",
 };
 export function icon(name) {
@@ -278,6 +284,11 @@ export function speakButton(text, label) {
 }
 // A round button for what everybody knows by its picture; `label` is its name on hover and for a screen reader.
 export const iconButton = (name, label, { class: more = "", ...props }) => el("button", { type: "button", class: "round " + more, "aria-label": label, title: label, ...props }, icon(name));
+
+// Any other button: a drawing and short Japanese. What it means is its name for a screen reader, and with `captioned` stands small under it.
+export const drawnButton = (name, japanese, label, { tag = "button", class: more = "", ...props }) =>
+  el(tag, { ...(tag === "button" ? { type: "button" } : {}), class: "drawn " + more, "aria-label": label, title: label, ...props }, icon(name), ja(japanese));
+export const captioned = button => el("div", { class: "captioned small" }, button, el("small", { "aria-hidden": "true" }, button.getAttribute("aria-label")));
 
 // 保存 keeps a word, and turns into 保存済み. Both stand in the button, one of them unseen, so that it never changes its size.
 const saveFace = () => [["save", "保存"], ["done", "保存済み"]].map(([drawn, text]) => el("span", { "aria-hidden": "true" }, icon(drawn), ja(text)));

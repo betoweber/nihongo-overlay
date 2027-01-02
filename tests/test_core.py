@@ -291,6 +291,25 @@ class Local(unittest.TestCase):
         self.until(lambda: server.get("/api/state")["report"])
         self.assertFalse(server.get("/api/report")["picture"])
 
+    def test_opened_at_a_page(self):
+        """The overlay opens Study at its own settings: told once, and not when it was long ago or is no page."""
+        server, asked = self.start(), self.data / "study.open"
+        place = lambda: server.get("/api/state")["place"]
+        self.assertEqual(place(), "")
+
+        def ask(text, age=0):
+            asked.with_suffix(".new").write_text(text)
+            os.utime(asked.with_suffix(".new"), (time.time() - age,) * 2)
+            asked.with_suffix(".new").replace(asked)
+            self.until(lambda: not asked.exists())
+            time.sleep(0.1)
+        ask("settings/overlay", age=300)
+        self.assertEqual(place(), "")
+        ask("javascript:alert(1)")
+        self.assertEqual(place(), "")
+        ask("settings/overlay\n")
+        self.assertEqual(place(), "settings/overlay")
+
     def test_report_is_sent(self):
         """Only at the button, and only what the page shows."""
         came, status = [], [201]
@@ -464,7 +483,7 @@ class Local(unittest.TestCase):
         self.assertIn(json.loads(self.read("config.json"))["level"], ("advanced", "beginner"))
         self.assertIs(server.get("/api/settings", {"level": "advanced", "sync_url": ""}, "PATCH")["sync_password"], True)
         state = server.get("/api/state")
-        self.assertEqual(sorted(state), ["appearance", "hosted", "language", "level", "new", "overlay", "progress", "report", "speech", "sync", "theme", "update", "version"])
+        self.assertEqual(sorted(state), ["appearance", "hosted", "language", "level", "new", "overlay", "place", "progress", "report", "speech", "sync", "theme", "update", "version"])
         self.assertEqual(state["level"], "advanced")
 
     def test_theme(self):
@@ -521,41 +540,55 @@ class Local(unittest.TestCase):
         fake.parent.mkdir()
         fake.write_text(f"""#!/bin/sh
 cd "{self.data}"
-if [ "$1" = key ]; then
-  [ "$2" = Ctrl+Alt+Q ] && {{ echo "desktop $(cat key)"; exit 1; }}
-  [ -z "$2" ] || echo "$2" >key
-  echo "desktop $(cat key)"
-elif [ "$1" = reading ]; then
-  echo "$2" >reading
+if [ "$1" = setting ]; then
+  done=0
+  if [ "$3" = Ctrl+Alt+Q ]; then done=1; elif [ -n "$2" ]; then printf %s "$3" >"$2"; fi
+  starts=false; [ "$(cat startup)" = on ] && starts=true
+  echo "{{\\"listens\\":\\"desktop\\",\\"key\\":\\"$(cat key)\\",\\"startup\\":$starts,\\"size\\":\\"$(cat size)\\"}}"
+  exit $done
+elif [ "$1" = program ]; then
+  [ -z "$2" ] || echo "$2 $3" >>chosen
+  [ "$3" = pause ] && exit 1
+  echo '[{{"id":"/a b","name":"勇者","at":"open","off":false,"pause":false,"lock":""}}]'
 elif [ "$1" = background ] || [ "$1" = close ]; then
   echo "$1" >>asked
-else
-  [ -z "$2" ] || echo "$2" >starts
-  cat starts
 fi
 """)
         fake.chmod(0o755)
         (self.data / "key").write_text("Ctrl+Alt+J")
-        (self.data / "starts").write_text("off")
+        (self.data / "startup").write_text("off")
+        (self.data / "size").write_text("normal")
         self.server = Server(self.data, XDG_CONFIG_HOME=str(self.data / "home"))
         ask = lambda body: self.server.get("/api/computer", body, "PATCH")
-        self.assertEqual(self.server.get("/api/computer"), {"listens": "desktop", "key": "Ctrl+Alt+J", "overlay": False, "study": False})
-        self.assertEqual(ask({"key": "Ctrl+Alt+K"}), {"listens": "desktop", "key": "Ctrl+Alt+K", "overlay": False, "study": False, "done": True})
+        strip = {"listens": "desktop", "key": "Ctrl+Alt+J", "startup": False, "size": "normal"}
+        self.assertEqual(self.server.get("/api/computer"), {"overlay": strip, "study": False})
+        self.assertEqual(ask({"key": "Ctrl+Alt+K"}), {"overlay": strip | {"key": "Ctrl+Alt+K"}, "study": False, "done": True})
         taken = ask({"key": "Ctrl+Alt+Q"})
-        self.assertEqual((taken["done"], taken["key"]), (False, "Ctrl+Alt+K"))
+        self.assertEqual((taken["done"], taken["overlay"]["key"]), (False, "Ctrl+Alt+K"))
+        self.assertEqual(ask({"size": "large"})["overlay"]["size"], "large")
+        # What is chosen for a program. What the overlay refuses is not done.
+        programs = self.server.get("/api/computer/programs")["programs"]
+        self.assertEqual([p["name"] for p in programs], ["勇者"])
+        choose = lambda body: self.server.get("/api/computer/programs", body, "PATCH")
+        self.assertEqual(choose({"id": "/a b", "to": "never"}), {"programs": programs, "done": True})
+        self.assertFalse(choose({"id": "/a b", "to": "pause"})["done"])
+        self.assertEqual(self.read("chosen"), "/a b never\n/a b pause\n")
+        for body in ({"id": "/a b"}, {"id": "", "to": "never"}, {"id": "/a b", "to": "delete"}):
+            self.assertEqual(self.server.status("/api/computer/programs", body, "PATCH"), 400)
         # Each on its own.
         entry = self.data / "home/autostart/yomibento-study.desktop"
-        self.assertEqual([ask({"study": True})[x] for x in ("overlay", "study", "done")], [False, True, True])
+        both = lambda body: (lambda now: (now["overlay"]["startup"], now["study"]))(ask(body))
+        self.assertEqual(both({"study": True}), (False, True))
         self.assertIn(" -m yomibento study\n", entry.read_text("utf-8"))
-        self.assertEqual([ask({"overlay": True})[x] for x in ("overlay", "study")], [True, True])
-        self.assertEqual([ask({"study": False})[x] for x in ("overlay", "study")], [True, False])
+        self.assertEqual(both({"startup": True}), (True, True))
+        self.assertEqual(both({"study": False}), (True, False))
         self.assertFalse(entry.exists())
-        for body in ({"key": 5}, {"study": "yes"}):
+        for body in ({"key": 5}, {"study": "yes"}, {"startup": "on"}, {"pinned": "x"}, {"size": "large", "ground": "80"}, {}):
             self.assertEqual(self.server.status("/api/computer", body, "PATCH"), 400)
         # How much help the strip gives goes with the level.
         for level, reading in {"intermediate": "kana", "advanced": "none", "beginner": "romaji"}.items():
             self.server.get("/api/settings", {"level": level}, "PATCH")
-            self.assertEqual(self.read("reading"), reading + "\n")
+            self.assertEqual(self.read("reading"), reading)
         # The shortcut in use, pressed while the page waits for a new one.
         self.server.get("/api/computer/listen", {"on": True})
         self.assertFalse(self.server.get("/api/computer/pressed")["pressed"])
@@ -586,7 +619,7 @@ fi
         self.assertEqual(self.read("asked"), "background\nclose\n")
         # An overlay from before 0.1.1 knows neither.
         fake.write_text("#!/bin/sh\necho 'use: yomibento' >&2\nexit 2\n")
-        self.assertEqual(self.server.get("/api/computer"), {"listens": "", "key": "", "overlay": None, "study": False})
+        self.assertEqual(self.server.get("/api/computer"), {"overlay": None, "study": False})
 
     def test_only_this_computer(self):
         server = self.start()
@@ -983,7 +1016,9 @@ class Portuguese(unittest.TestCase):
     # Text in the code that is not to be translated: names, and a list of romaji.
     AS_IT_IS = {"Ukiwa", "Ukiwa Study", "Hero, won't you save this village?", "Fn+", "X-Yomibento", "Content-Type", "English", "Português (Brasil)",
                 "ky sh ch ny hy my ry gy j by py", "result error", "Ctrl", "Alt", "Shift", "Meta",
-                "Wikimedia Commons", "CC BY 4.0", "JMdict", "Tatoeba", "CC BY 2.0 FR", "CC BY-SA 4.0", "CC BY 3.0", "PaddleOCR", "Kellenok", "Sugoi V4", "Koniwa", "Kokoro-82M", "GNU AGPL 3.0"}
+                "Wikimedia Commons", "CC BY 4.0", "JMdict", "Tatoeba", "CC BY 2.0 FR", "CC BY-SA 4.0", "CC BY 3.0", "PaddleOCR", "Kellenok", "Sugoi V4", "Koniwa", "Kokoro-82M", "GNU AGPL 3.0",
+                # A drawing of the style sheet that a script puts together: a bead on a slider.
+                "radial-gradient(circle at calc(12px + (100% - 24px) * {}) 50%,var(--{}) 3px,var(--surface) 3.5px,var(--surface) 5px,transparent 5.5px)"}
 
     @classmethod
     def setUpClass(cls):

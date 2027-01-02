@@ -9,7 +9,7 @@ pub fn App.mind(mut a: App) needs { Host } {
     if a.stage.turned_away() { a.leave(); return }
     if !a.look { return }
     if !a.stage.is_shown() { a.look = false; return }
-    if a.view.listening.is_some() || a.grip.is_some() { return }
+    if a.grip.is_some() { return }
     if !a.stage.has_any() {
         if a.stage.pressing() || a.stage.is_leaving() { return }
         if !a.stage.out_of_reach() {
@@ -28,7 +28,7 @@ pub fn App.mind(mut a: App) needs { Host } {
     if a.view.phase == .Shown { a.pause_now(got == .All) }
     a.draw()
     // Without a mouse one sees at once where the keys are.
-    if got == .Keys && !a.view.settings && a.board is .Some(b) { a.word_step(b.acts(), true) }
+    if got == .Keys && a.board is .Some(b) { a.word_step(b.acts(), true) }
 }
 
 /// The mouse came to a strip that was only to read: the game holds it no more. Not in the first moment, when the game may
@@ -53,11 +53,7 @@ pub fn App.leave(mut a: App) needs { Host } {
 }
 
 priv fn App.rest(mut a: App) needs { Host } {
-    // The settings alone, with no text behind them, have nothing to be read.
-    if a.view.settings && (a.view.phase == .Notice || a.view.phase == .Failed) { a.close(); return }
-    a.stop_listening()
     a.look = false
-    a.view.settings = false
     a.grip = .None
     a.dragged = false
     a.game.resume()
@@ -65,7 +61,6 @@ priv fn App.rest(mut a: App) needs { Host } {
     a.view.others = false
     a.view.over = .None
     a.view.near = .None
-    a.view.stop = .None
     a.view.by_key = false
     a.view.hands = .Game
     a.given = std.sys.Clock.now()
@@ -121,11 +116,10 @@ pub fn stroke(mods: u32, key: str, own: str) -> Stroke {
 
 pub fn App.key(mut a: App, mods: u32, name: str) needs { Host } {
     let what = stroke(mods, name, a.own_key)
-    if a.view.keyed && what != .Nothing { a.stop_listening() }
     let .Some(b) = a.board else { return }
     let acts = b.acts()
-    // In a list or on a page of settings the arrows go from one thing to the next.
-    let listed = a.view.settings || a.view.menu || a.view.others
+    // In a list the arrows go from one thing to the next.
+    let listed = a.view.menu || a.view.others
     match what {
         .Nothing => {}
         .Leave => a.leave()
@@ -133,7 +127,6 @@ pub fn App.key(mut a: App, mods: u32, name: str) needs { Host } {
         .Close => {
             if a.view.menu { a.press(.Menu) }
             else if a.view.others { a.press(.Others) }
-            else if a.view.settings { a.press(.Done) }
             else { a.close() }
         }
         .Back | .On => {
@@ -147,7 +140,6 @@ pub fn App.key(mut a: App, mods: u32, name: str) needs { Host } {
         .Press => {
             if a.view.over is .Some(i) { a.press(.Word(i)); a.choose(.Word(i)) }
             else if a.view.near is .Some(act) { a.press(act) }
-            else if a.view.stop is .Some(i) { a.press(.Ground(i)) }
         }
         .Hear => { if acts.contains(.Say) { a.press(.Say) } else if acts.contains(.SayLine) { a.press(.SayLine) } }
         .Save => { if acts.contains(.Save) { a.press(.Save) } }
@@ -177,8 +169,7 @@ priv fn App.step(mut a: App, acts: Vec<Act>, on: bool) needs { Host } {
     for act in acts { if !(act is .Word(_)) && !all.contains(act) { all.push(act) } }
     if all.is_empty() { return }
     let at: u64 = if on { 0 } else { all.len() - 1 }
-    let now: Option<Act> = if a.view.stop is .Some(i) { .Some(.Ground(i)) } else { a.view.near }
-    if now is .Some(n) { for i in 0..all.len() { if all[i] == n { at = (i + if on { 1 } else { all.len() - 1 }) % all.len() } } }
+    if a.view.near is .Some(n) { for i in 0..all.len() { if all[i] == n { at = (i + if on { 1 } else { all.len() - 1 }) % all.len() } } }
     a.choose(all[at])
 }
 
@@ -186,8 +177,7 @@ priv fn App.step(mut a: App, acts: Vec<Act>, on: bool) needs { Host } {
 priv fn App.choose(mut a: App, act: Act) needs { Host } {
     if !a.stage.is_shown() { return }
     a.view.over = if act is .Word(i) { .Some(i) } else { .None }
-    a.view.stop = if act is .Ground(i) { .Some(i) } else { .None }
-    a.view.near = if act is .Word(_) || act is .Ground(_) { .None } else { .Some(act) }
+    a.view.near = if act is .Word(_) { .None } else { .Some(act) }
     a.view.by_key = true
     if a.board is .Some(b) {
         // Further down or up than what is shown.

@@ -18,7 +18,6 @@ static Screen screens[SCREENS];
 static int screen_count, aimed;
 static HWND window, marker;
 static HANDLE only;
-static HHOOK hook;
 static HCURSOR arrow, hand;
 static int pointing;
 static char queue[QUEUE][LINE];
@@ -46,37 +45,6 @@ static void tell(const char *line) {
     if (waiting && !strncmp(line, "move", 4) && !strncmp(last, "move", 4)) { snprintf(last, LINE, "%s", line); return; }
     if (waiting == QUEUE) return;
     snprintf(queue[(first + waiting++) % QUEUE], LINE, "%s", line);
-}
-
-static uint32_t mods_now(void) {
-    uint32_t m = 0;
-    if (GetAsyncKeyState(VK_SHIFT) < 0) m |= 1;
-    if (GetAsyncKeyState(VK_CONTROL) < 0) m |= 4;
-    if (GetAsyncKeyState(VK_MENU) < 0) m |= 8;
-    if (GetAsyncKeyState(VK_LWIN) < 0 || GetAsyncKeyState(VK_RWIN) < 0) m |= 64;
-    return m;
-}
-
-/* While a new shortcut is awaited. The strip never has the keyboard, so nothing nearer hears it. */
-static LRESULT CALLBACK on_key(int code, WPARAM what, LPARAM p) {
-    if (code != HC_ACTION || (what != WM_KEYDOWN && what != WM_SYSKEYDOWN)) return CallNextHookEx(hook, code, what, p);
-    DWORD k = ((KBDLLHOOKSTRUCT *)p)->vkCode;
-    char name[16] = "", line[LINE];
-    if ((k >= 'A' && k <= 'Z') || (k >= '0' && k <= '9')) snprintf(name, sizeof name, "%c", (int)(k >= 'A' ? k + 32 : k));
-    else if (k >= VK_F1 && k <= VK_F24) snprintf(name, sizeof name, "F%d", (int)(k - VK_F1 + 1));
-    else if (k == VK_SPACE) strcpy(name, "space");
-    else if (k == VK_ESCAPE) strcpy(name, "Escape");
-    else if (k == VK_LEFT) strcpy(name, "Left");
-    else if (k == VK_RIGHT) strcpy(name, "Right");
-    else if (k == VK_UP) strcpy(name, "Up");
-    else if (k == VK_DOWN) strcpy(name, "Down");
-    else if (k == VK_HOME) strcpy(name, "Home");
-    else if (k == VK_END) strcpy(name, "End");
-    if (!name[0]) return CallNextHookEx(hook, code, what, p);
-    snprintf(line, sizeof line, "typed %u %s", mods_now(), name);
-    tell(line);
-    PostMessageW(window, WM_NULL, 0, 0);
-    return 1;
 }
 
 static LRESULT CALLBACK on_message(HWND w, UINT m, WPARAM a, LPARAM b) {
@@ -354,11 +322,6 @@ int32_t yomibento_shell_grab(int32_t which, uint32_t mods, const char *key) {
     return k && RegisterHotKey(window, which, m, k);
 }
 void yomibento_shell_ungrab(int32_t which) { UnregisterHotKey(window, which); }
-int32_t yomibento_shell_take_keys(void) {
-    if (!hook) hook = SetWindowsHookExW(WH_KEYBOARD_LL, on_key, GetModuleHandleW(0), 0);
-    return hook != 0;
-}
-void yomibento_shell_ignore_keys(void) { if (hook) UnhookWindowsHookEx(hook); hook = 0; }
 
 /* A game keeps the pointer in a cage smaller than the desktop, or hides it. */
 int32_t yomibento_shell_pointer_held(void) {

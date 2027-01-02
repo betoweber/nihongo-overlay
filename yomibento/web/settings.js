@@ -2,7 +2,7 @@
 import { api, el, heading, msg, pair, plural, pronounce, segmented, t, toast, told } from "./common.js";
 import { levelChoice } from "./levels.js";
 import { looksChoice } from "./looks.js";
-import { catchKeys, keycaps } from "./shortcut.js";
+import { overlaySettings } from "./overlay.js";
 
 // Kokoro's Japanese voices, and the sentence each one introduces itself with.
 const VOICES = { jf_alpha: msg("Woman 1"), jf_gongitsune: msg("Woman 2"), jf_nezumi: msg("Woman 3"), jf_tebukuro: msg("Woman 4"), jm_kumo: msg("Man") };
@@ -36,9 +36,10 @@ const UPDATES = [["auto", msg("Automatic"), msg("New versions are installed when
   ["ask", msg("Just tell me"), msg("Study looks once a day and says when there is a new version.")],
   ["off", msg("Off"), msg("Study does not look for new versions.")]];
 
-export default async function settings(box, app) {
+export default async function settings(box, app, part) {
   const hosted = app.state.hosted;
-  let s = await api("settings"), news = hosted ? null : await api("update"), computer = hosted ? null : await api("computer"), listening = null, said = null;
+  let s = await api("settings"), news = hosted ? null : await api("update"), computer = hosted ? null : await api("computer");
+  const overlay = computer?.overlay ? overlaySettings(computer.overlay, () => s.level) : null;
   async function set(body, said = msg("Saved")) {
     try {
       s = await api("settings", body, "PATCH");
@@ -103,64 +104,30 @@ export default async function settings(box, app) {
       el("p", { class: "soft" }, t("Says the words and lines, here and in the overlay.")));
   }
 
-  // What came of the new shortcut stands beside it.
-  async function choose(keys) {
-    try {
-      computer = await api("computer", { key: keys }, "PATCH");
-      said = computer.done ? { text: t("Saved") } : { text: t("Another program already uses {keys}.", { keys }), wrong: true };
-    } catch (e) { said = { text: e.message, wrong: true }; }
-    drawKeys();
-  }
-
-  // The overlay's shortcut and what starts with the computer. The overlay's own settings show them too.
-  async function change(body, refused) {
+  // What starts with the computer, the strip and this window.
+  async function change(body) {
     try {
       computer = await api("computer", body, "PATCH");
-      toast(computer.done ? t("Saved") : refused);
+      toast(t(computer.done ? "Saved" : "That did not work."));
     } catch (e) { toast(e.message); }
     draw();
   }
 
-  function listen() {
-    listening = catchKeys(computer.key, keys => {
-      listening = null;
-      if (keys === computer.key) said = { text: t("This is already the shortcut."), wrong: true };
-      if (keys && keys !== computer.key) choose(keys); else drawKeys();
-    });
-    said = null;
-    drawKeys();
-  }
-
-  const keys = () => section(t("Shortcut"), "ショートカット",
-    computer.listens === "unbound" ? el("p", { class: "soft" }, t("In your system's keyboard settings, bind the command “yomibento toggle” to a key."))
-      : el("div", { class: "shortcut" },
-        el("p", {}, t("Capture text or close")),
-        listening ? el("p", { class: "waiting", role: "status" }, t("Press the new keys… (Esc cancels)"))
-          : keycaps(computer.key),
-        listening ? null : el("button", { type: "button", onclick: listen }, t("Change")),
-        said && el("p", { class: "said " + (said.wrong ? "error" : "soft"), role: "status" }, said.text)));
-
-  function drawKeys() {
-    const old = list.querySelector(".shortcut")?.closest(".setting");
-    if (!old) return;
-    const held = old.contains(document.activeElement), made = keys();
-    old.replaceWith(made);
-    if (held) made.querySelector("button")?.focus({ preventScroll: true });
-  }
-
   function starts() {
     const one = (name, text) => el("label", { class: "check" },
-      el("input", { type: "checkbox", checked: computer[name], onchange: e => change({ [name]: e.target.checked }, t("That did not work.")) }), text);
+      el("input", { type: "checkbox", checked: name === "study" ? computer.study : computer.overlay.startup, onchange: e => change({ [name]: e.target.checked }) }), text);
     return section(t("Start with the computer"), "起動",
-      el("div", {}, computer.overlay === null ? null : one("overlay", t("Ukiwa, the overlay")), one("study", t("Ukiwa Study, this window"))));
+      el("div", {}, overlay && one("startup", t("Ukiwa, the overlay")), one("study", t("Ukiwa Study, this window"))));
   }
 
   // Changed in the overlay meanwhile.
   async function back() {
-    const now = await api("computer").catch(() => computer), { done, ...before } = computer;
-    if (listening || JSON.stringify(now) === JSON.stringify(before)) return;
+    const now = await api("computer").catch(() => computer), starts = c => [c.study, c.overlay?.startup].join();
+    const same = starts(now) === starts(computer);
     computer = now;
-    draw();
+    if (now.overlay) overlay?.now(now.overlay);
+    overlay?.load();
+    if (!same) draw();
   }
   if (!hosted) addEventListener("focus", back);
 
@@ -211,11 +178,15 @@ export default async function settings(box, app) {
     box.prepend(heading("設定", t("Settings")));
     if (!list.isConnected) box.append(list);
     list.replaceChildren(...[
-      section(t("How much help"), "ヒント", levelChoice(s.level, level => set({ level }))),
+      section(t("How much help"), "ヒント", levelChoice(s.level, async level => {
+        await set({ level });
+        // The strip reads like it.
+        if (overlay) back();
+      })),
       languages(),
       looks(),
       s.voices.length > 1 ? voices() : null,
-      computer?.listens ? keys() : null,
+      overlay?.box,
       hosted ? null : starts(),
       hosted ? section(t("Online copy"), "同期", el("p", {}, el("b", {}, t("Version {version}", { version: app.state.version })))) : online(),
       hosted ? null : updates(),
@@ -232,9 +203,10 @@ export default async function settings(box, app) {
     if (scrollY !== at) scrollTo({ top: at, behavior: "instant" });
   }
   draw();
+  if (part === "overlay") overlay?.show();
   return {
     leave() {
-      listening?.();
+      overlay?.leave();
       removeEventListener("focus", back);
     },
     updated(facts) {
@@ -244,6 +216,7 @@ export default async function settings(box, app) {
     // The language changed, perhaps in another window.
     async redraw() {
       s = await api("settings");
+      overlay?.draw();
       draw();
     },
   };

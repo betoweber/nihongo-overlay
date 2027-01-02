@@ -50,12 +50,6 @@ addEventListener("scroll", follow, { passive: true });
 addEventListener("resize", follow);
 follow();
 
-// Two verbs to take apart.
-$$("[data-verbs] button").forEach((b, n, all) => b.addEventListener("click", () => {
-  all.forEach(x => x.setAttribute("aria-pressed", String(x === b)));
-  $$(".stairs").forEach((s, i) => s.classList.toggle("on", i === n));
-}));
-
 // The strip to try: what the app says about each word.
 const KEEP = [["M5 4h11l4 4v11a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1zM8.5 4v4.5h6V4M8 20v-6h8v6", "保存"], ["M5 12.5l4.5 4.5L19 7.5", "保存済み"]]
   .map(([d, text]) => `<span aria-hidden="true"><svg class="i" viewBox="0 0 24 24"><path d="${d}"/></svg><b lang="ja">${text}</b></span>`).join("");

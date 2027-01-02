@@ -105,11 +105,13 @@ export default async function report(box, app) {
     : t("Choose one from this computer. It stays here until you send it."));
 
   const go = drawnButton("send", "送る", t("Send"), { class: "primary", onclick: send });
+  const said = captioned(go);
   const busy = on => {
     sending = go.disabled = on;
     go.lastChild.textContent = on ? "送信中" : "送る";
     go.title = on ? t("Sending…") : t("Send");
     go.setAttribute("aria-label", go.title);
+    said.lastChild.textContent = go.title;
   };
   busy(false);
   const forget = () => { if (!fromLine && told.id) api("report/" + told.id, null, "DELETE").catch(() => {}); app.state.report = false; };
@@ -136,7 +138,7 @@ export default async function report(box, app) {
 
   box.replaceChildren(heading("報告", t("Report a problem")),
     el("section", { class: "report" }, el("h2", {}, ja("何が違いますか"), " ", el("span", { class: "tr" }, t("What is wrong?"))), kinds,
-      textRow, translationRow, moreRow, el("div", {}, include, about, frame), el("div", { class: "actions" }, go),
+      textRow, translationRow, moreRow, el("div", {}, include, about, frame), el("div", { class: "actions told" }, said),
       el("p", { class: "soft" }, t("Only what is on this page is sent, with the version of Ukiwa and your system. Only the makers of Ukiwa see it."))));
   // Shown again, in another language or for another report, it is still this page.
   return { leave: () => { if (location.hash !== "#report") forget(); } };

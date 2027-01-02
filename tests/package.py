@@ -1,7 +1,7 @@
 """Installs the package of this system from dist/ the way people do, and opens the Study it installed.
 
 python tests/package.py [--remove]   --remove also takes it away afterwards and looks at what stays
-python tests/package.py --from 0.2.3 installs that one from the releases page and updates it to this one from its own page,
+python tests/package.py --from 0.3.0 installs that one from the releases page and updates it to this one from its own page,
                                      as people who have it do (not on macOS, where Homebrew does it)
 """
 import hashlib

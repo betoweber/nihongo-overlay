@@ -19,10 +19,11 @@ GET    /api/state                  {hosted: bool, sync: {on: bool, error?: str, 
                                     theme: grape|tako|matcha|milk|plain, appearance: auto|light|dark, language: en|pt, new: bool (no language was chosen yet), version: str, update: ""|str (a newer version there is),
                                     overlay: bool (the overlay is installed; false when hosted),
                                     report: bool (a problem was told in the overlay and its page has not been left yet),
+                                    place: the page the overlay has just opened Study for, or "",
                                     progress: {words, known, strong, due, kana, sentences, reviews, streak}}
 GET    /api/events                 event stream. Events: "study" (words, lines, reviews or kana changed; data null),
                                    "sync" (data as state.sync), "settings" (data null),
-                                   "report" (as state.report became true; data null),
+                                   "report" (as state.report became true; data null), "place" (data: a page),
                                    "update" (data as GET /api/update). Keep it open while the page is open:
                                    without any page connected, a server with no window of its own ends after a few minutes.
 GET    /api/settings               local: {level, theme, appearance, language, voice, voices: [id], updates: auto|ask|off, sync_url, sync_password: bool (one is saved)}
@@ -127,6 +128,7 @@ class App:
         self.updates = None if hosted else update.Updates(lambda: self.tell("update", self.updates.facts()))
         self.follower = online.Follower() if hosted else None
         self.report = None  # the text and the picture of a problem told in the overlay
+        self.place = ("", 0)  # the page the overlay opened Study for, and when
         self.show = None  # opens or raises the window, when this process has one
         self.seen = time.monotonic()  # when a page last asked for something
 
@@ -313,6 +315,9 @@ class App:
                 chosen = now
                 self.tell("settings")
                 self.changed.set()
+            if page := startup.place():
+                self.place = (page, time.monotonic())
+                self.tell("place", page)
             if told := report.take():
                 self.report = told
                 self.tell("report")
@@ -552,7 +557,7 @@ class Handler(BaseHTTPRequestHandler):
         if route == ("GET", "state"):
             settings = config.load()
             return self._json({"hosted": app.hosted, "sync": app.sync_state, "progress": store.progress(), **{name: config.chosen(settings, name) for name in ("level", "theme", "appearance", "language")}, "new": not settings.get("language_at"), "version": update.VERSION, "update": app.updates.facts()["latest"] if app.updates else "",
-                               "overlay": not app.hosted and bool(config.overlay_program()), "report": bool(app.report), "speech": speech.available()})
+                               "overlay": not app.hosted and bool(config.overlay_program()), "report": bool(app.report), "place": app.place[0] if time.monotonic() - app.place[1] < 10 else "", "speech": speech.available()})
         if route == ("GET", "speak"):
             text = query.get("text", "").strip()[:400]
             if not text:

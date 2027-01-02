@@ -2,7 +2,12 @@
 /// stay the only copy, and the running overlay is told to read them again.
 namespace yomibento.overlay
 
-/// What the strip can be set to. `listens`: who has the shortcut, `desktop`, `ours` or `unbound`, and `key` which one it is.
+/// Who listens for the shortcut: the desktop (KDE, GNOME), which we can ask for another, nobody until
+/// the user binds the command (other Wayland desktops), or this program.
+@derive(Copy, Eq)
+pub enum Keys { Desktop, Unbound, Ours }
+
+/// What the strip is set to. `listens`: who has the shortcut, `desktop`, `ours` or `unbound`, and `key` which one it is.
 /// `startup`: whether the overlay starts with the computer.
 @derive(std.Json)
 priv struct Facts {
@@ -27,20 +32,22 @@ pub fn who_listens(k: Keeper) -> Keys needs { Host } {
 
 /// The settings with one of them changed, or nothing when there is no such setting or value.
 pub fn with_setting(s: Settings, name: str, value: str) -> Option<Settings> {
-    let next = s.clone()
-    let known = match name {
-        "reading" => { next.reading = value.clone(); is_choice(reading_choices(), value) }
-        "translation" => { next.translation = value.clone(); is_choice(translation_choices(), value) }
-        "size" => { next.size = value.clone(); is_choice(size_choices(), value) }
-        "ground" => { next.ground = value.clone(); grounds().contains(value) }
-        _ => false
+    let known: Vec<str> = match name {
+        "reading" => ["romaji", "kana", "unknown", "none"]
+        "translation" => ["show", "tap", "off"]
+        "size" => ["small", "normal", "large"]
+        "ground" => grounds()
+        _ => []
     }
-    if known { .Some(move next) } else { .None }
-}
-
-priv fn is_choice(all: Vec<Choice>, value: str) -> bool {
-    for c in all { if c.value == value { return true } }
-    false
+    if !known.contains(value) { return .None }
+    let next = s.clone()
+    match name {
+        "reading" => next.reading = value.clone()
+        "translation" => next.translation = value.clone()
+        "size" => next.size = value.clone()
+        _ => next.ground = value.clone()
+    }
+    .Some(move next)
 }
 
 /// `yomibento setting [NAME VALUE]` and `yomibento program [ID open|never|pause|run]`: what is so now, one line of JSON. 1 when the

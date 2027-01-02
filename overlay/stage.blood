@@ -9,9 +9,6 @@ pub struct Stage {
     priv marker: Option<Win>
     priv server: i32
     priv grabbed: Vec<(Bound, u64)>
-    priv typing: bool
-    /// The window that has the keyboard meanwhile, where a program cannot just take it.
-    priv typist: Option<Win>
     /// What X11 asks to see again after covering it.
     priv canvas: Option<Canvas>
     /// The shape the strip's window has been cut to.
@@ -48,7 +45,7 @@ pub fn Stage.open(server: i32) -> Stage needs { Host } fails { Absent } {
         conn = Conn.open()
         if conn is .None { fail Absent.NoDisplay }
     } else if Native.open() == 0 { fail Absent.Running }
-    Stage { conn, window: .None, marker: .None, server, grabbed: [], typing: false, typist: .None, canvas: .None, shape: [], copied: "", keeper: .None, shown: false, aimed: Area { x: 0, y: 0, w: 1280, h: 720 }, at: (0, 0) }
+    Stage { conn, window: .None, marker: .None, server, grabbed: [], canvas: .None, shape: [], copied: "", keeper: .None, shown: false, aimed: Area { x: 0, y: 0, w: 1280, h: 720 }, at: (0, 0) }
 }
 
 /// Every monitor. Never empty.
@@ -173,43 +170,6 @@ pub fn Stage.ungrab(mut s: Stage) needs { Host } {
     s.grabbed = []
 }
 
-/// Every key comes to us as `Typed` until `ignore_keys`. False when another program holds the keyboard.
-/// A Wayland desktop gives keys only to the window in front (`ask`): one that nobody sees, behind the
-/// strip at (`x`, `y`), steps there.
-pub fn Stage.take_keys(mut s: Stage, ask: bool, x: i32, y: i32) -> bool needs { Host } {
-    // They come already.
-    if s.taken != .Nothing && s.leaving == 0 {
-        s.typing = true
-        // Any key may be in a shortcut.
-        if !(std.os.target() is .Linux) { return Native.take_keys(0) != 0 }
-        return true
-    }
-    if std.os.target() is .Linux {
-        if ask {
-            if s.conn is .Some(c) && s.typist.is_none() {
-                let w = c.window("Ukiwa", x + 24, y + 48, 1, 1, true)
-                c.show(w)
-                c.to_front(w)
-                s.typist = .Some(w)
-            }
-            s.typing = true
-            return true
-        }
-    }
-    s.typing = if std.os.target() is .Linux { if s.conn is .Some(c) && s.window is .Some(w) { c.take_keys(w) } else { false } } else { Native.take_keys(0) != 0 }
-    s.typing
-}
-
-pub fn Stage.ignore_keys(mut s: Stage) needs { Host } {
-    if !s.typing { return }
-    s.typing = false
-    if s.taken != .Nothing && s.typist.is_none() {
-        if !(std.os.target() is .Linux) { let _ = Native.take_keys(1) }
-        return
-    }
-    if std.os.target() is .Linux { if s.conn is .Some(c) { if std.mem.take(mut s.typist) is .Some(w) { c.destroy(w) } else { c.ignore_keys() } } } else { Native.ignore_keys() }
-}
-
 /// Puts a text where every program pastes from. False when that did not work.
 pub fn Stage.give(mut s: Stage, text: str) -> bool needs { Host } {
     if !(std.os.target() is .Linux) {
@@ -248,7 +208,7 @@ priv const STAYS_DOWN: u64 = 2_000_000_000
 /// that the strip is used with: the mouse is the game's, and so is every other key.
 pub fn Stage.take_over(mut s: Stage) -> Taken needs { Host } {
     if !(std.os.target() is .Linux) {
-        if s.taken == .Nothing && Native.take_keys(1) != 0 { s.taken = .Keys }
+        if s.taken == .Nothing && Native.take_keys() != 0 { s.taken = .Keys }
         return s.taken
     }
     if s.leaving != 0 { return .Later }
@@ -285,7 +245,6 @@ pub fn Stage.give_back_now(mut s: Stage) needs { Host } {
     s.taken = .Nothing
     s.leaving = 0
     s.turned = 0
-    s.typing = false
     if !(std.os.target() is .Linux) { Native.ignore_keys(); return }
     if s.conn is .Some(c) { c.give_back() }
 }
@@ -351,7 +310,7 @@ priv fn Stage.told(mut s: Stage, ev: Event) -> Option<Happening> needs { Host } 
     let x = if far { ev.across() - s.at.0 } else { ev.x() }
     let y = if far { ev.down() - s.at.1 } else { ev.y() }
     match kind {
-        KEY_PRESS if s.typing || s.taken != .Nothing => .Some(.Typed { mods: ev.mods(), key: c.key_name(ev.detail()) })
+        KEY_PRESS if s.taken != .Nothing => .Some(.Typed { mods: ev.mods(), key: c.key_name(ev.detail()) })
         KEY_PRESS => {
             let found: Option<Happening> = .None
             for g in s.grabbed { if g.0.matches(ev.detail(), ev.mods()) { found = .Some(.Shortcut(g.1)) } }

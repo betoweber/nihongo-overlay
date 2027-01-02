@@ -74,8 +74,6 @@ pub struct App {
     pub playing: Option<str>
     /// The program this reading is of, if it can be told from others.
     pub over: Option<Known>
-    /// The programs that had a window when their page was opened.
-    pub opened: Vec<Known> = []
     pub quit: bool = false
     pub debounce: Debounce
     /// Which shortcuts are ours: 0 reads, 1 toggles.
@@ -84,8 +82,6 @@ pub struct App {
     pub listens: Keys = .Ours
     /// Who keeps the shortcut when it is the desktop.
     pub keeper: Keeper = .None
-    /// When waiting for the keys of a new shortcut ends by itself.
-    pub listen_until: u64 = 0
     /// Smooth entrance and slide animation (idle when `anim_start` is 0).
     pub anim_start: u64 = 0
     pub anim_from_y: i32 = 0
@@ -103,7 +99,6 @@ pub struct App {
 
 pub const AT_WORDS: i64 = -1
 priv const SECOND: u64 = 1_000_000_000
-priv const SAME_KEYS: str = "This is already the shortcut."
 priv const ANIM_NS: u64 = 160_000_000
 
 /// Reads the settings again and moves the grabs when the shortcuts changed.
@@ -157,7 +152,7 @@ pub fn App.introduce(mut a: App) -> bool needs { Host } {
     a.settings.introduced = true
     let _ = save_settings(a.data, before, a.settings, now_ms())
     if std.os.target() is .Linux && study_program().is_none() { return false }
-    a.open_study()
+    a.open_study("")
 }
 
 /// Tells the introduction whether the shortcut will work. False when there is none to tell.
@@ -183,7 +178,7 @@ pub fn App.draw(mut a: App) needs { Host } {
     let old = if a.board is .Some(b) { b.text.height.to_i32() } else { 0 }
     let margin = (24.0 * a.scale).to_i64()
     let widest = a.monitor.w.to_i64() - margin * 2
-    let reading = !a.view.settings && (a.view.phase == .Shown || a.view.phase == .Reading)
+    let reading = a.view.phase == .Shown || a.view.phase == .Reading
     let known = a.view.phase == .Shown || a.view.blocks.len() > 1
     let up: Option<bool> = .Some(true)
     if reading { up = if a.spot is .Some(s) { .Some(s.up) } else { .None } }
@@ -290,11 +285,6 @@ pub fn App.draw(mut a: App) needs { Host } {
         a.put(a.y, move canvas)
     }
     if reading && (a.view.blocks.len() > 1 || a.view.reach().len() > 1) { a.mark() }
-    // The settings page is not about the text: the frame goes until the line is back.
-    if a.view.settings && a.marked.is_some() {
-        a.marked = .None
-        a.stage.unmark()
-    }
 }
 
 /// The board with the name of the button that the mouse has rested on or the keyboard has chosen.
@@ -465,7 +455,7 @@ priv fn App.drop(mut a: App) needs { Host } {
         a.hold = .None
     }
     a.until = 0
-    if a.view.settings || a.view.line.is_none() && a.view.phase != .Reading {
+    if a.view.line.is_none() && a.view.phase != .Reading {
         if moved { a.draw() }
         return
     }
@@ -538,7 +528,6 @@ pub fn App.hide(mut a: App) needs { Host } {
     a.centre = .None
     a.hold = .None
     a.marked = .None
-    a.stop_listening()
     a.grip = .None
     a.dragged = false
     a.moved = false
@@ -570,7 +559,6 @@ pub fn App.fail(mut a: App, text: str) needs { Host } {
 /// Closes the strip; a reading still under way is left to finish unheard.
 pub fn App.close(mut a: App) needs { Host } {
     a.log_line(a.view.line.clone())
-    a.stop_listening()
     a.waiting = false
     // No picture of the screen stays, also when the worker never took it.
     if !a.image.is_empty() { remove_file(a.image) }
@@ -622,7 +610,7 @@ priv fn App.read_after(mut a: App, again: bool, was: Option<str>, found: Option<
     a.load_settings()
     if !again || was.is_some() { a.hand = pinned_at(a.settings.pinned) }
     let shown = a.stage.is_shown()
-    a.keep = was.is_some() && a.view.hands == .Game && a.view.phase == .Shown && !a.waiting && !a.view.settings
+    a.keep = was.is_some() && a.view.hands == .Game && a.view.phase == .Shown && !a.waiting
     a.close()
     a.was = was.clone()
     if a.logged.len() > 1 { a.logged = [a.logged[a.logged.len() - 1].clone()] }
@@ -765,13 +753,6 @@ pub fn App.command(mut a: App, command: str) needs { Host } {
     match command {
         "read" | "toggle" => {
             if !a.debounce.accept(command, std.sys.Clock.now()) { return }
-            // Pressed for the settings page, which waits for a new shortcut.
-            if a.view.listening.is_some() {
-                a.stop_listening()
-                a.view.problem = SAME_KEYS
-                a.draw()
-                return
-            }
             let open = a.was.is_some() || a.stage.is_shown() && a.view.phase != .Notice
             // Asked before anything else is done: where the shortcut does nothing, not even a picture is taken.
             let reads = command == "read" || !open
@@ -782,7 +763,7 @@ pub fn App.command(mut a: App, command: str) needs { Host } {
             }
             if reads { a.read_after(false, .None, front) }
             // Pressed once more before it was done, or over something else than a text.
-            else if a.was.is_some() || a.view.settings || a.view.phase == .Reading || a.view.phase == .Failed && !a.view.is_nothing() { a.close() }
+            else if a.was.is_some() || a.view.phase == .Reading || a.view.phase == .Failed && !a.view.is_nothing() { a.close() }
             // The game may say something new by now.
             else { a.read_after(true, .Some(if a.view.blocks.is_empty() { "" } else { a.view.blocks[0].clone() }), .None) }
         }
@@ -812,7 +793,7 @@ priv fn App.reload(mut a: App) needs { Host } {
     if !a.stage.is_shown() { return }
     a.follow(before)
     a.view.prefs = a.settings.clone()
-    if a.view.settings { a.open_settings() } else { a.draw() }
+    a.draw()
 }
 
 /// What a strip that is open needs after the settings changed.
@@ -828,7 +809,6 @@ priv fn App.follow(mut a: App, before: Settings) needs { Host } {
 }
 
 priv fn App.click(mut a: App, x: i64, y: i64) needs { Host } {
-    a.stop_listening()
     let .Some(b) = a.board else { return }
     let .Some(act) = b.hit(x, y) else {
         if a.view.menu { a.view.menu = false; a.draw() }
@@ -862,12 +842,7 @@ pub fn App.press(mut a: App, act: Act) needs { Host } {
         .Off => a.quit = true
         .Study => {
             // The strip would lie over Study's window.
-            if a.open_study() { a.close() } else { a.draw() }
-        }
-        .Startup => {
-            a.view.problem = if start_by_itself(!a.view.starts) { "" } else { "That could not be changed." }
-            a.view.starts = starts_by_itself()
-            a.draw()
+            if a.open_study("") { a.close() } else { a.draw() }
         }
         .Say(text) => {
             a.say(text)
@@ -891,26 +866,6 @@ pub fn App.press(mut a: App, act: Act) needs { Host } {
             a.draw()
         }
         .Settings => a.open_settings()
-        .Programs => {
-            a.scroll = 0
-            a.view.problem = ""
-            a.opened = open_programs()
-            a.view.programs = grouped(programs_seen(a.data), a.opened)
-            a.view.listing = true
-            a.draw()
-        }
-        .NoOpen(i) => {
-            let p = a.view.programs[i].clone()
-            a.view.problem = if decide(a.data, p.id, p.name, .Off(!p.off)) { "" } else { NOT_KEPT }
-            a.chosen()
-            a.draw()
-        }
-        .PauseIn(i) => {
-            let p = a.view.programs[i].clone()
-            a.view.problem = if decide(a.data, p.id, p.name, .Pause(!p.pause)) { "" } else { NOT_KEPT }
-            a.chosen()
-            a.draw()
-        }
         .Never => {
             let .Some(p) = a.over.clone() else { return }
             if !decide(a.data, p.id, p.name, .Off(true)) {
@@ -928,22 +883,6 @@ pub fn App.press(mut a: App, act: Act) needs { Host } {
         .Undo => {
             if a.over.clone() is .Some(p) { let _ = decide(a.data, p.id, p.name, .Off(false)) }
             a.close()
-        }
-        .Keep => {
-            a.keep_settings()
-            a.draw()
-        }
-        .Listen => {
-            if !a.view.settings {
-                a.open_settings()
-                a.view.listening = .Some(0)
-            }
-            if a.stage.take_keys(a.listens == .Desktop && (std.sys.Env.var("WAYLAND_DISPLAY") ?? "").len() > 0, a.x, a.y) { a.listen_until = std.sys.Clock.now() + 15 * SECOND }
-            else {
-                a.view.listening = .None
-                a.view.problem = "Another program holds the keyboard. Try again with it closed."
-            }
-            a.draw()
         }
         .Analyze(text) => {
             a.scroll = AT_WORDS
@@ -968,24 +907,10 @@ pub fn App.press(mut a: App, act: Act) needs { Host } {
     }
 }
 
-/// The settings page: in the open strip, or in one of its own.
+/// Study's page of the strip's settings. The strip would lie over it, and where a game holds the mouse it goes back first.
 priv fn App.open_settings(mut a: App) needs { Host } {
-    a.load_settings()
-    if !a.stage.is_shown() {
-        a.aim(target_monitor())
-        a.view.show_message(.Notice, "")
-    }
-    a.until = 0
-    a.scroll = 0
-    a.view.prefs = a.settings.clone()
-    a.view.keys = a.listens
-    a.view.key = if a.listens == .Desktop { a.keeper.key() ?? "" } else { a.settings.read_key.clone() }
-    a.view.starts = starts_by_itself()
-    a.view.problem = ""
-    a.view.decided = how_many(programs_seen(a.data))
-    a.view.settings = true
-    a.look = a.look || a.view.hands == .Free
-    a.draw()
+    if !a.stage.is_shown() { a.aim(target_monitor()) }
+    if a.open_study("settings/overlay") { a.close() } else { a.draw() }
 }
 
 priv const NOT_KEPT: str = "The answer could not be saved. Is the disk full?"
@@ -994,105 +919,21 @@ priv fn App.here(a: App) -> Option<Listed> needs { Host } {
     if a.over.clone() is .Some(p) { .Some(known_as(programs_seen(a.data), p, .Open)) } else { .None }
 }
 
-/// Shows what was chosen for a program, and does it at once for the one being read. None changes its place on the page,
-/// where the mouse is.
+/// Does at once what was chosen for the program being read.
 priv fn App.chosen(mut a: App) needs { Host } {
     let known = programs_seen(a.data)
-    for i in 0..a.view.programs.len() {
-        a.view.programs[i].off = off_in(known, a.view.programs[i].id)
-        a.view.programs[i].pause = pause_in(known, a.view.programs[i].id)
-    }
     a.view.here = a.here()
     // Nobody who just turned it off expects the game to stay still.
     if a.over.clone() is .Some(p) && !pause_in(known, p.id) { a.game.resume() }
 }
 
-/// Uses and saves what the settings page says now.
+/// Uses and saves what `a.view.prefs` says now.
 priv fn App.keep_settings(mut a: App) needs { Host } {
-    a.view.problem = if save_settings(a.data, a.settings, a.view.prefs, now_ms()) { "" } else { "The settings could not be saved. Is the disk full?" }
+    if !save_settings(a.data, a.settings, a.view.prefs, now_ms()) { a.view.note = "The settings could not be saved. Is the disk full?" }
     let before = a.settings.clone()
     a.settings = a.view.prefs.clone()
     a.follow(before)
     a.grab_keys()
-}
-
-pub fn App.stop_listening(mut a: App) needs { Host } {
-    a.view.listening = .None
-    a.view.keyed = false
-    if a.listen_until == 0 { return }
-    a.listen_until = 0
-    a.stage.ignore_keys()
-}
-
-/// The knob goes to the mark nearest to the mouse, and the strip shows at once what it does.
-priv fn App.slide_to(mut a: App, x: i64) needs { Host } {
-    let .Some(b) = a.board else { return }
-    let best: Option<(u64, i64)> = .None
-    for h in b.text.scene.hits {
-        if h.act is .Ground(i) {
-            let off = if x < b.text.x + h.x { b.text.x + h.x - x } else { std.num.max(x - b.text.x - h.x - h.w + 1, 0) }
-            if best is .Some(o) && o.1 <= off { continue }
-            best = .Some((i, off))
-        }
-    }
-    if best is .Some(near) { a.set_ground(near.0) }
-}
-
-priv fn App.set_ground(mut a: App, i: u64) needs { Host } {
-    let value = grounds()[i].clone()
-    if value == a.view.prefs.ground { return }
-    a.view.prefs.ground = move value
-    a.draw()
-}
-
-/// The knob was let go: that is the choice. For a while the arrow keys move it too.
-priv fn App.let_go(mut a: App) needs { Host } {
-    a.view.held = false
-    a.stop_listening()
-    if a.view.prefs.ground != a.settings.ground { a.keep_settings() }
-    if a.stage.take_keys(a.listens == .Desktop && (std.sys.Env.var("WAYLAND_DISPLAY") ?? "").len() > 0, a.x, a.y) {
-        a.view.keyed = true
-        a.listen_until = std.sys.Clock.now() + 10 * SECOND
-    }
-    a.draw()
-}
-
-priv fn is_arrow(key: str) -> bool { key == "Left" || key == "Right" || key == "Up" || key == "Down" || key == "Home" || key == "End" }
-
-/// A key while the knob has the keyboard. Any but the arrows gives it back to the game.
-priv fn App.arrow(mut a: App, key: str) needs { Host } {
-    let all = grounds()
-    let at: u64 = 0
-    for i in 0..all.len() { if all[i] == a.view.prefs.ground { at = i } }
-    match key {
-        "Left" | "Down" => { if at > 0 { at -= 1 } }
-        "Right" | "Up" => at = std.num.min(at + 1, all.len() - 1)
-        "Home" => at = 0
-        "End" => at = all.len() - 1
-        _ => {
-            a.stop_listening()
-            a.draw()
-            return
-        }
-    }
-    a.listen_until = std.sys.Clock.now() + 10 * SECOND
-    if all[at] == a.view.prefs.ground { return }
-    a.set_ground(at)
-    a.keep_settings()
-}
-
-/// A key pressed while the settings page waits for a new shortcut.
-priv fn App.new_shortcut(mut a: App, mods: u32, name: str) needs { Host } {
-    let .Some(which) = a.view.listening else { return }
-    let text = shortcut_text(mods, name)
-    if text.is_empty() && name != "Escape" { return }
-    a.stop_listening()
-    if text == a.view.key { a.view.problem = SAME_KEYS }
-    else if !text.is_empty() {
-        if !a.use_keys(text) { a.view.problem = "Another program already uses ${spaced(text)}." }
-        a.view.key = if a.listens == .Desktop { a.keeper.key() ?? "" } else { a.settings.read_key.clone() }
-    }
-    a.draw()
 }
 
 /// Takes this shortcut from now on. False, with the old one back, when somebody else has it.
@@ -1110,13 +951,14 @@ priv fn App.use_keys(mut a: App, text: str) -> bool needs { Host } {
 
 /// `yomibento-study study` from `PATH`, from ~/.local/bin or from beside this program; elsewhere the app from the menu.
 /// False, with a message, when there is no Study to open.
-priv fn App.open_study(mut a: App) -> bool needs { Host } {
+/// `page` is where in Study, or empty for where it is.
+priv fn App.open_study(mut a: App, page: str) -> bool needs { Host } {
+    if !page.is_empty() { let _ = replace("${a.data}/study.open", page) }
     if !(std.os.target() is .Linux) { if Native.open_study() != 0 { return true } }
     else if study_program() is .Some(path) {
         start_apart(path, "study")
         return true
     }
-    a.view.settings = false
     a.view.show_message(.Failed, "Ukiwa Study is not installed.")
     false
 }
@@ -1143,7 +985,7 @@ priv fn App.report(mut a: App) needs { Host } {
     }
     a.close()
     if replace("${a.data}/report.json", std.json.encode(record)) {
-        if !a.open_study() {
+        if !a.open_study("") {
             remove_file("${a.data}/report.json")
             remove_file(image)
             a.draw()
@@ -1183,9 +1025,7 @@ priv fn study_program() -> Option<str> needs { Host } {
 pub fn App.happened(mut a: App, what: Happening) needs { Host } {
     match what {
         .Typed { mods, key } => {
-            if a.view.listening.is_some() { a.new_shortcut(mods, key) }
-            else if a.view.keyed && (a.view.hands == .Free || is_arrow(key)) { a.arrow(key) }
-            else { a.key(mods, key) }
+            a.key(mods, key)
         }
         .Outside => a.to_game(false)
         .Away => a.leave()
@@ -1199,19 +1039,12 @@ pub fn App.happened(mut a: App, what: Happening) needs { Host } {
                 let .Some(b) = a.board else { return }
                 // What is under the mouse, or the card when the text has nothing more to show.
                 a.scroll_by((48.0 * a.scale).to_i64() * if button == 4 { -1 } else { 1 }, b.on_card(x, y) || b.text.over() == 0)
-            } else if button == 1 {
-                if a.board is .Some(b) && b.hit(x, y) is .Some(act) && act is .Ground(_) {
-                    a.view.held = true
-                    a.slide_to(x)
-                    a.draw()
-                } else { a.grip = .Some((x, y)) }
-            }
+            } else if button == 1 { a.grip = .Some((x, y)) }
         }
         // A press that moves takes the strip along; one that stays is a click.
         .Released => {
             let held = a.grip
-            if a.view.held { a.let_go() }
-            else if a.dragged { a.drop() }
+            if a.dragged { a.drop() }
             else {
                 a.grip = .None
                 if held is .Some(at) { a.click(at.0, at.1) }
@@ -1224,15 +1057,14 @@ pub fn App.happened(mut a: App, what: Happening) needs { Host } {
                 if std.num.max(across - m.0, m.0 - across) < 4 && std.num.max(down - m.1, m.1 - down) < 4 { return }
             }
             a.mouse = .Some((across, down))
-            if a.view.held { a.slide_to(x) }
-            else if a.grip.is_some() { a.drag(across, down) }
+            if a.grip.is_some() { a.drag(across, down) }
             else if a.board is .Some(b) {
                 let under = b.hit(x, y)
                 a.stage.pointing(under.is_some())
                 a.hover(under)
             }
         }
-        .Left => { if !a.view.by_key && a.grip.is_none() && !a.view.held { a.hover(.None) } }
+        .Left => { if !a.view.by_key && a.grip.is_none() { a.hover(.None) } }
     }
 }
 
@@ -1244,18 +1076,17 @@ pub fn App.scroll_by(mut a: App, step: i64, card: bool) needs { Host } {
     if before.0 != a.scroll || before.1 != a.card_scroll { a.draw() }
 }
 
-/// What is under the mouse stands out: a word, a mark of the background's bar or a button. Not while the strip still
+/// What is under the mouse stands out: a word or a button. Not while the strip still
 /// slides: the next move of the mouse does it.
 priv fn App.hover(mut a: App, under: Option<Act>) needs { Host } {
     if a.anim_start != 0 { return }
-    let (word, stop, near) = (a.view.over ?? NO_WORD, a.view.stop ?? NO_WORD, a.view.near)
+    let (word, near) = (a.view.over ?? NO_WORD, a.view.near)
     a.view.over = if under is .Some(act) && act is .Word(i) { .Some(i) } else { .None }
-    a.view.stop = if under is .Some(act) && act is .Ground(i) { .Some(i) } else { .None }
-    a.view.near = if a.view.over.is_some() || a.view.stop.is_some() { .None } else { under }
+    a.view.near = if a.view.over.is_some() { .None } else { under }
     a.view.by_key = false
     let same = if near is .Some(x) { a.view.near is .Some(y) && x == y } else { a.view.near.is_none() }
     if !same { a.name_later() }
-    if same && word == (a.view.over ?? NO_WORD) && stop == (a.view.stop ?? NO_WORD) { return }
+    if same && word == (a.view.over ?? NO_WORD) { return }
     if a.stage.is_shown() { a.draw() }
 }
 
@@ -1279,7 +1110,7 @@ pub fn App.patience(a: App) -> i32 needs { Host } {
     }
     if a.look || a.stage.is_leaving() || a.stage.is_turning() { return 16 }
     if a.was.is_some() && !a.stage.is_shown() { return 200 }
-    if a.until == 0 && a.listen_until == 0 && !a.waiting && !a.game.frozen() { return -1 }
+    if a.until == 0 && !a.waiting && !a.game.frozen() { return -1 }
     1000
 }
 
@@ -1366,10 +1197,6 @@ pub fn App.tick(mut a: App) needs { Host } {
         if a.named { a.draw() }
     }
     if a.until != 0 && now >= a.until { a.close() }
-    if a.listen_until != 0 && now >= a.listen_until {
-        a.stop_listening()
-        a.draw()
-    }
     // Not at once: most times the strip closes, and a word about reading would only flash by.
     if a.was.is_some() && !a.stage.is_shown() && now > a.heard + SECOND { a.draw() }
     if a.waiting && now > a.heard + 30 * SECOND {

@@ -26,7 +26,6 @@ static NSMutableArray<NSString *> *queue;
 static NSPanel *panel, *marker;
 static NSScreen *aimed;
 static NSCursor *cursor;
-static BOOL typing;
 static EventHotKeyRef hot[4];
 static int door = -1;
 static dispatch_source_t door_source;
@@ -110,38 +109,12 @@ static NSPoint corner(NSScreen *s) {
     for (NSTrackingArea *a in self.trackingAreas.copy) [self removeTrackingArea:a];
     [self addTrackingArea:[[NSTrackingArea alloc] initWithRect:self.bounds options:NSTrackingMouseMoved | NSTrackingMouseEnteredAndExited | NSTrackingActiveAlways | NSTrackingInVisibleRect owner:self userInfo:nil]];
 }
-- (void)keyDown:(NSEvent *)e {
-    static const struct { unsigned short code; const char *name; } known[] = {
-        {kVK_Space, "space"}, {kVK_Escape, "Escape"}, {kVK_LeftArrow, "Left"}, {kVK_RightArrow, "Right"}, {kVK_UpArrow, "Up"},
-        {kVK_DownArrow, "Down"}, {kVK_Home, "Home"}, {kVK_End, "End"}, {kVK_Return, "Return"}, {kVK_Tab, "Tab"}, {kVK_PageUp, "Prior"}, {kVK_PageDown, "Next"}, {kVK_F1, "F1"}, {kVK_F2, "F2"}, {kVK_F3, "F3"}, {kVK_F4, "F4"}, {kVK_F5, "F5"},
-        {kVK_F6, "F6"}, {kVK_F7, "F7"}, {kVK_F8, "F8"}, {kVK_F9, "F9"}, {kVK_F10, "F10"}, {kVK_F11, "F11"}, {kVK_F12, "F12"}};
-    NSString *name = nil;
-    for (size_t i = 0; i < sizeof known / sizeof *known; i++) if (known[i].code == e.keyCode) name = @(known[i].name);
-    if (!name) {
-        NSString *c = [e charactersByApplyingModifiers:0].lowercaseString;
-        if (c.length != 1) return;
-        unichar u = [c characterAtIndex:0];
-        if (!((u >= 'a' && u <= 'z') || (u >= '0' && u <= '9'))) return;
-        name = c;
-    }
-    NSEventModifierFlags f = e.modifierFlags;
-    unsigned m = (f & NSEventModifierFlagShift ? 1 : 0) | (f & NSEventModifierFlagControl ? 4 : 0) | (f & NSEventModifierFlagOption ? 8 : 0) |
-                 (f & NSEventModifierFlagCommand ? 64 : 0);
-    if (typing) tell([NSString stringWithFormat:@"typed %u %@", m, name]);
-}
-/* Command with a letter comes this way. */
-- (BOOL)performKeyEquivalent:(NSEvent *)e {
-    if (!typing || e.type != NSEventTypeKeyDown) return NO;
-    [self keyDown:e];
-    return YES;
-}
 @end
 
 @interface YomibentoPanel : NSPanel
 @end
 @implementation YomibentoPanel
-/* Only while a new shortcut is awaited. */
-- (BOOL)canBecomeKeyWindow { return typing; }
+- (BOOL)canBecomeKeyWindow { return NO; }
 - (BOOL)canBecomeMainWindow { return NO; }
 - (NSRect)constrainFrameRect:(NSRect)r toScreen:(NSScreen *)s { return r; }
 @end
@@ -428,17 +401,9 @@ int32_t yomibento_shell_grab(int32_t which, uint32_t mods, const char *key) {
 void yomibento_shell_ungrab(int32_t which) {
     if (which >= 0 && which < 4 && hot[which]) { UnregisterEventHotKey(hot[which]); hot[which] = 0; }
 }
-int32_t yomibento_shell_take_keys(int32_t few) {
-    (void)few;
-    typing = YES;
-    [panel makeKeyWindow];
-    [panel makeFirstResponder:panel.contentView];
-    return 1;
-}
-void yomibento_shell_ignore_keys(void) {
-    typing = NO;
-    [panel resignKeyWindow];
-}
+/* A game that holds the pointer keeps the keys too. */
+int32_t yomibento_shell_take_keys(void) { return 0; }
+void yomibento_shell_ignore_keys(void) {}
 int32_t yomibento_shell_pointer_held(void) { return CGCursorIsVisible() ? 0 : 2; }
 
 /* The picture of the screen */

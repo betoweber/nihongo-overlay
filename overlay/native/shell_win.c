@@ -21,10 +21,9 @@ static HANDLE only;
 static HHOOK hook;
 static HCURSOR arrow, hand;
 static int pointing;
-/* Keys pressed that only we heard, whether these are all we listen for, whether we stop once they are up, and the window
-   that was in front. */
+/* Keys pressed that only we heard, whether we stop once they are up, and the window that was in front. */
 static char kept[256];
-static int few, going;
+static int going;
 static HWND before;
 static char queue[QUEUE][LINE];
 static int first, waiting;
@@ -63,7 +62,8 @@ static uint32_t mods_now(void) {
 }
 
 /* The keys that the strip is used with while a game has the mouse: nothing else is kept from the game. */
-static const DWORD few_keys[] = {VK_LEFT, VK_RIGHT, VK_UP, VK_DOWN, VK_RETURN, VK_SPACE, VK_ESCAPE, VK_TAB, VK_PRIOR, VK_NEXT, 'S', 'T'};
+static const struct { DWORD key; const char *name; } ours[] = {{VK_LEFT, "Left"}, {VK_RIGHT, "Right"}, {VK_UP, "Up"}, {VK_DOWN, "Down"},
+    {VK_RETURN, "Return"}, {VK_SPACE, "space"}, {VK_ESCAPE, "Escape"}, {VK_TAB, "Tab"}, {VK_PRIOR, "Prior"}, {VK_NEXT, "Next"}, {'S', "s"}, {'T', "t"}};
 
 static void unhook(void) {
     if (hook) UnhookWindowsHookEx(hook);
@@ -72,45 +72,28 @@ static void unhook(void) {
     memset(kept, 0, sizeof kept);
 }
 
-/* While a new shortcut is awaited, or the strip is used by keys. It never has the keyboard, so nothing nearer hears it. */
+/* While the strip is used by keys. It never has the keyboard, so nothing nearer hears it. */
 static LRESULT CALLBACK on_key(int code, WPARAM what, LPARAM p) {
     if (code != HC_ACTION) return CallNextHookEx(hook, code, what, p);
     DWORD k = ((KBDLLHOOKSTRUCT *)p)->vkCode & 255;
     if (what != WM_KEYDOWN && what != WM_SYSKEYDOWN) {
         /* The game hears every key let go that it heard pressed, and none that it did not. */
-        int ours = kept[k];
+        int had = kept[k];
         kept[k] = 0;
         if (going && !memchr(kept, 1, sizeof kept)) unhook();
-        return ours ? 1 : CallNextHookEx(hook, code, what, p);
+        return had ? 1 : CallNextHookEx(hook, code, what, p);
     }
     /* One that is still down repeats: the strip is done with it, and the game does not get half of it. */
     if (going) return kept[k] ? 1 : CallNextHookEx(hook, code, what, p);
-    if (few) {
-        int ours = 0;
-        for (size_t i = 0; i < sizeof few_keys / sizeof *few_keys; i++) ours |= few_keys[i] == k;
-        if (GetForegroundWindow() != before) {
-            tell("away");
-            PostMessageW(window, WM_NULL, 0, 0);
-            ours = 0;
-        }
-        if (!ours || (mods_now() & ~1u)) return CallNextHookEx(hook, code, what, p);
+    const char *name = 0;
+    char line[LINE];
+    for (size_t i = 0; i < sizeof ours / sizeof *ours; i++) if (ours[i].key == k) name = ours[i].name;
+    if (GetForegroundWindow() != before) {
+        tell("away");
+        PostMessageW(window, WM_NULL, 0, 0);
+        name = 0;
     }
-    char name[16] = "", line[LINE];
-    if ((k >= 'A' && k <= 'Z') || (k >= '0' && k <= '9')) snprintf(name, sizeof name, "%c", (int)(k >= 'A' ? k + 32 : k));
-    else if (k >= VK_F1 && k <= VK_F24) snprintf(name, sizeof name, "F%d", (int)(k - VK_F1 + 1));
-    else if (k == VK_SPACE) strcpy(name, "space");
-    else if (k == VK_ESCAPE) strcpy(name, "Escape");
-    else if (k == VK_LEFT) strcpy(name, "Left");
-    else if (k == VK_RIGHT) strcpy(name, "Right");
-    else if (k == VK_UP) strcpy(name, "Up");
-    else if (k == VK_DOWN) strcpy(name, "Down");
-    else if (k == VK_HOME) strcpy(name, "Home");
-    else if (k == VK_END) strcpy(name, "End");
-    else if (k == VK_RETURN) strcpy(name, "Return");
-    else if (k == VK_TAB) strcpy(name, "Tab");
-    else if (k == VK_PRIOR) strcpy(name, "Prior");
-    else if (k == VK_NEXT) strcpy(name, "Next");
-    if (!name[0]) return CallNextHookEx(hook, code, what, p);
+    if (!name || (mods_now() & ~1u)) return CallNextHookEx(hook, code, what, p);
     snprintf(line, sizeof line, "typed %u %s", mods_now(), name);
     tell(line);
     kept[k] = 1;
@@ -393,8 +376,7 @@ int32_t yomibento_shell_grab(int32_t which, uint32_t mods, const char *key) {
     return k && RegisterHotKey(window, which, m, k);
 }
 void yomibento_shell_ungrab(int32_t which) { UnregisterHotKey(window, which); }
-int32_t yomibento_shell_take_keys(int32_t only_few) {
-    few = only_few;
+int32_t yomibento_shell_take_keys(void) {
     going = 0;
     before = GetForegroundWindow();
     if (!hook) hook = SetWindowsHookExW(WH_KEYBOARD_LL, on_key, GetModuleHandleW(0), 0);

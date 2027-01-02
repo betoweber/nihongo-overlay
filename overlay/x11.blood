@@ -196,20 +196,6 @@ priv fn Conn.set_text(c: Conn, w: u64, prop: str, kind: u64, text: str) needs { 
 
 pub fn Conn.show(c: Conn, w: Win) needs { Xlib } { let _ = Xlib.map_raised(c.d, w.id) }
 
-/// Asks the desktop to put this window in front, with the keyboard.
-pub fn Conn.to_front(c: Conn, w: Win) needs { Xlib } {
-    // A ClientMessage to the root window; 2 says that the user asked for it.
-    let ev = Vec.filled<u8>(192, 0)
-    std.bytes.store_u32_le(mut ev.items, 0, 33)
-    std.bytes.store_u64_le(mut ev.items, 32, w.id)
-    std.bytes.store_u64_le(mut ev.items, 40, atom(c.d, "_NET_ACTIVE_WINDOW"))
-    std.bytes.store_u32_le(mut ev.items, 48, 32)
-    std.bytes.store_u64_le(mut ev.items, 56, 2)
-    let _ = Xlib.sync(c.d, 0)
-    let _ = Xlib.send_event(c.d, c.root, 0, 0x180000, ev.view_of())
-    let _ = Xlib.sync(c.d, 0)
-}
-
 pub fn Conn.place(c: Conn, w: Win, x: i32, y: i32, wd: u64, ht: u64) needs { Xlib } {
     let _ = Xlib.move_resize(c.d, w.id, x, y, wd.to_u32(), ht.to_u32())
 }
@@ -335,9 +321,7 @@ pub fn Conn.paste(c: Conn, e: Event, text: str) needs { Xlib } {
     let _ = Xlib.flush(c.d)
 }
 
-/// Every key comes to this window until `ignore_keys`. False when another program holds the keyboard.
-pub fn Conn.take_keys(c: Conn, w: Win) -> bool needs { Xlib } { Xlib.grab_keyboard(c.d, w.id, 0, 1, 1, 0) == 0 }
-
+/// What a grabbed key keeps the keyboard for goes on at once.
 pub fn Conn.ignore_keys(c: Conn) needs { Xlib } {
     let _ = Xlib.ungrab_keyboard(c.d, 0)
     let _ = Xlib.flush(c.d)

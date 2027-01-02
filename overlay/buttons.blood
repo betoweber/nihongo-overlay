@@ -2,9 +2,9 @@
 /// drawing says what they do. What a drawing stands for is told beside it, to the mouse and to the keyboard.
 namespace yomibento.overlay
 
-/// `First` is the one most people want, `Bad` ends something, `Row` stands on a row that is a button's colour itself.
+/// `First` is the one most people want, `Bad` ends something.
 @derive(Copy, Eq)
-pub enum Role { First, Other, Row, Bad }
+pub enum Role { First, Other, Bad }
 
 pub struct Button { pub act: Act, pub icon: Icon, pub role: Role = .Other }
 
@@ -19,7 +19,6 @@ pub fn Page.round(mut g: Page, v: View, x: i64, y: i64, b: Button) {
     let ink = if b.role == .First { g.c.on_primary } else if b.role == .Bad { g.c.bad } else { g.c.ink }
     let fill = match b.role {
         .First => if near { faint(g.c.primary, g.c.on_primary, 12) } else { g.c.primary }
-        .Row => if near { g.c.line } else { g.c.panel }
         _ => if near { g.c.line } else { g.c.card }
     }
     g.circle(x, y, fill, if b.role == .First { fill } else if near { if b.role == .Bad { g.c.bad } else { g.c.rim } } else { g.c.line }, 1)
@@ -122,11 +121,6 @@ pub fn told(v: View, act: Act) -> str {
         .Report => "Report a problem  報告"
         .Whole => "Read the whole screen  全画面"
         .Undo => "Undo  元に戻す"
-        .Back => "Back  戻る"
-        .Done => "Done  完了"
-        .Key(_) => "Change  変更"
-        .NoOpen(_) => "Never open here  開かない"
-        .PauseIn(i) => if i < v.programs.len() && v.programs[i].lock == .Guard { "Never pauses (anti-cheat)  一時停止しない" } else { "Pause here  一時停止する" }
         _ => ""
     }
     text.clone()
@@ -153,17 +147,13 @@ pub fn label(v: View, mut fonts: Fonts, scale: f64, act: Act) -> Option<Scene> n
     .Some(move g.scene)
 }
 
-/// Where a label stands: past the sheet's edge over or under it, or next to the button itself.
+/// Where a label stands: past the sheet's edge, over or under it.
 @derive(Copy, Eq)
-pub enum Side { Over, Under, Above, Below, Left, Right }
+pub enum Side { Over, Under }
 
 /// The places for the label of this button on a sheet, the best one first. Clear of the sheet, so that nothing on it is
-/// covered; in a list in the same row. `up`: the strip stands over the text and its buttons are at its bottom.
+/// covered. `up`: the strip stands over the text and its buttons are at its bottom.
 pub fn sides(v: View, act: Act, button: Area, sheet: Area, up: bool) -> Vec<Side> {
-    if act is .NoOpen(_) || act is .PauseIn(_) { return [.Left, .Above] }
-    if act is .Key(_) && v.settings { return [.Right, .Above] }
-    // A page is too tall for its other edge.
-    if v.settings { return if button.y * 2 > sheet.y * 2 + sheet.h { [.Under, .Above] } else { [.Over, .Below] } }
     if act == .Translate { return if up { [.Over, .Under] } else { [.Under, .Over] } }
     if v.phase == .Notice || v.phase == .Failed { return [.Over, .Under] }
     if (button.y + button.h / 2 - sheet.y) * 2 > sheet.h { [.Under, .Over] } else { [.Over, .Under] }
@@ -175,12 +165,28 @@ pub fn label_at(sides: Vec<Side>, monitor: Area, sheet: Area, button: Area, w: i
     for s in sides {
         let left = std.num.max(sheet.x + gap, monitor.x + gap)
         let right = std.num.max(std.num.min(sheet.x + sheet.w - gap, monitor.x + monitor.w - gap) - w, left)
-        let x = if s == .Left { button.x - gap - w } else if s == .Right { button.x + button.w + gap } else { std.num.clamp(button.x + button.w / 2 - w / 2, left, right) }
-        let y = match s { .Left | .Right => button.y + (button.h - h) / 2, .Over => sheet.y - gap - h, .Under => sheet.y + sheet.h + gap, .Above => button.y - gap - h, .Below => button.y + button.h + gap }
+        let x = std.num.clamp(button.x + button.w / 2 - w / 2, left, right)
+        let y = match s { .Over => sheet.y - gap - h, .Under => sheet.y + sheet.h + gap }
         if first.is_none() { first = .Some((x, y)) }
-        let fits = y >= monitor.y && y + h <= monitor.y + monitor.h && (s != .Left || x >= sheet.x + gap * 2) && (s != .Right || x + w <= sheet.x + sheet.w - gap * 2)
+        let fits = y >= monitor.y && y + h <= monitor.y + monitor.h
         for o in others { if x < o.x + o.w && o.x < x + w && y < o.y + o.h && o.y < y + h { fits = false } }
         if fits { return (x, y) }
     }
     first ?? (button.x, button.y)
+}
+
+pub fn Page.keycap_width(g: Page, mut fonts: Fonts, key: str, tall: i64) -> i64 needs { Letters } {
+    std.num.max(fonts.width(key, g.size(if tall < 28 { 13 } else { 14 })) + g.p(if tall < 28 { 14 } else { 18 }), g.p(tall + 2))
+}
+
+/// One key as it looks on a keyboard, `tall` at the usual size; answers how wide it is.
+pub fn Page.keycap(mut g: Page, mut fonts: Fonts, x: i64, y: i64, key: str, tall: i64) -> i64 needs { Letters } {
+    let px = g.size(if tall < 28 { 13 } else { 14 })
+    let text = fonts.width(key, px)
+    let w = g.keycap_width(mut fonts, key, tall)
+    let edge = std.num.max(g.p(1), 1)
+    g.fill(x, y, w, g.p(tall), g.p(7), faint(g.c.card, g.c.soft, 40))
+    g.fill(x + edge, y + edge, w - edge * 2, g.p(tall) - edge * 2, g.p(7) - edge, g.c.card)
+    g.text(x + (w - text) / 2, y + g.p(tall / 2 + 5), px, g.c.ink, key)
+    w
 }

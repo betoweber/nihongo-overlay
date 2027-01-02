@@ -131,7 +131,6 @@ priv const BETWEEN: i64 = 8
 /// by its top, or not yet, while the game's text is unknown.
 pub fn layout(v: View, mut fonts: Fonts, scale: f64, max_width: i64, up: Option<bool>) -> Scene needs { Letters } {
     let c = theme_of(v.prefs.theme).colors
-    if v.settings { return panel(v, c, mut fonts, scale, max_width) }
     if v.phase == .Notice && !v.excluded.is_empty() { return excluded_notice(v, c, mut fonts, scale, max_width) }
     if v.phase == .Reading && up.is_none() { return pill(v, c, mut fonts, scale) }
     if v.phase == .Shown || v.phase == .Reading {
@@ -289,10 +288,9 @@ priv fn Page.waiting(mut g: Page, v: View, mut fonts: Fonts) needs { Letters } {
     g.y += g.p(32)
 }
 
-/// What opens over everything else, clear of the strip: its menu, or the list of the texts on the screen. Solid, as the
-/// settings are.
+/// What opens over everything else, clear of the strip: its menu, or the list of the texts on the screen. Solid.
 pub fn pop(v: View, mut fonts: Fonts, scale: f64, max_width: i64) -> Option<Scene> needs { Letters } {
-    if v.settings || v.phase == .Notice { return .None }
+    if v.phase == .Notice { return .None }
     let listed = v.others && v.blocks.len() > 1 && v.phase != .Failed
     if !v.menu && !listed { return .None }
     let c = theme_of(v.prefs.theme).colors
@@ -306,19 +304,6 @@ pub fn pop(v: View, mut fonts: Fonts, scale: f64, max_width: i64) -> Option<Scen
     if v.menu { g.menu(v, mut fonts) } else { g.others(v, mut fonts) }
     g.scene.height = g.y + edge
     .Some(move g.scene)
-}
-
-priv fn panel(v: View, c: Colors, mut fonts: Fonts, scale: f64, max_width: i64) -> Scene needs { Letters } {
-    let width = std.num.min(scaled(scale, PANEL_WIDTH), max_width)
-    let wide = width >= scaled(scale, 688)
-    let pad = scaled(scale, if wide { 24 } else { 18 })
-    let top = scaled(scale, if wide { 20 } else { 16 })
-    let g = Page { scene: Scene { width, height: 0, fill: c.panel, rim: c.rim }, scale, y: top, pad, inner: width - pad * 2, c, lang: v.prefs.language.clone() }
-    g.settings(v, mut fonts)
-    g.close(v, width - pad - g.p(32), top)
-    g.scene.height = g.y + top
-    g.grip()
-    move g.scene
 }
 
 /// The small sign shown before the strip has a place.
@@ -351,7 +336,7 @@ priv fn notice_buttons(v: View) -> Vec<Button> {
         let report = Button { act: .Report, icon: .Report }
         return if !v.is_nothing() { [] } else if v.partly { [Button { act: .Whole, icon: .Whole, role: .First }, report] } else { [report] }
     }
-    if v.ask == .Taken { return [Button { act: .Key(0), icon: .Edit, role: .First }] }
+    if v.ask == .Taken { return [Button { act: .Settings, icon: .Settings, role: .First }] }
     let out: Vec<Button> = [Button { act: .Settings, icon: .Settings, role: .First }, Button { act: .Study, icon: .Study }]
     if v.off_button { out.push(Button { act: .Off, icon: .Quit, role: .Bad }) }
     move out

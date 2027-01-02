@@ -291,6 +291,25 @@ class Local(unittest.TestCase):
         self.until(lambda: server.get("/api/state")["report"])
         self.assertFalse(server.get("/api/report")["picture"])
 
+    def test_opened_at_a_page(self):
+        """The overlay opens Study at its own settings: told once, and not when it was long ago or is no page."""
+        server, asked = self.start(), self.data / "study.open"
+        place = lambda: server.get("/api/state")["place"]
+        self.assertEqual(place(), "")
+
+        def ask(text, age=0):
+            asked.with_suffix(".new").write_text(text)
+            os.utime(asked.with_suffix(".new"), (time.time() - age,) * 2)
+            asked.with_suffix(".new").replace(asked)
+            self.until(lambda: not asked.exists())
+            time.sleep(0.1)
+        ask("settings/overlay", age=300)
+        self.assertEqual(place(), "")
+        ask("javascript:alert(1)")
+        self.assertEqual(place(), "")
+        ask("settings/overlay\n")
+        self.assertEqual(place(), "settings/overlay")
+
     def test_report_is_sent(self):
         """Only at the button, and only what the page shows."""
         came, status = [], [201]
@@ -464,7 +483,7 @@ class Local(unittest.TestCase):
         self.assertIn(json.loads(self.read("config.json"))["level"], ("advanced", "beginner"))
         self.assertIs(server.get("/api/settings", {"level": "advanced", "sync_url": ""}, "PATCH")["sync_password"], True)
         state = server.get("/api/state")
-        self.assertEqual(sorted(state), ["appearance", "hosted", "language", "level", "new", "overlay", "progress", "report", "speech", "sync", "theme", "update", "version"])
+        self.assertEqual(sorted(state), ["appearance", "hosted", "language", "level", "new", "overlay", "place", "progress", "report", "speech", "sync", "theme", "update", "version"])
         self.assertEqual(state["level"], "advanced")
 
     def test_theme(self):

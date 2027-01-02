@@ -15,6 +15,7 @@ from . import config
 
 WAIT = config.DATA / "shortcut.wait"
 INTRO = config.DATA / "intro.wait"
+PLACE = config.DATA / "study.open"
 NAME = "Ukiwa Study"
 VALUE = "Yomibento Study"  # in the Run key: its first name, so that an update finds what was set before it
 LABEL = "io.github.betoweber.yomibento-study"
@@ -133,6 +134,17 @@ def pressed():
         return "pressed" in WAIT.read_text("utf-8")
     except (OSError, ValueError):
         return False
+
+
+def place():
+    """The page that the overlay opened Study for, once. An old one is from when Study did not open."""
+    try:
+        written = PLACE.stat().st_mtime
+        page = PLACE.read_text("utf-8").strip()
+        PLACE.unlink()
+    except (OSError, ValueError):
+        return ""
+    return page if re.fullmatch(r"[a-z/]{1,40}", page) and time.time() - written < 60 else ""
 
 
 def introduce(on):

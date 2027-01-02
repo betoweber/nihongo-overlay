@@ -30,8 +30,8 @@ void yomibento_shell_pointing(int32_t hand);
 /* Shortcut `which` as modifier bits (Shift 1, Ctrl 4, Alt 8, Meta 64) and a key: a-z, 0-9, F1-F24, space. */
 int32_t yomibento_shell_grab(int32_t which, uint32_t mods, const char *key);
 void yomibento_shell_ungrab(int32_t which);
-/* From here to `ignore_keys` every key pressed is told as "typed", or with `few` only those that the strip is used with. */
-int32_t yomibento_shell_take_keys(int32_t few);
+/* From here to `ignore_keys` the keys that the strip is used with are told as "typed" and kept from the game. 0 where that cannot be. */
+int32_t yomibento_shell_take_keys(void);
 void yomibento_shell_ignore_keys(void);
 /* Whether a game keeps the pointer in a part of the screen (1), hides it (2), or both (3). */
 int32_t yomibento_shell_pointer_held(void);

@@ -231,9 +231,6 @@ test "the language is English unless the settings say Portuguese" {
     assert settings_from("{}").language == "en"
     assert settings_from(r#"{"language":"fr"}"#).language == "en"
     assert settings_from(r#"{"language":"pt"}"#).language == "pt"
-    let v = View.new()
-    assert v.act(.Language(1)) is .Keep
-    assert v.prefs.language == "pt"
 }
 
 test "a message and a sentence fit their rows at every size, in both languages" {

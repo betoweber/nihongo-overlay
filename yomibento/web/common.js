@@ -261,6 +261,8 @@ const DRAWN = {
   send: "M3 11l17-7-6 16-3-7zM11 13l9-9",
   lines: "M4 3h16v13h-8l-5 5v-5H4zM8 8h8M8 12h6",
   back: "M19 12H5M11 6l-6 6 6 6",
+  lock: "M5.5 11h13v9.5h-13zM8 11V7.5a4 4 0 0 1 8 0V11M12 15.5v.5",
+  warning: "M12 4L2.5 20h19zM12 10v4.5M12 17v.01",
   save: "M5 4h11l4 4v11a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1zM8.5 4v4.5h6V4M8 20v-6h8v6",
 };
 export function icon(name) {

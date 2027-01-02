@@ -1,7 +1,7 @@
-/// What is chosen for each program, whether the strip opens there and whether the game is paused: their page in the settings, and what is said when one goes on the list.
+/// What is chosen for each program, whether the strip opens there and whether the game is paused: their list for Study's page, and what is said when one goes on it.
 namespace yomibento.overlay
 
-/// Where a program stands on that page: something was chosen for it, it has a window open now, or it was used with the
+/// Where a program stands on that list: something was chosen for it, it has a window open now, or it was used with the
 /// strip some time ago.
 @derive(Copy, Eq)
 pub enum Where { Chosen, Open, Late }
@@ -10,7 +10,7 @@ pub enum Where { Chosen, Open, Late }
 @derive(Copy, Eq)
 pub enum Lock { Nothing, Guard, NoGame }
 
-/// A program on that page. `off`: the shortcut does nothing in it. `pause`: the game is paused
+/// A program on that list. `off`: the shortcut does nothing in it. `pause`: the game is paused
 /// while the strip is open.
 pub struct Listed { pub id: str, pub name: str, pub at: Where, pub off: bool = false, pub pause: bool = false, pub lock: Lock = .Nothing }
 
@@ -34,7 +34,7 @@ pub fn known_as(known: Vec<Decided>, it: Known, at: Where) -> Listed {
     }
 }
 
-/// What the page shows of the programs that are `known` and those that are `open`, each once.
+/// What the list shows of the programs that are `known` and those that are `open`, each once.
 pub fn grouped(known: Vec<Decided>, open: Vec<Known>) -> Vec<Listed> {
     let out: Vec<Listed> = []
     for p in known {
@@ -53,13 +53,6 @@ priv fn is_listed(all: Vec<Listed>, id: str) -> bool {
     false
 }
 
-/// For how many of them something was chosen.
-pub fn how_many(known: Vec<Decided>) -> u64 {
-    let n: u64 = 0
-    for p in grouped(known, []) { if p.at == .Chosen { n += 1 } }
-    n
-}
-
 /// A text in one line no wider than `room`, its end cut where it is longer.
 pub fn cut_to(mut fonts: Fonts, text: str, px: u32, room: i64) -> str needs { Letters } {
     if fonts.width(text, px) <= room { return text.clone() }
@@ -70,144 +63,6 @@ pub fn cut_to(mut fonts: Fonts, text: str, px: u32, room: i64) -> str needs { Le
         out = move longer
     }
     "${out.trim()}…"
-}
-
-/// The button to that page, in the settings: for how many something was chosen, and that there is more behind it.
-pub fn Page.by_program(mut g: Page, v: View, mut fonts: Fonts) needs { Letters } {
-    let left = g.section(mut fonts, g.c.particle, "By program  アプリ別", 32)
-    let px = g.size(15)
-    let h = g.p(BUTTON)
-    let text = g.say("Where it opens and pauses")
-    let count = "${v.decided}"
-    let small = g.size(13)
-    let mark = std.num.max(fonts.width(count, small) + g.p(14), g.p(22))
-    let w = g.p(16) + fonts.width(text, px) + g.p(10) + mark + g.p(10) + g.p(5) + g.p(13)
-    g.fill(left, g.y, w, h, h / 2, if v.is_near(.Programs) { g.c.line } else { g.c.card })
-    g.text(left + g.p(16), g.y + g.p(21), px, g.c.ink, text)
-    let x = left + g.p(16) + fonts.width(text, px) + g.p(10)
-    g.fill(x, g.y + g.p(5), mark, g.p(22), g.p(11), if v.decided > 0 { g.c.primary } else { g.c.line })
-    g.text(x + (mark - fonts.width(count, small)) / 2, g.y + g.p(20), small, if v.decided > 0 { g.c.on_primary } else { g.c.soft }, count)
-    let tip = x + mark + g.p(10)
-    let thick = std.num.max(g.p(2), 1)
-    for end in [11i64, 21] { g.scene.items.push(.Stroke { x0: tip, y0: g.y + g.p(end), x1: tip + g.p(5), y1: g.y + g.p(16), width: thick, color: g.c.soft }) }
-    g.scene.hits.push(Hit { x: left, y: g.y, w, h, act: .Programs })
-    g.y += h
-}
-
-/// The page itself, in place of the settings.
-pub fn Page.programs(mut g: Page, v: View, mut fonts: Fonts) needs { Letters } {
-    let title = g.say("By program  アプリ別")
-    let twice: [i64; 2] = [0, std.num.max(g.p(1), 1)]
-    for dx in twice { let _ = g.name(mut fonts, g.pad + dx, g.y + g.p(24), g.size(21), g.c.ink, title) }
-    g.y += g.p(38)
-    g.wrapped(mut fonts, g.pad, g.inner, 20, 14, g.c.soft, g.say("Where Ukiwa never opens, and where it pauses the game while you read. Kept only on this computer."))
-    g.careful(mut fonts, g.pad, "An anti-cheat can wrongly flag programs that sit over a game: in online games, use Ukiwa at your own risk.", g.c.soft)
-    if !v.problem.is_empty() { g.wrapped(mut fonts, g.pad, g.inner, 22, 15, g.c.bad, g.say(v.problem)) }
-    g.divide()
-    let from = g.y
-    let item = g.scene.items.len()
-    let hit = g.scene.hits.len()
-    g.group(v, mut fonts, .Chosen, "Set  設定済み", g.c.primary)
-    g.group(v, mut fonts, .Open, "Open now  起動中", g.c.good)
-    g.group(v, mut fonts, .Late, "Used lately  最近", g.c.noun)
-    g.scene.part = Scrolled { from, to: g.y, item, items: g.scene.items.len() - item, hit, hits: g.scene.hits.len() - hit, sign: g.p(6) }
-    g.y += g.p(4)
-    g.foot(v, Button { act: .Back, icon: .Back })
-}
-
-/// The last row of a page: what is at its left, and at its right that one is done.
-pub fn Page.foot(mut g: Page, v: View, left: Button) {
-    g.divide()
-    g.y += g.p(12)
-    g.round(v, g.pad, g.y, left)
-    g.round(v, g.pad + g.inner - g.p(BUTTON), g.y, Button { act: .Done, icon: .Done, role: .First })
-    g.y += g.p(BUTTON)
-}
-
-/// Room between the two columns of buttons, and from them to the end of a row.
-priv const COLUMNS: i64 = 10
-priv const ROW_END: i64 = 6
-
-/// One kind of program under its name. One without any is left out, but for those something was chosen for.
-priv fn Page.group(mut g: Page, v: View, mut fonts: Fonts, at: Where, name: str, color: u32) needs { Letters } {
-    let count: u64 = 0
-    for p in v.programs { if p.at == at { count += 1 } }
-    if count == 0 && at != .Chosen { return }
-    g.y += g.p(if at == .Chosen { 10 } else { 16 })
-    let wide = g.name(mut fonts, g.pad, g.y + g.p(18), g.size(15), color, g.say(name))
-    let filled = at == .Chosen && count > 0
-    let _ = g.chip(mut fonts, g.pad + wide + g.p(8), g.y + g.p(2), "$count", if filled { g.c.primary } else { g.c.card }, if filled { g.c.on_primary } else { g.c.soft })
-    let size = g.p(BUTTON)
-    let open = g.pad + g.inner - g.p(ROW_END) - size
-    let pause = open - g.p(COLUMNS) - size
-    if at == .Chosen && !v.programs.is_empty() {
-        for (x, text) in [(pause, "停止"), (open, "除外")] { g.text(x + (size - fonts.width(text, g.size(12))) / 2, g.y + g.p(18), g.size(12), g.c.soft, text) }
-    }
-    g.y += g.p(32)
-    let h = g.p(44)
-    if count == 0 {
-        let thin = std.num.max(g.p(1), 1)
-        g.fill(g.pad, g.y, g.inner, h, g.p(14), g.c.line)
-        g.fill(g.pad + thin, g.y + thin, g.inner - thin * 2, h - thin * 2, g.p(14) - thin, g.c.panel)
-        let text = g.say(if v.programs.is_empty() { "None yet. Open a program to see it here." } else { "None yet. Choose one below." })
-        g.text(g.pad + g.p(14), g.y + g.p(27), g.size(14), g.c.soft, cut_to(mut fonts, text, g.size(14), g.inner - g.p(28)))
-        g.y += h
-        return
-    }
-    let px = g.size(15)
-    let first = true
-    for i in 0..v.programs.len() {
-        let p = v.programs[i].clone()
-        if p.at != at { continue }
-        if !first { g.y += g.p(if at == .Chosen { 6 } else { 2 }) }
-        first = false
-        if at == .Chosen { g.fill(g.pad, g.y, g.inner, h, g.p(14), g.c.card) }
-        let x = g.pad + g.p(14)
-        let y = g.y + (h - size) / 2
-        let end = match p.lock {
-            .Nothing => {
-                // Where it does not open there is nothing to pause: still chosen, but faded.
-                g.toggle(v, pause, y, .PauseIn(i), .Pause, p.pause, p.off, at == .Chosen)
-                pause
-            }
-            .Guard => g.locked(mut fonts, pause + size, g.y, h, at == .Chosen, .PauseIn(i))
-            .NoGame => open
-        }
-        g.toggle(v, open, y, .NoOpen(i), .Never, p.off, false, at == .Chosen)
-        g.text(x, g.y + g.p(27), px, g.c.ink, cut_to(mut fonts, p.name, px, end - g.p(12) - x))
-        g.y += h
-    }
-}
-
-/// One of the two choices: filled when it is chosen.
-priv fn Page.toggle(mut g: Page, v: View, x: i64, y: i64, act: Act, icon: Icon, on: bool, faded: bool, lifted: bool) {
-    let size = g.p(BUTTON)
-    let near = v.is_near(act)
-    let ground = if lifted { g.c.card } else { g.c.panel }
-    let rest = if near { g.c.line } else if lifted { g.c.panel } else { g.c.card }
-    let (fill, edge, ink) = if !on { (rest, if near { g.c.rim } else { g.c.line }, if near { g.c.ink } else { g.c.soft }) }
-        else if faded && !near { (faint(ground, g.c.primary, 30), faint(ground, g.c.primary, 30), faint(ground, g.c.primary, 75)) }
-        else { (g.c.primary, g.c.primary, g.c.on_primary) }
-    g.circle(x, y, fill, edge, 1)
-    g.icon(x + (size - g.p(18)) / 2, y + (size - g.p(18)) / 2, g.p(18), icon, ink, fill)
-    g.scene.hits.push(Hit { x, y, w: size, h: size, act })
-}
-
-/// In the place of a choice that nobody can change, ending at `right`; answers where it starts.
-priv fn Page.locked(mut g: Page, mut fonts: Fonts, right: i64, y: i64, h: i64, lifted: bool, act: Act) -> i64 needs { Letters } {
-    let px = g.size(13)
-    let text = "anti-cheat"
-    let tall = g.p(26)
-    let w = g.p(8 + 14 + 5 + 10) + fonts.width(text, px)
-    let (x, top) = (right - w, y + (h - tall) / 2)
-    let thin = std.num.max(g.p(1), 1)
-    let fill = if lifted { g.c.panel } else { g.c.card }
-    g.fill(x, top, w, tall, tall / 2, g.c.line)
-    g.fill(x + thin, top + thin, w - thin * 2, tall - thin * 2, tall / 2 - thin, fill)
-    g.icon(x + g.p(8), top + (tall - g.p(14)) / 2, g.p(14), .Lock, g.c.warn, fill)
-    g.text(x + g.p(8 + 14 + 5), top + g.p(18), px, g.c.soft, text)
-    g.scene.hits.push(Hit { x, y: top, w, h: tall, act })
-    x
 }
 
 /// What is said when the strip has just closed for good in a program, and the way back.

@@ -8,9 +8,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
-- **How much of the game shows through the strip** is yours to choose, in the strip's settings (背景): a bar from solid to a little see-through, with a sample beside it. Letters, lines and buttons are always solid.
+- **How much of the game shows through the strip** is yours to choose (背景 in the settings): a bar from solid to a little see-through, with a sample beside it. Letters, lines and buttons are always solid.
 - **Keep the strip where you want it:** ここに固定 in its ⋯ menu. From then on it opens there, and the same menu sets it free again.
-- **Two choices for each game or program** (アプリ別 in the strip's settings):
+- **Two choices for each game or program** (アプリ別 in the settings):
   - **Open here:** yes, unless you say otherwise. Where you turn it off, also with このアプリを除外 in the ⋯ menu, the shortcut does nothing: no picture is taken and no window opens.
   - **Pause here:** no, unless you say otherwise. Where you turn it on, the game stands still while the strip is open.
   - You can choose before the strip ever opened in a game, from the programs that are open, and change it at any time. A choice also holds when the same game is started in another way.
@@ -24,8 +24,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Changed
 
+- **All the settings are in one place: オーバーレイ Overlay, in Study's settings.** The shortcut, the background, the size, the translation, the readings, the start with the computer and the choices for each program are there, and 設定 in the strip's ⋯ menu opens them. What you change shows in the strip at once, and everything you had set stays as it was. The strip's own settings page is gone.
 - **No game is paused unless you turned it on for that game.** The strip does not ask any more, and the one switch for all games is gone. If it was on, the games you said yes to are still paused and no others. If it was off, none is.
-- **Buttons in the strip, its notices and its settings are a drawing alone.** Rest the mouse on one, or reach it with the keyboard, and its name appears in Japanese with the translation under it.
+- **Buttons in the strip and its notices are a drawing alone.** Rest the mouse on one, or reach it with the keyboard, and its name appears in Japanese with the translation under it.
 - **A lighter strip.** Words have no boxes any more, only their coloured line, and the one you point at or choose stands out. The buttons are together under the text, and the menu and the list of texts open beside the strip and not over it.
 - **The translation has a button of its own, あ→A,** always in the same place, which shows whether it is on. Opening the translation moves nothing of what is already there.
 - **A shorter card.** The steps of a verb are in squares, one for each letter, so that you see what changes from one to the next. A verb with more than three steps shows them one at a time. The kanji one by one (漢字), the other meanings (意味) and the other words it may be (別の語) have a button each and are closed until you want them.

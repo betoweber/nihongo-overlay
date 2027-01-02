@@ -19,19 +19,22 @@ GET    /api/state                  {hosted: bool, sync: {on: bool, error?: str, 
                                     theme: grape|tako|matcha|milk|plain, appearance: auto|light|dark, language: en|pt, new: bool (no language was chosen yet), version: str, update: ""|str (a newer version there is),
                                     overlay: bool (the overlay is installed; false when hosted),
                                     report: bool (a problem was told in the overlay and its page has not been left yet),
+                                    place: the page the overlay has just opened Study for, or "",
                                     progress: {words, known, strong, due, kana, sentences, reviews, streak}}
 GET    /api/events                 event stream. Events: "study" (words, lines, reviews or kana changed; data null),
                                    "sync" (data as state.sync), "settings" (data null),
-                                   "report" (as state.report became true; data null),
+                                   "report" (as state.report became true; data null), "place" (data: a page),
                                    "update" (data as GET /api/update). Keep it open while the page is open:
                                    without any page connected, a server with no window of its own ends after a few minutes.
 GET    /api/settings               local: {level, theme, appearance, language, voice, voices: [id], updates: auto|ask|off, sync_url, sync_password: bool (one is saved)}
                                    hosted: {level, theme, appearance, language, voice, voices}
 PATCH  /api/settings               any of the keys above; answers like GET. sync_password "" removes it.
 
-GET    /api/computer               {listens: desktop|ours|unbound|"" (who listens for the overlay's shortcut; "" without the overlay), key: str,
-                                    overlay: bool|null, study: bool (what starts with the computer)} (local only)
-PATCH  /api/computer               {key?, overlay?, study?} -> the same + {done: bool}
+GET    /api/computer               {study: bool (it starts with the computer), overlay: null without it, or {listens: desktop|ours|unbound (who has
+                                    the shortcut), key: str, startup: bool, reading, translation, size, ground: str}} (local only)
+PATCH  /api/computer               one of study, key, startup, reading, translation, size, ground -> the same + {done: bool}
+GET    /api/computer/programs      {programs: [{id, name, at: chosen|open|late, off, pause: bool, lock: ""|guard|other (why it is never paused)}]}
+PATCH  /api/computer/programs      {id, to: open|never|pause|run} -> the same + {done: bool}
 POST   /api/computer/listen        {on: bool} -> {}   for up to 20 seconds the shortcut does not read the screen; then
 GET    /api/computer/pressed       {pressed: bool} says whether it was pressed
 POST   /api/computer/intro         {on: bool} -> {step}   the introduction begins, with the overlay open beside it, or ends
@@ -125,6 +128,7 @@ class App:
         self.updates = None if hosted else update.Updates(lambda: self.tell("update", self.updates.facts()))
         self.follower = online.Follower() if hosted else None
         self.report = None  # the text and the picture of a problem told in the overlay
+        self.place = ("", 0)  # the page the overlay opened Study for, and when
         self.show = None  # opens or raises the window, when this process has one
         self.seen = time.monotonic()  # when a page last asked for something
 
@@ -311,6 +315,9 @@ class App:
                 chosen = now
                 self.tell("settings")
                 self.changed.set()
+            if page := startup.place():
+                self.place = (page, time.monotonic())
+                self.tell("place", page)
             if told := report.take():
                 self.report = told
                 self.tell("report")
@@ -550,7 +557,7 @@ class Handler(BaseHTTPRequestHandler):
         if route == ("GET", "state"):
             settings = config.load()
             return self._json({"hosted": app.hosted, "sync": app.sync_state, "progress": store.progress(), **{name: config.chosen(settings, name) for name in ("level", "theme", "appearance", "language")}, "new": not settings.get("language_at"), "version": update.VERSION, "update": app.updates.facts()["latest"] if app.updates else "",
-                               "overlay": not app.hosted and bool(config.overlay_program()), "report": bool(app.report), "speech": speech.available()})
+                               "overlay": not app.hosted and bool(config.overlay_program()), "report": bool(app.report), "place": app.place[0] if time.monotonic() - app.place[1] < 10 else "", "speech": speech.available()})
         if route == ("GET", "speak"):
             text = query.get("text", "").strip()[:400]
             if not text:
@@ -577,15 +584,19 @@ class Handler(BaseHTTPRequestHandler):
             startup.listen(body.get("on") is True)
             return self._json({})
         if head == "computer" and not app.hosted:
-            if method == "PATCH":
-                if (not isinstance(body.get("key", ""), str) or len(body.get("key", "")) > 40
-                        or any(not isinstance(body.get(name, False), bool) for name in ("overlay", "study"))):
-                    raise Problem(400, "Bad request.")
-                done = startup.change(**{name: body[name] for name in ("key", "overlay", "study") if name in body})
-                return self._json(startup.facts() | {"done": done})
-            if method != "GET":
+            if method not in ("GET", "PATCH") or item not in ("", "programs"):
                 raise KeyError(path)
-            return self._json(startup.facts())
+            if method == "GET":
+                return self._json({"programs": startup.programs()} if item else startup.facts())
+            if item:
+                program, to = body.get("id"), body.get("to")
+                if not isinstance(program, str) or not 0 < len(program) < 8192 or to not in ("open", "never", "pause", "run"):
+                    raise Problem(400, "Bad request.")
+                return self._json(startup.change_program(program, to))
+            name, value = next(iter(body.items())) if len(body) == 1 else ("", "")
+            if name not in startup.STRIP + ("study",) or not isinstance(value, bool if name in ("startup", "study") else str) or len(str(value)) > 40:
+                raise Problem(400, "Bad request.")
+            return self._json(startup.change(name, value))
         if route == ("POST", "report") and not item:
             status = report.send(body)
             if status == 429:

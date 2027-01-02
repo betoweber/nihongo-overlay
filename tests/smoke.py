@@ -178,9 +178,7 @@ def main():
         (out / "now.png").replace(out / "3-next.png")
         subprocess.run([program, "toggle"], timeout=20)
         until("the new text was not kept", 20, lambda: lines()[-1]["text"] == NEXT)
-        subprocess.run([program, "settings"], timeout=20)
-        time.sleep(0.8)
-        picture("4-settings")
+        # Over the game again. Not through 設定: that opens Study, and the program in front is then another one.
         subprocess.run([program, "read"], timeout=20)
         time.sleep(2)
         check("paused again", not alive())

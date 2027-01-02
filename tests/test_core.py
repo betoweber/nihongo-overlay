@@ -1129,7 +1129,7 @@ class Icon(unittest.TestCase):
     def test_every_desktop_can_draw_it(self):
         """Qt, which draws the menu and the task bar of KDE, paints what cuts a shape as a black shape of its own."""
         root = Path(__file__).parents[1]
-        for path in [root / "yomibento/web/ukiwa.svg", root / "yomibento/web/name.svg", *(root / "packaging").glob("*.svg")]:
+        for path in [*(root / "yomibento/web" / name for name in ("ukiwa.svg", "small.svg", "name.svg")), *(root / "packaging").glob("*.svg")]:
             used = set(re.findall(r"<([\w:]+)", path.read_text("utf-8")))
             self.assertLessEqual(used, {"svg", "g", "path", "circle", "rect"}, path)
             self.assertNotRegex(path.read_text("utf-8"), r"url\(|style=|clip-path|mask=|filter=", path)

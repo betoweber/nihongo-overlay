@@ -29,7 +29,7 @@ export class Lesson {
       const word = this.word(all.filter(learned), words);
       this.soon = word ? this.soon - 1 : 0;
       this.turns = 0;
-      if (word) return { kind: "word", word, row: this.after || rows[0] };
+      if (word) return { kind: "word", word };
     }
     // A row begins when the one before it is learned.
     if (fresh && (fresh.some(c => this.met(c, stats)) || !at || rows[at - 1].every(learned))) {

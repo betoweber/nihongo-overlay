@@ -1125,6 +1125,21 @@ class Name(unittest.TestCase):
                 self.assertFalse(os.path.lexists(before))
 
 
+class Icon(unittest.TestCase):
+    def test_every_desktop_can_draw_it(self):
+        """Qt, which draws the menu and the task bar of KDE, paints what cuts a shape as a black shape of its own."""
+        root = Path(__file__).parents[1]
+        for path in [*(root / "yomibento/web" / name for name in ("ukiwa.svg", "small.svg", "name.svg")), *(root / "packaging").glob("*.svg")]:
+            used = set(re.findall(r"<([\w:]+)", path.read_text("utf-8")))
+            self.assertLessEqual(used, {"svg", "g", "path", "circle", "rect"}, path)
+            self.assertNotRegex(path.read_text("utf-8"), r"url\(|style=|clip-path|mask=|filter=", path)
+
+    def test_the_menu_names_one_that_is_there(self):
+        self.assertTrue(install.ICON.is_file())
+        # A desktop keeps the picture of a path it has drawn before: this one was wrong until 0.3.1.
+        self.assertNotEqual(install.ICON.name, "icon.svg")
+
+
 class Gnome(unittest.TestCase):
     """The shortcut that install.py gives to GNOME, with a list that stands in for its settings."""
 

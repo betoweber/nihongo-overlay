@@ -239,7 +239,7 @@ export default async function kana(box, app) {
     next.focus({ preventScroll: true });
   }
 
-  function askWord({ word, row }) {
+  function askWord({ word }) {
     const [, kana, kanji, english, portuguese] = word;
     const card = square(kana, "said n" + Math.min(kana.length, 5)), { form, input, button } = answer(t("Type this word in romaji"));
     const result = el("p", { class: "soft result", role: "status" }, t("A word with letters you know."));
@@ -260,7 +260,7 @@ export default async function kana(box, app) {
       lessons[script].missed(word);
       card.append(el("span", { class: "correction" }, latin(kana)));
     });
-    quiz.replaceChildren(bar(), strip(row), card, form, result);
+    quiz.replaceChildren(bar(), el("p", { class: "kana-row word" }, pair("単語", t("Word"))), card, form, result);
     input.focus({ preventScroll: true });
   }
 

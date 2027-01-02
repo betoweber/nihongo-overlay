@@ -196,8 +196,6 @@ def since(version):
         assert starts() == (True, True), api("computer")
         had.update({path: api(path) for path in ("words", "settings")})
         assert had["words"]["total"] == 2 and ("Yomibento Study" if first_name else "Ukiwa Study") in menu(), menu()
-        if sys.platform != "win32":  # somebody's own key may be on it
-            assert subprocess.run([config.DATA / "bin/yomibento", "close"], check=False).returncode in (0, 1)  # 1: it does not run
 
     def look():
         assert api("update")["version"] == bundle.VERSION

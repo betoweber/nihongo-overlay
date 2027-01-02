@@ -335,8 +335,7 @@ test "a choice on the settings page is kept, and Done goes back to the line" {
     let kept = v.act(.Reading(2))
     assert kept is .Keep && v.prefs.reading == "unknown"
     let _ = v.act(.Translation(1))
-    let _ = v.act(.Freeze)
-    assert v.prefs.translation == "tap" && v.prefs.freeze
+    assert v.prefs.translation == "tap"
     let done = v.act(.Done)
     assert done is .Redraw && !v.settings && v.line.is_some()
     let alone = View.new()
@@ -363,7 +362,7 @@ test "the settings page stays inside the strip, with every choice in reach" {
         for widest in widths {
             let s = layout(v, mut fonts, 1.0, widest, .Some(true))
             assert s.width <= widest
-            // Languages 2, readings 4, translation 3, themes 5, sizes 3, backgrounds 5, pause, one shortcut, startup, Done and Study.
+            // Languages 2, readings 4, translation 3, themes 5, sizes 3, backgrounds 5, the programs, one shortcut, startup, Done and Study.
             assert s.hits.len() == 27
             for h in s.hits { assert h.x >= 0 && h.y >= 0 && h.y + h.h <= s.height }
         }
@@ -377,10 +376,10 @@ test "settings are written as they are read" {
                 let scratch = std.r#test.TempDir.with_prefix("yomibento-settings")?
                 defer scratch.close()?
                 let dir = "${scratch.path()}/new"
-                assert save_settings(dir, Settings {}, Settings { reading: "none", freeze: true }, 10)
-                assert save_settings(dir, Settings {}, Settings { reading: "kana", freeze: true }, 11)
+                assert save_settings(dir, Settings {}, Settings { reading: "none", ground: "95" }, 10)
+                assert save_settings(dir, Settings {}, Settings { reading: "kana", ground: "95" }, 11)
                 let s = settings_from(read_or_empty("$dir/overlay.json"))
-                assert s.reading == "kana" && s.freeze && s.toggle_key == "Ctrl+Alt+Shift+J"
+                assert s.reading == "kana" && s.ground == "95" && s.toggle_key == "Ctrl+Alt+Shift+J"
                 // A file where the folder should be.
                 assert !save_settings("$dir/overlay.json", s, s, 12)
             } catch { std.sys.IoError { .. } => assert false }
@@ -429,10 +428,10 @@ test "stepping goes down the screen, whatever the reader thought likeliest" {
 }
 
 test "only a program that covers its monitor is stopped" {
-    let .Some(game) = front_from("4120\tDISPLAY1\t1\tC:\\Games\\VA-11 Hall A.exe\t0 0 10000 10000") else { assert false; return }
+    let .Some(game) = front_from("4120\tDISPLAY1\t1\tC:\\Games\\VA-11 Hall A.exe\t0 0 10000 10000\tVA-11 HALL-A") else { assert false; return }
     assert game.pid == 4120 && game.program == "VA-11 Hall A.exe" && game.is_game()
     for text in ["4120\tDISPLAY1\t0\tVA-11 Hall A.exe", "4120\tDISPLAY1\t1\tchrome.exe", "501\tDISPLAY1\t1\tGoogle Chrome", "501\tDISPLAY1\t1\tFinder", "4120\tDISPLAY1\t1\tExplorer.EXE", "4120\tDISPLAY1\t1\tsteam.exe", "4120\tDISPLAY1\t1\t", "4\tDISPLAY1\t1\tx.exe"] {
-        let .Some(other) = front_from("$text\t0 0 10000 10000") else { assert false; return }
+        let .Some(other) = front_from("$text\t0 0 10000 10000\t") else { assert false; return }
         assert !other.is_game()
     }
     assert front_from("").is_none()
@@ -1353,7 +1352,7 @@ test "only the loudspeaker that was pressed moves its waves" {
 }
 
 test "a window's part of the picture is what is inside its monitor" {
-    let .Some(f) = front_from("4120\tDISPLAY1\t0\tx.exe\t2500 -100 5000 5100") else { assert false; return }
+    let .Some(f) = front_from("4120\tDISPLAY1\t0\tx.exe\t2500 -100 5000 5100\tX") else { assert false; return }
     let p = pixels_of(f.part.view_of(), 1920, 1080)
     assert p[0] == 480 && p[1] == 0 && p[2] == 960 && p[3] == 540
     // Nowhere, or not told: all of it.
@@ -1413,16 +1412,27 @@ test "a game is paused only after a yes of its own" {
                 let scratch = std.r#test.TempDir.with_prefix("yomibento-programs")?
                 defer scratch.close()?
                 let dir = "${scratch.path()}/new"
-                // As after an update from the one switch for all games: nobody was asked about any.
-                assert save_settings(dir, Settings {}, Settings { freeze: true }, 10)
-                assert may_pause(dir, "steam 1|/a").is_none()
-                assert keep_pause(dir, "steam 1|/a", true) && keep_pause(dir, "/b \"q\"", false)
-                assert may_pause(dir, "steam 1|/a") == Option.Some(true) && may_pause(dir, "/b \"q\"") == Option.Some(false)
-                assert may_pause(dir, "steam 1|/b").is_none()
-                // Changed in the menu.
-                assert keep_pause(dir, "steam 1|/a", false) && may_pause(dir, "steam 1|/a") == Option.Some(false)
+                // As 0.3.0 left it, with its one switch on: a yes stays, and nobody is asked about the others.
+                std.sys.Fs.make_dir_all(dir)?
+                let old = r#"{"programs":[{"id":"steam 1|/a","pause":true},{"id":"/b","pause":false},{"id":"/c/c.exe","pause":true}]}"#
+                std.sys.Fs.write("$dir/programs.json", std.bytes.of_str(old))?
+                std.sys.Fs.write("$dir/overlay.json", std.bytes.of_str(r#"{"reading":"kana","freeze":true}"#))?
+                one_by_one(dir)
+                assert may_pause(dir, "steam 1|/a") && !may_pause(dir, "/b") && !may_pause(dir, "steam 1|/b") && !may_pause(dir, "/never/seen")
+                assert load_settings(dir).reading == "kana" && !read_or_empty("$dir/overlay.json").contains("freeze")
+                // The same game started in another way.
+                assert decide(dir, "/games/new/new.x86_64", "New", .Pause(true)) && may_pause(dir, "steam 9|/mnt/new/new.x86_64")
+                assert decide(dir, "steam 9|/mnt/new/new.x86_64", "New", .Pause(false)) && !may_pause(dir, "/games/new/new.x86_64")
+                // With the switch off no game was paused, and none is now.
+                std.sys.Fs.write("$dir/overlay.json", std.bytes.of_str(r#"{"freeze":false}"#))?
+                one_by_one(dir)
+                assert !any_pause(dir) && !may_pause(dir, "steam 1|/a")
+                // Only once: what is chosen from then on stays.
+                assert decide(dir, "/b", "", .Pause(true))
+                one_by_one(dir)
+                assert may_pause(dir, "/b")
                 std.sys.Fs.write("$dir/programs.json", std.bytes.of_str("{broken"))?
-                assert may_pause(dir, "steam 1|/a").is_none()
+                assert !may_pause(dir, "/b")
             } catch { std.sys.IoError { .. } => assert false }
         }
     }
@@ -1433,28 +1443,6 @@ priv fn has(s: Scene, act: Act) -> bool {
     for h in s.hits { if h.act == act { return true } }
     for h in s.bar_hits { if h.act == act { return true } }
     false
-}
-
-test "the strip asks about a game with two answers, and the menu changes them" {
-    provide { FreeType, Native, std.Unsafe } {
-        let fonts = Fonts.fake()
-        for widest in [1400i64, 420] {
-            let v = shown()
-            v.pausing = .Ask
-            let s = layout(v, mut fonts, 1.0, widest, .Some(true))
-            assert has(s, .Pause(true)) && has(s, .Pause(false))
-            for h in s.hits { assert h.x >= 0 && h.x + h.w <= s.width && h.y + h.h <= s.height }
-        }
-        for state in [Pausing.Nothing, Pausing.Yes, Pausing.No] {
-            let v = shown()
-            v.pausing = state
-            assert !has(layout(v, mut fonts, 1.0, 1400, .Some(true)), .Pause(true))
-            let _ = v.act(.Menu)
-            assert in_menu(v, mut fonts, .Pause(true)) == (state == .No) && in_menu(v, mut fonts, .Pause(false)) == (state == .Yes)
-        }
-        let v = shown()
-        assert v.act(.Pause(true)) is .Pause(yes) && yes
-    }
 }
 
 test "keys that the desktop listens for give a game its mouse back, and our own shortcut does not" {
@@ -1470,4 +1458,126 @@ test "keys that the desktop listens for give a game its mouse back, and our own 
     assert(stroke(SHIFT, "Tab", "Shift+F8") == .Last)
     assert(stroke(CTRL, "s", "Shift+F8") == .Nothing)
     assert(stroke(0, "s", "") == .Save)
+}
+
+test "what was chosen for a program stays, however it is started" {
+    provide { std.sys.Host, std.Unsafe } {
+        provide { Sys, Native } {
+            try {
+                let scratch = std.r#test.TempDir.with_prefix("yomibento-programs")?
+                defer scratch.close()?
+                let dir = scratch.path().clone()
+                // What 0.3.0 wrote: an id and an answer, and no name.
+                std.sys.Fs.write("$dir/programs.json", std.bytes.of_str(r#"{"programs":[{"id":"/old/one","pause":true},{"id":"steam 5|/p|Z:\\s\\steamapps\\common\\Some Game\\g.exe","pause":false}]}"#))?
+                let known = programs_seen(dir)
+                assert !is_off(dir, "/old/one") && may_pause(dir, "/old/one")
+                let page = grouped(known, [])
+                // A no is what every game has: only the yes is a choice.
+                assert page.len() == 1 && page[0].name == "one" && page[0].pause
+                // A game chosen before the strip was ever opened in it.
+                assert decide(dir, "/games/new/new.x86_64", "New", .Pause(true)) && decide(dir, "/games/new/new.x86_64", "New", .Off(true))
+                keep_seen(dir, Known { id: "/a", name: "A Game" }, 1000)
+                assert !may_pause(dir, "/a") && programs_seen(dir)[0].name == "A Game"
+                // By Steam and from another disk it is the same game.
+                assert may_pause(dir, "steam 9|/mnt/new/new.x86_64") && is_off(dir, "steam 9|/mnt/new/new.x86_64")
+                // Taken back where it was started in the other way: for both.
+                assert decide(dir, "steam 9|/mnt/new/new.x86_64", "New", .Off(false)) && !is_off(dir, "/games/new/new.x86_64")
+                assert may_pause(dir, "/games/new/new.x86_64")
+                assert decide(dir, "steam 9|/mnt/new/new.x86_64", "New", .Pause(false)) && !may_pause(dir, "/games/new/new.x86_64")
+                // Programs that were only used make room for others; a decision stays.
+                assert decide(dir, "/a", "", .Off(true)) && programs_seen(dir)[0].name == "A Game"
+                for i in 0..30 { keep_seen(dir, Known { id: "/game $i/g$i", name: "Game $i" }, 2000 + i.to_i64()) }
+                let all = programs_seen(dir)
+                assert all.len() == 14 && all[0].id == "/game 29/g29" && is_off(dir, "/a") && may_pause(dir, "/old/one")
+                assert how_many(all) == 2
+            } catch { std.sys.IoError { .. } => assert false }
+        }
+    }
+}
+
+test "the programs of the page stand once each, those something was chosen for first" {
+    let known: Vec<Decided> = [Decided { id: "/x/a", name: "A", pause: .None, seen: 9 }, Decided { id: "/x/b", name: "B", pause: .None, off: true }, Decided { id: "/x/old", pause: .Some(true) }, Decided { id: "/x/c", name: "C", pause: .None }, Decided { id: "steam 2|/y/x/b", pause: .Some(true) }]
+    let all = grouped(known, [Known { id: "/x/b", name: "B now" }, Known { id: "/x/c", name: "C now", guarded: true }, Known { id: "/usr/bin/firefox", name: "firefox" }])
+    assert std.text.join([p.name.clone() for p in all], ",") == "B now,old,C now,firefox,A"
+    assert all[0].at == .Chosen && all[1].at == .Chosen && all[2].at == .Open && all[3].at == .Open && all[4].at == .Late
+    assert all[0].off && all[0].pause && !all[1].off && all[1].pause
+    assert all[2].lock == .Guard && !all[2].pause && all[3].lock == .NoGame && all[4].lock == .Nothing
+}
+
+test "the two choices for a program are made on its page, and the one not to open in the menu too" {
+    provide { FreeType, Native, std.Unsafe } {
+        {
+            let fonts = Fonts.fake()
+            let v = shown()
+            let _ = v.act(.Menu)
+            assert !in_menu(v, mut fonts, .Never)
+            v.here = .Some(Listed { id: "/a", name: "A Game", at: .Open })
+            assert in_menu(v, mut fonts, .Never)
+            assert v.act(.Never) is .Never && !v.menu
+            v.menu = true
+            v.here = .Some(Listed { id: "/a", name: "firefox", at: .Open, lock: .NoGame })
+            assert in_menu(v, mut fonts, .Never)
+            v.settings = true
+            assert has(layout(v, mut fonts, 1.0, 1400, .Some(true)), .Programs) && v.act(.Programs) is .Programs
+            v.listing = true
+            v.programs = [Listed { id: "/a", name: "A Game", at: .Chosen, off: true, pause: true }, Listed { id: "/b", name: "A very long name of a program that does not fit into any row at all, whatever one does", at: .Open, lock: .Guard }, Listed { id: "/c", name: "firefox", at: .Open, lock: .NoGame }]
+            for width in [1400i64, 420] {
+                let s = layout(v, mut fonts, 1.0, width, .Some(true))
+                for i in 0..3 { assert has(s, .NoOpen(i)) && has(s, .PauseIn(i)) == (i < 2) }
+                assert has(s, .Back) && has(s, .Done)
+                for h in s.hits { assert h.x >= 0 && h.x + h.w <= s.width }
+            }
+            assert v.act(.NoOpen(1)) is .NoOpen(i) && i == 1
+            assert v.act(.PauseIn(0)) is .PauseIn(i) && i == 0
+            assert v.act(.PauseIn(1)) is .Redraw && v.act(.NoOpen(7)) is .Redraw
+            assert v.act(.Back) is .Settings && !v.listing
+            let wide = fonts.width("A Game", 15)
+            assert cut_to(mut fonts, "A Game", 15, wide) == "A Game" && cut_to(mut fonts, "A Game", 15, wide - 1).ends_with("…")
+        }
+    }
+}
+
+test "every button that is a drawing alone has a name" {
+    provide { FreeType, Native, std.Unsafe } {
+        {
+            let fonts = Fonts.fake()
+            for act in [Act.Settings, .Study, .Off, .Close, .Menu, .Recapture, .SayLine, .Copy, .Less, .More, .Up, .Down, .Translate, .Report, .Whole, .Undo, .Back, .Done, .Key(0), .NoOpen(0)] {
+                let v = shown()
+                v.near = .Some(act)
+                assert label(v, mut fonts, 1.0, act) is .Some(s) && s.height == 28 && s.width > 40 && s.hits.is_empty()
+                let _ = v.act(.Menu)
+                assert label(v, mut fonts, 1.0, act).is_none()
+            }
+            assert label(shown(), mut fonts, 1.0, .Word(0)).is_none()
+        }
+    }
+}
+
+test "the name of a button is clear of the sheet, on the monitor and not on the card" {
+    let screen = Area { x: 0, y: 0, w: 1000, h: 600 }
+    let sheet = Area { x: 100, y: 300, w: 400, h: 100 }
+    let button = Area { x: 460, y: 360, w: 32, h: 32 }
+    assert label_at([.Under, .Over], screen, sheet, button, 120, 28, 6, []) == (374, 406)
+    assert label_at([.Under, .Over], screen, sheet, button, 120, 28, 6, [Area { x: 100, y: 410, w: 400, h: 100 }]) == (374, 266)
+    assert label_at([.Under, .Over], Area { x: 0, y: 0, w: 1000, h: 420 }, sheet, button, 120, 28, 6, []) == (374, 266)
+    // In a list it is in the button's own row, or over it where the row is too narrow.
+    assert label_at([.Left, .Above], screen, sheet, button, 120, 28, 6, []) == (334, 362)
+    assert label_at([.Right, .Above], screen, sheet, button, 120, 28, 6, []) == (374, 326)
+    assert label_at([.Left, .Above], screen, sheet, button, 380, 28, 6, []) == (114, 326)
+}
+
+test "a message and its buttons stand in one row where there is room" {
+    provide { FreeType, Native, std.Unsafe } {
+        {
+            let fonts = Fonts.fake()
+            let v = View.new()
+            v.show_message(.Notice, "Ukiwa is already running.")
+            v.off_button = true
+            let one = layout(v, mut fonts, 1.0, 1400, .None)
+            assert one.height == 60 && offers(one.hits, .Settings) && offers(one.hits, .Study) && offers(one.hits, .Off) && offers(one.fixed_hits, .Close)
+            let two = layout(v, mut fonts, 1.0, 300, .None)
+            assert two.width <= 300 && two.height > one.height
+            for h in two.hits { assert h.x >= 0 && h.x + h.w <= two.width && h.y + h.h <= two.height }
+        }
+    }
 }

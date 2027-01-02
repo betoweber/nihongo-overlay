@@ -15,7 +15,7 @@ pub fn App.mind(mut a: App) needs { Host } {
         if !a.stage.out_of_reach() {
             a.look = false
             // It may still keep the mouse in its window, and is then not paused.
-            if a.view.pausing == .Nothing && a.playing.is_some() && a.view.phase == .Shown { a.pause_now(!a.stage.pointer_held()); a.draw() }
+            if a.playing.is_some() && a.view.phase == .Shown { a.pause_now(!a.stage.pointer_held()); a.draw() }
             return
         }
         a.own_key = if a.listens == .Desktop { a.keeper.key() ?? "" } else { a.settings.read_key.clone() }

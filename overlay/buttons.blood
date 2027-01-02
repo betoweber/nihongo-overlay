@@ -1,0 +1,186 @@
+/// The buttons that are a drawing alone, round and as large as the one to close, and the few that keep words because no
+/// drawing says what they do. What a drawing stands for is told beside it, to the mouse and to the keyboard.
+namespace yomibento.overlay
+
+/// `First` is the one most people want, `Bad` ends something, `Row` stands on a row that is a button's colour itself.
+@derive(Copy, Eq)
+pub enum Role { First, Other, Row, Bad }
+
+pub struct Button { pub act: Act, pub icon: Icon, pub role: Role = .Other }
+
+/// How high every button is, how large the drawing on it, and the room between two.
+pub const BUTTON: i64 = 32
+priv const DRAWING: i64 = 18
+pub const ASIDE: i64 = 8
+
+pub fn Page.round(mut g: Page, v: View, x: i64, y: i64, b: Button) {
+    let size = g.p(BUTTON)
+    let near = v.is_near(b.act) && !v.menu
+    let ink = if b.role == .First { g.c.on_primary } else if b.role == .Bad { g.c.bad } else { g.c.ink }
+    let fill = match b.role {
+        .First => if near { faint(g.c.primary, g.c.on_primary, 12) } else { g.c.primary }
+        .Row => if near { g.c.line } else { g.c.panel }
+        _ => if near { g.c.line } else { g.c.card }
+    }
+    g.circle(x, y, fill, if b.role == .First { fill } else if near { if b.role == .Bad { g.c.bad } else { g.c.rim } } else { g.c.line }, 1)
+    g.icon(x + (size - g.p(DRAWING)) / 2, y + (size - g.p(DRAWING)) / 2, g.p(DRAWING), b.icon, ink, fill)
+    g.scene.hits.push(Hit { x, y, w: size, h: size, act: b.act })
+}
+
+/// A button's place with its edge.
+pub fn Page.circle(mut g: Page, x: i64, y: i64, fill: u32, edge: u32, thick: i64) {
+    let size = g.p(BUTTON)
+    let thin = std.num.max(g.p(thick), 1)
+    g.fill(x, y, size, size, size, edge)
+    g.fill(x + thin, y + thin, size - thin * 2, size - thin * 2, size, fill)
+}
+
+/// How wide these are side by side.
+pub fn Page.rounds_wide(g: Page, n: u64) -> i64 { if n == 0 { 0 } else { g.p(BUTTON) * n.to_i64() + g.p(ASIDE) * (n.to_i64() - 1) } }
+
+pub fn Page.rounds(mut g: Page, v: View, x: i64, y: i64, all: Vec<Button>) {
+    let at = x
+    for b in all {
+        g.round(v, at, y, b)
+        at += g.p(BUTTON + ASIDE)
+    }
+}
+
+/// A button in words, `label` written "English  日本語": the Japanese on it, and under it what that means. In one language
+/// only, nothing is under it.
+pub struct Worded { pub label: str, pub act: Act, pub icon: Option<Icon> = .None, pub role: Role = .Other }
+
+priv const UNDER_IT: i64 = 21
+
+priv fn Page.worded_size(g: Page, mut fonts: Fonts, b: Worded) -> (i64, i64, i64) needs { Letters } {
+    let (first, other) = halves(g.say(b.label))
+    let own = fonts.width(first, g.size(if other.is_empty() { 15 } else { 17 })) + g.p(32) + if b.icon.is_some() { g.p(DRAWING + 4) } else { 0 }
+    let slot = std.num.max(own, fonts.width(other, g.size(13)))
+    (own, slot, if other.is_empty() { g.p(BUTTON) } else { g.p(BUTTON + UNDER_IT) })
+}
+
+/// How wide and how high these are side by side.
+pub fn Page.words_wide(g: Page, mut fonts: Fonts, all: Vec<Worded>) -> (i64, i64) needs { Letters } {
+    let (wide, high): (i64, i64) = (0 - g.p(ASIDE), 0)
+    for b in all {
+        let (_, slot, h) = g.worded_size(mut fonts, b)
+        wide += slot + g.p(ASIDE)
+        high = std.num.max(high, h)
+    }
+    (wide, high)
+}
+
+/// Draws them from `x` on; another row where `right` is passed. Answers how high that was.
+pub fn Page.words(mut g: Page, v: View, mut fonts: Fonts, x: i64, y: i64, right: i64, all: Vec<Worded>) -> i64 needs { Letters } {
+    let at = x
+    let top = y
+    let high: i64 = 0
+    for b in all {
+        let (own, slot, tall) = g.worded_size(mut fonts, b)
+        if at > x && at + slot > right { at = x; top += high + g.p(ASIDE); high = 0 }
+        high = std.num.max(high, tall)
+        let (first, other) = halves(g.say(b.label))
+        let px = g.size(if other.is_empty() { 15 } else { 17 })
+        let h = g.p(BUTTON)
+        let left = at + (slot - own) / 2
+        let near = v.is_near(b.act)
+        let fill = if b.role == .First { g.c.primary } else if near { g.c.line } else { g.c.card }
+        let ink = if b.role == .First { g.c.on_primary } else { g.c.ink }
+        let thin = std.num.max(g.p(1), 1)
+        g.fill(left, top, own, h, h / 2, if b.role == .First { fill } else if near { g.c.rim } else { g.c.line })
+        if b.role != .First { g.fill(left + thin, top + thin, own - thin * 2, h - thin * 2, h / 2 - thin, fill) }
+        let text = left + g.p(16)
+        if b.icon is .Some(icon) {
+            g.icon(left + g.p(12), top + (h - g.p(DRAWING)) / 2, g.p(DRAWING), icon, ink, fill)
+            text = left + g.p(12 + DRAWING + 6)
+        }
+        g.text(text, top + g.p(if other.is_empty() { 21 } else { 22 }), px, ink, first)
+        if !other.is_empty() { g.text(at + (slot - fonts.width(other, g.size(13))) / 2, top + h + g.p(16), g.size(13), g.c.soft, other) }
+        g.scene.hits.push(Hit { x: at, y: top, w: slot, h: tall, act: b.act })
+        at += slot + g.p(ASIDE)
+    }
+    top + high - y
+}
+
+/// What a button with nothing but a drawing on it is called, written "English  日本語"; empty for those that say it.
+pub fn told(v: View, act: Act) -> str {
+    let text = match act {
+        .Settings => "Settings  設定"
+        .Study => "Open Study  勉強"
+        .Off => "Quit Ukiwa  終了"
+        .Close => "Close  閉じる"
+        .Menu => "Menu  メニュー"
+        .Recapture => "Read again  読み直す"
+        .SayLine => "Listen  読み上げ"
+        .Copy => "Copy  コピー"
+        .Less => "A line less  行を減らす"
+        .More => "A line more  行を増やす"
+        .Up => "Text before  前の文"
+        .Down => "Next text  次の文"
+        .Others => "All the texts  一覧"
+        .Translate => "Translation  翻訳"
+        .Report => "Report a problem  報告"
+        .Whole => "Read the whole screen  全画面"
+        .Undo => "Undo  元に戻す"
+        .Back => "Back  戻る"
+        .Done => "Done  完了"
+        .Key(_) => "Change  変更"
+        .NoOpen(_) => "Never open here  開かない"
+        .PauseIn(i) => if i < v.programs.len() && v.programs[i].lock == .Guard { "Never pauses (anti-cheat)  一時停止しない" } else { "Pause here  一時停止する" }
+        _ => ""
+    }
+    text.clone()
+}
+
+/// That name on a small label, `room` wide at the most.
+pub fn label(v: View, mut fonts: Fonts, scale: f64, act: Act) -> Option<Scene> needs { Letters } {
+    // What the menu and the list hold is in words.
+    if v.menu || v.others { return .None }
+    let name = told(v, act)
+    if name.is_empty() { return .None }
+    let g = probe(v, scale)
+    let (first, other) = halves(g.say(name))
+    let (big, small) = (g.size(14), g.size(13))
+    let (pad, h) = (g.p(10), g.p(28))
+    let w = pad * 2 + fonts.width(first, big) + g.p(6) + fonts.width(other, small)
+    let thin = std.num.max(g.p(1), 1)
+    g.fill(0, 0, w, h, g.p(10), g.c.rim)
+    g.fill(thin, thin, w - thin * 2, h - thin * 2, g.p(10) - thin, g.c.panel)
+    g.text(pad, g.p(19), big, g.c.ink, first)
+    g.text(pad + fonts.width(first, big) + g.p(6), g.p(19), small, g.c.soft, other)
+    g.scene.width = w
+    g.scene.height = h
+    .Some(move g.scene)
+}
+
+/// Where a label stands: past the sheet's edge over or under it, or next to the button itself.
+@derive(Copy, Eq)
+pub enum Side { Over, Under, Above, Below, Left, Right }
+
+/// The places for the label of this button on a sheet, the best one first. Clear of the sheet, so that nothing on it is
+/// covered; in a list in the same row. `up`: the strip stands over the text and its buttons are at its bottom.
+pub fn sides(v: View, act: Act, button: Area, sheet: Area, up: bool) -> Vec<Side> {
+    if act is .NoOpen(_) || act is .PauseIn(_) { return [.Left, .Above] }
+    if act is .Key(_) && v.settings { return [.Right, .Above] }
+    // A page is too tall for its other edge.
+    if v.settings { return if button.y * 2 > sheet.y * 2 + sheet.h { [.Under, .Above] } else { [.Over, .Below] } }
+    if act == .Translate { return if up { [.Over, .Under] } else { [.Under, .Over] } }
+    if v.phase == .Notice || v.phase == .Failed { return [.Over, .Under] }
+    if (button.y + button.h / 2 - sheet.y) * 2 > sheet.h { [.Under, .Over] } else { [.Over, .Under] }
+}
+
+/// The corner of a label `w` by `h`: on the first side that is on the monitor and clear of `others`.
+pub fn label_at(sides: Vec<Side>, monitor: Area, sheet: Area, button: Area, w: i32, h: i32, gap: i32, others: Vec<Area>) -> (i32, i32) {
+    let first: Option<(i32, i32)> = .None
+    for s in sides {
+        let left = std.num.max(sheet.x + gap, monitor.x + gap)
+        let right = std.num.max(std.num.min(sheet.x + sheet.w - gap, monitor.x + monitor.w - gap) - w, left)
+        let x = if s == .Left { button.x - gap - w } else if s == .Right { button.x + button.w + gap } else { std.num.clamp(button.x + button.w / 2 - w / 2, left, right) }
+        let y = match s { .Left | .Right => button.y + (button.h - h) / 2, .Over => sheet.y - gap - h, .Under => sheet.y + sheet.h + gap, .Above => button.y - gap - h, .Below => button.y + button.h + gap }
+        if first.is_none() { first = .Some((x, y)) }
+        let fits = y >= monitor.y && y + h <= monitor.y + monitor.h && (s != .Left || x >= sheet.x + gap * 2) && (s != .Right || x + w <= sheet.x + sheet.w - gap * 2)
+        for o in others { if x < o.x + o.w && o.x < x + w && y < o.y + o.h && o.y < y + h { fits = false } }
+        if fits { return (x, y) }
+    }
+    first ?? (button.x, button.y)
+}

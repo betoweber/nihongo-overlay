@@ -7,6 +7,7 @@ pub shareable extern service Native {
     fn open() -> i32 = "yomibento_shell_open"
     fn monitors(mut out: [u8]) -> i64 = "yomibento_shell_monitors"
     fn front(mut out: [u8]) -> i64 = "yomibento_shell_front"
+    fn programs(mut out: [u8]) -> i64 = "yomibento_shell_programs"
     fn details(pid: u32, mut out: [u8]) -> i64 = "yomibento_shell_details"
     fn aim(monitor: std.ffi.CStr) = "yomibento_shell_aim"
     fn show(x: i32, y: i32, w: i32, h: i32, @ptr pixels: [u32]) = "yomibento_shell_show"

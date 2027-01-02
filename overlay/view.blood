@@ -7,7 +7,7 @@ pub enum Phase { Notice, Reading, Shown, Failed }
 @derive(Copy, Eq)
 pub enum Act {
     Word(u64), Save, Say, SayLine, Copy, SayRung(u64), Rung(u64), Page(u64), Kanji, Meanings, Translate, Others, Block(u64), Menu, Study, Off, Close, Recapture,
-    Settings, Language(u64), Reading(u64), Translation(u64), Theme(u64), Size(u64), Ground(u64), Freeze, Key(u64), Startup, Done,
+    Settings, Language(u64), Reading(u64), Translation(u64), Theme(u64), Size(u64), Ground(u64), Key(u64), Startup, Done,
     /// The text before or after this one on the screen.
     Up, Down,
     /// Whether the strip is kept where it is, or opens by the text each time.
@@ -21,21 +21,20 @@ pub enum Act {
     /// Read all of the screen and not only the window in front.
     Whole,
     /// Whether this game is paused while the strip is open.
-    Pause(bool)
+    /// The page of what never happens in which program, and back from it to the settings; whether the strip never opens in
+    /// one of them, and whether that one is never paused.
+    Programs, Back, NoOpen(u64), PauseIn(u64),
+    /// The same two for the program being read, and the first one taken back.
+    Never, Undo
 }
 
 /// What a notice asks about the shortcut: the new one is offered, or somebody else has the one we want.
 @derive(Copy, Eq)
 pub enum Ask { Nothing, Offer, Taken }
 
-/// Whether the game in front is paused while the strip is open. `Ask`: nobody said yet, so it is not.
-/// `Nothing`: it cannot be, or the settings say that none is.
-@derive(Copy, Eq)
-pub enum Pausing { Nothing, Ask, Yes, No }
-
 /// What a click asks the program to do beyond redrawing. `Keep` is for changed settings, `Listen` for
 /// the keys of a new shortcut.
-pub enum Effect { Redraw, Close, Recapture, Study, Off, Settings, Keep, Listen, Startup, Analyze(str), Save { entry: i64, word: str }, Say(str), Copy(str), Report, Switch, Whole, Pause(bool), Pin(bool) }
+pub enum Effect { Redraw, Close, Recapture, Study, Off, Settings, Keep, Listen, Startup, Analyze(str), Save { entry: i64, word: str }, Say(str), Copy(str), Report, Switch, Whole, Pin(bool), Programs, Never, Undo, NoOpen(u64), PauseIn(u64) }
 
 /// Who has the mouse, where a game holds it for itself: the strip with the keys, the strip the keys alone, the game again
 /// or, where neither can be taken, still. `Free`: no game holds it.
@@ -49,7 +48,6 @@ pub struct View {
     pub ask: Ask = .Nothing
     /// Whether only the window in front was read, and there is more on the screen.
     pub partly: bool = false
-    pub pausing: Pausing = .Nothing
     pub blocks: Vec<str> = []
     pub block: u64 = 0
     /// The blocks' numbers from the top of the screen to its bottom; empty when theirs is that order.
@@ -98,6 +96,14 @@ pub struct View {
     /// The settings in use, and whether their page is what the strip shows.
     pub prefs: Settings = Settings {}
     pub settings: bool = false
+    /// Whether the settings show what was chosen for each program, those programs, and for how many something was.
+    pub listing: bool = false
+    pub programs: Vec<Listed> = []
+    pub decided: u64 = 0
+    /// The program being read, where it can be told from others.
+    pub here: Option<Listed>
+    /// The program that has just gone on the list, which the notice is about.
+    pub excluded: str = ""
     pub keys: Keys = .Ours
     /// The shortcut as whoever listens for it has it; empty for none, or one we cannot name.
     pub key: str = ""
@@ -114,7 +120,7 @@ pub struct View {
 }
 
 pub fn View.new() -> View {
-    View { line: .None, turned: .None, over: .None, near: .None, stop: .None, picked: .None, listening: .None, sounding: .None, saved: Set.new(), known: Set.new() }
+    View { line: .None, turned: .None, over: .None, near: .None, stop: .None, picked: .None, listening: .None, sounding: .None, here: .None, saved: Set.new(), known: Set.new() }
 }
 
 pub fn View.show_message(mut v: View, phase: Phase, message: str) {
@@ -431,7 +437,6 @@ priv fn View.done(mut v: View, act: Act) -> Effect {
         .Report => return .Report
         .Switch => return .Switch
         .Whole => return .Whole
-        .Pause(yes) => return .Pause(yes)
         .Off => return .Off
         .Close => return .Close
         .Recapture => return .Recapture
@@ -445,17 +450,23 @@ priv fn View.done(mut v: View, act: Act) -> Effect {
             v.prefs.theme = all[i].id.clone()
             return .Keep
         }
-        .Freeze => {
-            v.prefs.freeze = !v.prefs.freeze
-            return .Keep
-        }
         .Startup => return .Startup
         .Key(which) => {
             v.listening = .Some(which)
             return .Listen
         }
+        .Programs => return .Programs
+        .Back => {
+            v.listing = false
+            return .Settings
+        }
+        .NoOpen(i) => { if i < v.programs.len() { return .NoOpen(i) } }
+        .PauseIn(i) => { if i < v.programs.len() && v.programs[i].lock == .Nothing { return .PauseIn(i) } }
+        .Never => return .Never
+        .Undo => return .Undo
         .Done => {
             v.settings = false
+            v.listing = false
             // Back to the line, or away when the page was opened on its own.
             if v.phase == .Notice || v.phase == .Failed { return .Close }
         }

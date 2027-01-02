@@ -10,6 +10,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 - **How much of the game shows through the strip** is yours to choose, in the strip's settings (背景): a bar from solid to a little see-through, with a sample beside it. Letters, lines and buttons are always solid.
 - **Keep the strip where you want it:** ここに固定 in its ⋯ menu. From then on it opens there, and the same menu sets it free again.
+- **Two choices for each game or program** (アプリ別 in the strip's settings):
+  - **Open here:** yes, unless you say otherwise. Where you turn it off, also with このアプリを除外 in the ⋯ menu, the shortcut does nothing: no picture is taken and no window opens.
+  - **Pause here:** no, unless you say otherwise. Where you turn it on, the game stands still while the strip is open.
+  - You can choose before the strip ever opened in a game, from the programs that are open, and change it at any time. A choice also holds when the same game is started in another way.
+  - Games in which a known anti-cheat was found are never paused, and the page says so. Still, an anti-cheat may take a program over the game for something else, and neither choice promises that it will not.
 - **The strip works in games that hold the mouse (Linux).** Some games, often those played with the mouse or through Proton, keep the mouse for themselves, and the strip could be read but not clicked. Now, in those games only:
   - While the strip is open, the mouse and the keyboard are the strip's. The game hears neither, so you do not shoot or move by accident.
   - A click beside the strip gives both back to the game. The strip stays to be read, and the shortcut brings you back to it. **Esc** closes it.
@@ -19,6 +24,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Changed
 
+- **No game is paused unless you turned it on for that game.** The strip does not ask any more, and the one switch for all games is gone. If it was on, the games you said yes to are still paused and no others. If it was off, none is.
+- **Buttons in the strip, its notices and its settings are a drawing alone.** Rest the mouse on one, or reach it with the keyboard, and its name appears in Japanese with the translation under it.
 - **A lighter strip.** Words have no boxes any more, only their coloured line, and the one you point at or choose stands out. The buttons are together under the text, and the menu and the list of texts open beside the strip and not over it.
 - **The translation has a button of its own, あ→A,** always in the same place, which shows whether it is on. Opening the translation moves nothing of what is already there.
 - **A shorter card.** The steps of a verb are in squares, one for each letter, so that you see what changes from one to the next. A verb with more than three steps shows them one at a time. The kanji one by one (漢字), the other meanings (意味) and the other words it may be (別の語) have a button each and are closed until you want them.

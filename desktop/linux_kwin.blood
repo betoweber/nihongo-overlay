@@ -23,15 +23,25 @@ if (w) {
 }
 "#
 
+/// After it, where the programs that are open are wanted too.
+priv const LIST: str = r#"
+all.forEach(function (b) { if (b.normalWindow) out.push(["open", b.pid, clean(b.resourceClass), clean(b.caption)].join("\t")); });
+"#
+
+pub fn kwin_desk() -> Desk needs { Desktop } fails { Unavailable } { kwin_report(SCRIPT)? }
+
+/// The same with every open window.
+pub fn kwin_list() -> Desk needs { Desktop } fails { Unavailable } { kwin_report("$SCRIPT$LIST")? }
+
 /// Loads a small script into KWin, has it report once, and takes it out again.
-pub fn kwin_desk() -> Desk needs { Desktop } fails { Unavailable } {
+priv fn kwin_report(what: str) -> Desk needs { Desktop } fails { Unavailable } {
     let c = connect()?
     defer disconnect(c)
     let dir = runtime_dir()?
     let plugin = "yomibento-${Posix.getpid()}-${std.sys.Clock.now()}"
     let path = "$dir/$plugin.js"
     let name = if DBus.own_name(c) is .Some(n) { n.to_str() ?? "" } else { "" }
-    let script = SCRIPT.clone()
+    let script = what.clone()
     script.push("callDBus(\"$name\", \"/yomibento\", \"yomibento.Desktop\", \"report\", out.join(\"\\n\"));\n")
     try { std.sys.write_text(path, script)? } catch { std.sys.IoError { .. } => fail unavailable("Nothing can be written in XDG_RUNTIME_DIR.") }
     let text = ""

@@ -284,6 +284,17 @@ int64_t yomibento_shell_monitors(char *out, size_t size) {
 }
 void yomibento_shell_aim(const char *monitor) { @autoreleasepool { aimed = find(monitor); } }
 
+int64_t yomibento_shell_programs(char *out, size_t size) {
+    @autoreleasepool {
+        NSMutableString *all = [NSMutableString string];
+        for (NSRunningApplication *app in NSWorkspace.sharedWorkspace.runningApplications) {
+            if (app.activationPolicy != NSApplicationActivationPolicyRegular || app.processIdentifier == getpid()) continue;
+            [all appendFormat:@"%d\t\t0\t%@\t0 0 0 0\t%@\n", app.processIdentifier, app.executableURL.path ?: @"", app.localizedName ?: @""];
+        }
+        return put(out, size, all.UTF8String);
+    }
+}
+
 int64_t yomibento_shell_front(char *out, size_t size) {
     @autoreleasepool {
         NSRunningApplication *app = NSWorkspace.sharedWorkspace.frontmostApplication;
@@ -310,8 +321,8 @@ int64_t yomibento_shell_front(char *out, size_t size) {
         }
         if (list) CFRelease(list);
         NSString *name = app.executableURL.path ?: @"";
-        return put(out, size, [NSString stringWithFormat:@"%d\t%@\t%d\t%@\t%d %d %d %d", app.processIdentifier, name_of(on), covers, name,
-                         (int)(at.origin.x * 10000), (int)(at.origin.y * 10000), (int)(at.size.width * 10000), (int)(at.size.height * 10000)].UTF8String);
+        return put(out, size, [NSString stringWithFormat:@"%d\t%@\t%d\t%@\t%d %d %d %d\t%@", app.processIdentifier, name_of(on), covers, name,
+                         (int)(at.origin.x * 10000), (int)(at.origin.y * 10000), (int)(at.size.width * 10000), (int)(at.size.height * 10000), app.localizedName ?: @""].UTF8String);
     }
 }
 

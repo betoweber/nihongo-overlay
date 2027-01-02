@@ -207,6 +207,27 @@ test "an AppImage and a Flatpak stay the same program" {
     assert id_of("/app/bin/game", ["game"], "/", ["FLATPAK_ID=org.a.One"]) != id_of("/app/bin/game", ["game"], "/", ["FLATPAK_ID=org.a.Two"])
 }
 
+test "a game is the same one however it was started, where something must never happen in it" {
+    let steam = "steam 252950|/home/a/.local/share/Steam/steamapps/compatdata/252950/pfx|Z:\\home\\a\\.local\\share\\Steam\\steamapps\\common\\rocketleague\\Binaries\\Win64\\RocketLeague.exe"
+    assert may_be_same(steam, "/home/a/.steam/steam/steamapps/common/rocketleague/Binaries/Win64/RocketLeague.exe")
+    assert may_be_same(steam, "D:\\Games\\RocketLeague\\Binaries\\Win64\\RocketLeague.exe")
+    assert may_be_same("/usr/bin/supertux2", "org.supertux|/app/bin/supertux2")
+    assert may_be_same("/roms/a.sfc|/usr/bin/retroarch", "steam 9|/mnt/roms/A.sfc|/opt/RetroArch.AppImage/retroarch")
+    // Two games with one name for their files, of one emulator and of one runtime.
+    assert !may_be_same("/games/one/Game.exe", "/games/two/Game.exe")
+    assert !may_be_same("/roms/a.sfc|/usr/bin/retroarch", "/roms/b.sfc|/usr/bin/retroarch")
+    assert !may_be_same("/one/a.jar|/usr/bin/java", "/two/b.jar|/usr/bin/java")
+    assert !may_be_same("/usr/bin/game", "/opt/game")
+    assert !may_be_same("/usr/bin/one", "/usr/bin/two") && may_be_same("/usr/bin/game", "/usr/bin/game")
+}
+
+test "a program without a name is called after its folder or its file" {
+    assert name_in("steam 7|/p|Z:\\s\\steamapps\\common\\A Game of Mine\\bin\\x64\\g.exe") == "A Game of Mine"
+    assert name_in("/games/one/Game.exe") == "one" && name_in("C:\\ffxiv\\ffxiv_dx11.exe") == "ffxiv_dx11"
+    assert name_in("/roms/Some Tale.sfc|/usr/bin/retroarch") == "Some Tale.sfc" && name_in("/usr/bin/game") == "game"
+    assert never_stops("/usr/lib/firefox/firefox") && never_stops("C:\\Steam\\steam.exe") && !never_stops("/games/one/Game.exe")
+}
+
 test "a guard against cheating is seen beside the game" {
     provide { std.sys.Host } {
         try {
@@ -224,4 +245,15 @@ test "a guard against cheating is seen beside the game" {
             assert !other.is_guarded()
         } catch { std.sys.IoError { .. } => assert false }
     }
+}
+
+test "a game goes by its window's name, and a browser by its file" {
+    assert name_of("FINAL FANTASY XIV", "C:\\ffxiv\\ffxiv_dx11.exe", "") == "FINAL FANTASY XIV"
+    assert name_of("My bank", "/usr/lib/firefox/firefox", "firefox") == "firefox"
+    assert name_of("", "/opt/game/Game.EXE", "") == "Game"
+}
+
+test "the open windows that KWin reports" {
+    let d = parse_report("screen\tDP-1\t0\t0\t1920\t1080\t1\t1\nopen\t77\tgame\tA Game\nopen\t-1\tx\t")?
+    assert d.open.len() == 2 && d.open[0].pid == 77 && d.open[0].title == "A Game" && d.open[1].pid == 0
 }

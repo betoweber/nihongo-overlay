@@ -72,6 +72,10 @@ pub struct App {
     pub game: Game
     /// What the game in front is known by, if it may be paused at all.
     pub playing: Option<str>
+    /// The program this reading is of, if it can be told from others.
+    pub over: Option<Known>
+    /// The programs that had a window when their page was opened.
+    pub opened: Vec<Known> = []
     pub quit: bool = false
     pub debounce: Debounce
     /// Which shortcuts are ours: 0 reads, 1 toggles.
@@ -89,6 +93,10 @@ pub struct App {
     pub anim_canvas: Option<Canvas>
     /// When the text was copied, while the button shows it; 0 otherwise.
     pub copied_at: u64 = 0
+    /// When the name of what is under the mouse is to be shown, whether it is, and when the last one went; 0 otherwise.
+    pub named_at: u64 = 0
+    pub named: bool = false
+    pub unnamed: u64 = 0
     /// When a loudspeaker was pressed, while its waves come and go; 0 otherwise.
     pub said_at: u64 = 0
 }
@@ -245,7 +253,7 @@ pub fn App.draw(mut a: App) needs { Host } {
         let at = pop_at(a.monitor, sheet, up ?? true, p.width.to_i32(), p.height.to_i32(), middle, (8.0 * a.scale + 0.5).to_i32())
         open = .Some(Sheet { height: p.height, scene: move p, x: at.x.to_i64(), y: at.y.to_i64() })
     }
-    let whole = board(Sheet { scene: move scene, x: a.x.to_i64(), y: a.y.to_i64(), height, scroll }, move picked, move open)
+    let whole = a.with_name(board(Sheet { scene: move scene, x: a.x.to_i64(), y: a.y.to_i64(), height, scroll }, move picked, move open), up ?? true)
     let canvas = whole.paint(mut a.fonts, a.scale, a.stage.see_through(), a.view.chosen(), theme_of(a.view.prefs.theme).colors)
     a.board = .Some(move whole)
     // Only where the edge that stays has moved: a strip that grows away from it does not.
@@ -279,6 +287,37 @@ pub fn App.draw(mut a: App) needs { Host } {
         a.marked = .None
         a.stage.unmark()
     }
+}
+
+/// The board with the name of the button that the mouse has rested on or the keyboard has chosen.
+priv fn App.with_name(mut a: App, move b: Board, up: bool) -> Board needs { Host } {
+    let .Some(act) = a.view.near else { return move b }
+    if !a.named && !a.view.by_key { return move b }
+    let .Some(h) = b.text.scene.place_of(act, b.text.scroll, b.text.height) else { return move b }
+    if h.1 != 0 { return move b }
+    let .Some(s) = label(a.view, mut a.fonts, a.scale, act) else { return move b }
+    let sheet = Area { x: a.x, y: a.y, w: b.text.scene.width.to_i32(), h: b.text.height.to_i32() }
+    let button = Area { x: a.x + h.0.x.to_i32(), y: a.y + h.0.y.to_i32(), w: h.0.w.to_i32(), h: h.0.h.to_i32() }
+    let (dx, dy) = (a.x - b.text.x.to_i32(), a.y - b.text.y.to_i32())
+    let others: Vec<Area> = []
+    for o in [b.card.clone(), b.pop.clone()] { if o is .Some(c) { others.push(Area { x: c.x.to_i32() + dx, y: c.y.to_i32() + dy, w: c.scene.width.to_i32(), h: c.height.to_i32() }) } }
+    let at = label_at(sides(a.view, act, button, sheet, up), a.monitor, sheet, button, s.width.to_i32(), s.height.to_i32(), (6.0 * a.scale + 0.5).to_i32(), others)
+    b.labelled(Sheet { height: s.height, scene: move s, x: (at.0 - dx).to_i64(), y: (at.1 - dy).to_i64() })
+}
+
+/// How long the mouse rests on a button before its name is shown, and how long after one name the next comes at once.
+priv const NAMED_AFTER: u64 = 350_000_000
+priv const NAMED_ON: u64 = 300_000_000
+
+/// The mouse came to another button, or to none.
+priv fn App.name_later(mut a: App) needs { Host } {
+    let now = std.sys.Clock.now()
+    let was = a.named
+    a.named = false
+    a.named_at = 0
+    if a.view.near is .Some(act) && !told(a.view, act).is_empty() {
+        if was || now < a.unnamed + NAMED_ON { a.named = true } else { a.named_at = now + NAMED_AFTER }
+    } else if was { a.unnamed = now }
 }
 
 /// Where the text's sheet is on the canvas that is shown.
@@ -431,6 +470,8 @@ priv fn App.put_back(mut a: App) needs { Host } {
 /// Takes the strip off the screen and gives its memory back.
 pub fn App.hide(mut a: App) needs { Host } {
     a.look = false
+    a.named = false
+    a.named_at = 0
     a.stage.give_back(true)
     a.view.hands = .Free
     a.anim_start = 0
@@ -481,8 +522,6 @@ pub fn App.close(mut a: App) needs { Host } {
     a.was = .None
     if a.view.phase == .Shown {
         let _ = tell_introduction(a.data, "closed")
-        // No answer is a no. The menu still has it.
-        if a.view.pausing == .Ask && a.playing is .Some(id) { let _ = keep_pause(a.data, id, false) }
     }
     a.until = 0
     a.hide()
@@ -515,24 +554,27 @@ priv fn App.add_to_inbox(a: App, record: str) -> bool needs { Host } {
 }
 
 /// A new picture of the screen, read by the worker. `again` is from a button of the open strip, which stays where it is.
-pub fn App.read(mut a: App, again: bool) needs { Host } { a.read_after(again, .None) }
+pub fn App.read(mut a: App, again: bool) needs { Host } { a.read_after(again, .None, .None) }
 
-/// The same, where the strip closes if the text on the screen still is `was`.
-priv fn App.read_after(mut a: App, again: bool, was: Option<str>) needs { Host } {
-    if !again { a.whole = false }
+/// The same, where the strip closes if the text on the screen still is `was`. `found` is what is in front, if that was
+/// asked already.
+priv fn App.read_after(mut a: App, again: bool, was: Option<str>, found: Option<Target>) needs { Host } {
+    if !again {
+        a.whole = false
+        a.over = .None
+    }
     a.load_settings()
     if !again || was.is_some() { a.hand = pinned_at(a.settings.pinned) }
     let shown = a.stage.is_shown()
-    // Another picture of the same is no answer to the question.
-    if again && was.is_none() && a.view.pausing == .Ask { a.view.pausing = .Nothing }
     a.keep = was.is_some() && a.view.hands == .Game && a.view.phase == .Shown && !a.waiting && !a.view.settings
     a.close()
     a.was = was.clone()
     if a.logged.len() > 1 { a.logged = [a.logged[a.logged.len() - 1].clone()] }
     // The compositor needs a few frames to take the strip off before the picture.
     if shown { std.sys.Clock.sleep(std.time.millis(150)) }
-    let (name, window) = what_to_read()
-    if a.whole { window = .None }
+    let target = if found is .Some(t) { t.clone() } else { what_to_read() }
+    let name = target.monitor.clone()
+    let window: Option<Vec<i64>> = if a.whole || target.part.is_empty() { .None } else { .Some(target.part.clone()) }
     a.aim(name)
     a.put_back()
     if (std.sys.Env.var("YOMIBENTO_WORKER") ?? "").is_empty() && !has_models(a.data) {
@@ -569,16 +611,21 @@ priv fn App.read_after(mut a: App, again: bool, was: Option<str>) needs { Host }
     if a.was.is_none() { a.draw() }
     a.request = std.json.encode(ReadRequest { id: a.id, image: a.image.clone(), width: size.0, height: size.1, left: part[0], top: part[1], wide: part[2], tall: part[3], only: only_text(read_or_empty("${a.data}/intro.wait"), std.sys.Clock.wall().ns / 1_000_000), translate: a.settings.translation != "off" })
     a.ask()
+    // Last, so that the picture need not wait for it.
+    if !again || was.is_some() {
+        a.over = target.program.clone()
+        if a.over.clone() is .Some(p) { keep_seen(a.data, p, now_seconds()) }
+    }
+    a.view.here = a.here()
 }
 
 pub const HELD: str = "The game holds the mouse, so it was not paused."
 
-/// Stops the game, if the settings say so and the person said yes to this one: a game that is played online would lose
-/// its connection. One that holds the mouse would keep the strip from being clicked once stopped: that one only after the
-/// strip has the mouse (`pause_now`).
+/// Stops the game where the person chose that. One that holds the mouse would keep the strip from being clicked once
+/// stopped: that one only after the strip has the mouse (`pause_now`).
 pub fn App.pause(mut a: App) needs { Host } {
-    a.view.pausing = .Nothing
-    a.playing = if a.settings.freeze { game_in_front() } else { .None }
+    a.playing = if any_pause(a.data) { game_in_front() } else { .None }
+    if a.playing.clone() is .Some(id) && !may_pause(a.data, id) { a.playing = .None }
     if a.playing.is_none() || a.stage.pointer_held() { return }
     a.pause_now(true)
 }
@@ -586,27 +633,8 @@ pub fn App.pause(mut a: App) needs { Host } {
 /// The same once it is known whether the strip can be used: `can` the mouse, so that the game may stop.
 pub fn App.pause_now(mut a: App, can: bool) needs { Host } {
     let .Some(id) = a.playing.clone() else { return }
-    match may_pause(a.data, id) {
-        .None => a.view.pausing = if can { .Ask } else { .Nothing }
-        .Some(false) => a.view.pausing = .No
-        .Some(true) => {
-            a.view.pausing = .Yes
-            if can { a.game.freeze(id) } else { a.view.note = HELD }
-        }
-    }
-}
-
-/// The answer to whether this game is paused, which counts from now on.
-priv fn App.decide(mut a: App, yes: bool) needs { Host } {
-    let .Some(id) = a.playing.clone() else { return }
-    if !keep_pause(a.data, id, yes) {
-        a.view.note = "The answer could not be saved. Is the disk full?"
-        return
-    }
-    a.view.pausing = if yes { .Yes } else { .No }
-    if !yes { a.game.resume() }
-    else if a.view.hands != .Strip && a.stage.pointer_held() { a.view.note = HELD }
-    else { a.game.freeze(id) }
+    a.playing = .None
+    if can { a.game.freeze(id) } else { a.view.note = HELD }
 }
 
 priv fn has_models(data: str) -> bool needs { Host } {
@@ -686,11 +714,18 @@ pub fn App.command(mut a: App, command: str) needs { Host } {
                 return
             }
             let open = a.was.is_some() || a.stage.is_shown() && a.view.phase != .Notice
-            if command == "read" || !open { a.read(false) }
+            // Asked before anything else is done: where the shortcut does nothing, not even a picture is taken.
+            let reads = command == "read" || !open
+            let front: Option<Target> = if reads || any_off(a.data) { .Some(what_to_read()) } else { .None }
+            if front is .Some(t) && t.program.clone() is .Some(p) && is_off(a.data, p.id) {
+                if open { a.close() }
+                return
+            }
+            if reads { a.read_after(false, .None, front) }
             // Pressed once more before it was done, or over something else than a text.
             else if a.was.is_some() || a.view.settings || a.view.phase == .Reading || a.view.phase == .Failed && !a.view.is_nothing() { a.close() }
             // The game may say something new by now.
-            else { a.read_after(true, .Some(if a.view.blocks.is_empty() { "" } else { a.view.blocks[0].clone() })) }
+            else { a.read_after(true, .Some(if a.view.blocks.is_empty() { "" } else { a.view.blocks[0].clone() }), .None) }
         }
         "quit" => a.quit = true
         "hello" => { a.load_settings(); a.notice("Ukiwa is already running.", true, 10) }
@@ -729,6 +764,8 @@ priv fn App.click(mut a: App, x: i64, y: i64) needs { Host } {
 /// Does what this button or word does, however it was pressed.
 pub fn App.press(mut a: App, act: Act) needs { Host } {
     let .Some(b) = a.board else { return }
+    a.named = false
+    a.named_at = 0
     if act is .Word(_) || act is .Page(_) { a.card_scroll = 0 }
     // They open at the end of what scrolls.
     if act == .Kanji && !a.view.kanji { a.card_scroll = 1_000_000 }
@@ -745,10 +782,6 @@ pub fn App.press(mut a: App, act: Act) needs { Host } {
         .Whole => {
             a.whole = true
             a.read(true)
-        }
-        .Pause(yes) => {
-            a.decide(yes)
-            a.draw()
         }
         .Off => a.quit = true
         .Study => {
@@ -782,6 +815,44 @@ pub fn App.press(mut a: App, act: Act) needs { Host } {
             a.draw()
         }
         .Settings => a.open_settings()
+        .Programs => {
+            a.scroll = 0
+            a.view.problem = ""
+            a.opened = open_programs()
+            a.view.programs = grouped(programs_seen(a.data), a.opened)
+            a.view.listing = true
+            a.draw()
+        }
+        .NoOpen(i) => {
+            let p = a.view.programs[i].clone()
+            a.view.problem = if decide(a.data, p.id, p.name, .Off(!p.off)) { "" } else { NOT_KEPT }
+            a.chosen()
+            a.draw()
+        }
+        .PauseIn(i) => {
+            let p = a.view.programs[i].clone()
+            a.view.problem = if decide(a.data, p.id, p.name, .Pause(!p.pause)) { "" } else { NOT_KEPT }
+            a.chosen()
+            a.draw()
+        }
+        .Never => {
+            let .Some(p) = a.over.clone() else { return }
+            if !decide(a.data, p.id, p.name, .Off(true)) {
+                a.view.note = NOT_KEPT
+                a.draw()
+                return
+            }
+            a.close()
+            a.aim(target_monitor())
+            a.view.show_message(.Notice, "")
+            a.view.excluded = p.name.clone()
+            a.until = std.sys.Clock.now() + 8 * SECOND
+            a.draw()
+        }
+        .Undo => {
+            if a.over.clone() is .Some(p) { let _ = decide(a.data, p.id, p.name, .Off(false)) }
+            a.close()
+        }
         .Keep => {
             a.keep_settings()
             a.draw()
@@ -835,19 +906,34 @@ priv fn App.open_settings(mut a: App) needs { Host } {
     a.view.key = if a.listens == .Desktop { a.keeper.key() ?? "" } else { a.settings.read_key.clone() }
     a.view.starts = starts_by_itself()
     a.view.problem = ""
+    a.view.decided = how_many(programs_seen(a.data))
     a.view.settings = true
     a.look = a.look || a.view.hands == .Free
     a.draw()
 }
 
+priv const NOT_KEPT: str = "The answer could not be saved. Is the disk full?"
+
+priv fn App.here(a: App) -> Option<Listed> needs { Host } {
+    if a.over.clone() is .Some(p) { .Some(known_as(programs_seen(a.data), p, .Open)) } else { .None }
+}
+
+/// Shows what was chosen for a program, and does it at once for the one being read. None changes its place on the page,
+/// where the mouse is.
+priv fn App.chosen(mut a: App) needs { Host } {
+    let known = programs_seen(a.data)
+    for i in 0..a.view.programs.len() {
+        a.view.programs[i].off = off_in(known, a.view.programs[i].id)
+        a.view.programs[i].pause = pause_in(known, a.view.programs[i].id)
+    }
+    a.view.here = a.here()
+    // Nobody who just turned it off expects the game to stay still.
+    if a.over.clone() is .Some(p) && !pause_in(known, p.id) { a.game.resume() }
+}
+
 /// Uses and saves what the settings page says now.
 priv fn App.keep_settings(mut a: App) needs { Host } {
     a.view.problem = if save_settings(a.data, a.settings, a.view.prefs, now_ms()) { "" } else { "The settings could not be saved. Is the disk full?" }
-    // Nobody who just turned it off expects the game to stay still.
-    if a.settings.freeze && !a.view.prefs.freeze {
-        a.game.resume()
-        a.view.pausing = .Nothing
-    }
     let before = a.settings.clone()
     a.settings = a.view.prefs.clone()
     if before.size != a.settings.size {
@@ -973,7 +1059,7 @@ priv fn App.report(mut a: App) needs { Host } {
     let line = a.view.line.clone() ?? Line {}
     a.hide()
     std.sys.Clock.sleep(std.time.millis(150))
-    let (name, part) = target_window()
+    let Target { monitor: name, part, .. } = target_window()
     let image = "${runtime_dir()}/yomibento-report-${now_ms()}.rgba"
     let record = ReportRecord { at: now_seconds(), text: line.text.clone(), translation: line.translation.clone() }
     match capture(name, image) {
@@ -1098,6 +1184,7 @@ priv fn App.hover(mut a: App, under: Option<Act>) needs { Host } {
     a.view.near = if a.view.over.is_some() || a.view.stop.is_some() { .None } else { under }
     a.view.by_key = false
     let same = if near is .Some(x) { a.view.near is .Some(y) && x == y } else { a.view.near.is_none() }
+    if !same { a.name_later() }
     if same && word == (a.view.over ?? NO_WORD) && stop == (a.view.stop ?? NO_WORD) { return }
     if a.stage.is_shown() { a.draw() }
 }
@@ -1115,6 +1202,10 @@ pub fn App.patience(a: App) -> i32 needs { Host } {
     if a.copied_at != 0 {
         let past = std.sys.Clock.now() - a.copied_at
         return if past < TICK_NS || past >= TICK_STAYS { 16 } else { std.num.min((TICK_STAYS - past) / 1_000_000 + 1, 1000).to_i64().to_i32() }
+    }
+    if a.named_at != 0 {
+        let now = std.sys.Clock.now()
+        return if now >= a.named_at { 1 } else { ((a.named_at - now) / 1_000_000 + 1).to_i64().to_i32() }
     }
     if a.look || a.stage.is_leaving() || a.stage.is_turning() { return 16 }
     if a.was.is_some() && !a.stage.is_shown() { return 200 }
@@ -1199,6 +1290,11 @@ pub fn App.tick(mut a: App) needs { Host } {
     if a.copied_at != 0 && a.anim_start == 0 { a.step_tick(now) }
     if a.anim_start != 0 { a.step_anim(now) }
     a.game.check()
+    if a.named_at != 0 && now >= a.named_at {
+        a.named_at = 0
+        a.named = a.stage.is_shown()
+        if a.named { a.draw() }
+    }
     if a.until != 0 && now >= a.until { a.close() }
     if a.listen_until != 0 && now >= a.listen_until {
         a.stop_listening()

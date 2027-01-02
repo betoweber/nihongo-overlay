@@ -69,6 +69,22 @@ pub fn active_window() -> Option<Window> needs { Desktop } fails { Unavailable }
     move window
 }
 
+/// The windows that are open. Outside KDE, Wayland tells only of the X windows, which most games are.
+pub fn open_windows() -> Vec<Open> needs { Desktop } fails { Unavailable } {
+    let out: Vec<Open> = []
+    let claimed: Vec<u32> = []
+    if X.open() is .Some(x) {
+        for (w, pid) in x.open_windows() {
+            out.push(w.clone())
+            claimed.push(pid)
+        }
+        x.close()
+    }
+    // KWin knows all of them, but of an X window only what that says of itself.
+    if current_session() == .KdeWayland { for w in kwin_list()?.open { if !claimed.contains(w.pid) { out.push(w.clone()) } } }
+    out
+}
+
 /// Writes a monitor's pixels to `path` as RGBA without gaps, readable by this user
 /// alone, and answers their size. An empty name means the monitor with the window in front.
 pub fn capture_rgba(monitor: str, path: str) -> Size needs { Desktop } fails { Unavailable } {

@@ -5,9 +5,9 @@ GitHub's releases, a package made for this (release.yml), and goes on as it. Onl
 the checksum GitHub gives, and never an older one: who has the password can ask for nothing else.
 
 The package has Study alone. The dictionary, the voice and Python stay those of the server's image, so the new version is first
-asked whether they are enough for it (`python -m yomibento check`). When they are not, the image has to be built again.
+asked whether they are enough for it (`python -m ukiwa check`). When they are not, the image has to be built again.
 
-In YOMIBENTO_PROGRAM:  <version>/   what was downloaded; the newest one runs, unless the image is newer
+In UKIWA_PROGRAM:  <version>/   what was downloaded; the newest one runs, unless the image is newer
                        starting     "<version> <times>" while it has not answered yet: after three times the image runs instead
                        failed       the version that did not work here
 """
@@ -30,7 +30,7 @@ from pathlib import Path
 from . import config, speech, update
 
 # Set in deploy/Dockerfile. Without it the online copy only changes when somebody replaces it.
-PROGRAM = Path(os.environ["YOMIBENTO_PROGRAM"]) if os.environ.get("YOMIBENTO_PROGRAM") else None
+PROGRAM = Path(os.environ["UKIWA_PROGRAM"]) if os.environ.get("UKIWA_PROGRAM") else None
 PACKAGE = "Ukiwa-online.tar.gz"
 LARGEST = 60_000_000
 AGAIN = 15 * 60  # seconds until a download that went wrong is tried again
@@ -67,7 +67,7 @@ def enter():
     config.write(PROGRAM / "starting", f"{version} {times + 1}")
     signal.signal(signal.SIGTERM, signal.SIG_DFL)
     os.chdir(PROGRAM / version)
-    os.execv(sys.executable, [sys.executable, "-m", "yomibento", "host"])
+    os.execv(sys.executable, [sys.executable, "-m", "ukiwa", "host"])
 
 
 def check(voice):
@@ -110,7 +110,7 @@ class Follower:
                 archive.extractall(folder, filter="data")
             if (folder / "packaging/version.txt").read_text("utf-8").split() != [version]:
                 raise ValueError("another version is in the package")
-            ran = subprocess.run([sys.executable, "-m", "yomibento", "check"] + ["voice"] * speech.has_model(), cwd=folder,
+            ran = subprocess.run([sys.executable, "-m", "ukiwa", "check"] + ["voice"] * speech.has_model(), cwd=folder,
                                  stdin=subprocess.DEVNULL, capture_output=True, text=True, errors="replace", timeout=120)
             if ran.returncode:
                 print("update:", (ran.stdout + ran.stderr)[-2000:], flush=True)
@@ -132,7 +132,7 @@ class Follower:
     @staticmethod
     def _download(version):
         def get(url, most):
-            request = urllib.request.Request(url, headers={"User-Agent": "yomibento"})
+            request = urllib.request.Request(url, headers={"User-Agent": "ukiwa"})
             with urllib.request.urlopen(request, timeout=60, context=config.trust()) as answer:
                 return answer.read(most + 1)
         release = json.loads(get(update.SOURCE.replace("/latest", "/tags/v" + version), 5_000_000))

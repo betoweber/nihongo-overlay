@@ -1,4 +1,4 @@
-namespace yomibento.desktop
+namespace ukiwa.desktop
 
 pub shareable extern service Posix {
     fn getpid() -> i32 = "getpid";

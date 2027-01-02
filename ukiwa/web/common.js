@@ -56,7 +56,7 @@ export async function api(path, body, method) {
   let r;
   try {
     r = await fetch("/api/" + path, body || method
-      ? { method: method || "POST", headers: { "X-Yomibento": "1", "Content-Type": "application/json" }, body: JSON.stringify(body || {}) } : {});
+      ? { method: method || "POST", headers: { "X-Ukiwa": "1", "Content-Type": "application/json" }, body: JSON.stringify(body || {}) } : {});
   } catch {
     throw new Error(t(LOST));
   }

@@ -1,5 +1,5 @@
 /// Where the strip goes so that the game's own text stays readable. No host access.
-namespace yomibento.overlay
+namespace ukiwa.overlay
 
 /// The edge of the strip that stays put for one reading: its bottom when `up` (it grows upwards),
 /// its top otherwise. `room` is the tallest it may be.
@@ -198,5 +198,5 @@ pub fn on_screen(found: [i64], width: u64, height: u64, monitor: Area) -> Option
 /// another program holds the key, needs it set up by hand.
 pub fn welcome(own: bool, wayland: bool, grabbed: bool, key: str) -> str {
     if !key.is_empty() && (own || !wayland && grabbed) { "Ukiwa is running. Press ${spaced(key)} to capture Japanese text on screen." }
-    else { "Ukiwa is running. In your system's keyboard settings, bind the command “yomibento toggle” to a key." }
+    else { "Ukiwa is running. In your system's keyboard settings, bind the command “ukiwa toggle” to a key." }
 }

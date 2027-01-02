@@ -1,5 +1,5 @@
 /// Groups the lines on a screen into blocks and puts the likely dialogue first.
-namespace yomibento.reader
+namespace ukiwa.reader
 
 @derive(Copy)
 pub struct Rect { pub left: i64, pub top: i64, pub right: i64, pub bottom: i64 }

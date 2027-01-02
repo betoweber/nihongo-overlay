@@ -26,9 +26,9 @@ VERSION = (HERE / "version.txt").read_text().strip()
 PYTHON = "https://github.com/astral-sh/python-build-standalone/releases/download/20261215/cpython-3.13.18%2B20261215-"
 SYSTEM = {
     "linux": ("x86_64-unknown-linux-gnu", "ff74eb4cbfedf13968cb04545b4626bbcd1c05bf976f7dbaa625cb5143ef44b7", "bin/python3",
-              ["yomibento", "libyomibento_ct2.so"], "Ukiwa-x86_64.AppImage"),
+              ["ukiwa", "libukiwa_ct2.so"], "Ukiwa-x86_64.AppImage"),
     "win32": ("x86_64-pc-windows-msvc", "8eeb270d51cc9cd544cb6c314719f170b251859b61016ec7915494d016ef5932", "python.exe",
-              ["yomibento.exe", "yomibento_ct2.dll"], "Ukiwa-Setup-x86_64.exe"),
+              ["ukiwa.exe", "ukiwa_ct2.dll"], "Ukiwa-Setup-x86_64.exe"),
     "darwin": ("aarch64-apple-darwin", "d48c41b0e03bb060c3a87e18b00e4b1947671fb0286fa6c9066e1637f40c82c8", "bin/python3",
                ["Ukiwa.app"], "Ukiwa-macos-arm64-app.tar.gz"),
 }
@@ -76,7 +76,7 @@ def fill(folder):
                  "packaging/appimage.py", "packaging/homebrew.sh", "packaging/icon.png", "third_party/jisho/core/tools/pack_ipadic.py"):
         (folder / name).parent.mkdir(parents=True, exist_ok=True)
         shutil.copy(ROOT / name, folder / name)
-    shutil.copytree(ROOT / "yomibento", folder / "yomibento", ignore=shutil.ignore_patterns("__pycache__"))
+    shutil.copytree(ROOT / "ukiwa", folder / "ukiwa", ignore=shutil.ignore_patterns("__pycache__"))
     notices = ("NOTICES.md", "shots/NOTICE.md", "shots/LICENSE", "jisho/LICENSE", "jisho/LICENSE-APACHE-2.0.txt")
     (folder / "NOTICES").write_text("\n".join((ROOT / "third_party" / name).read_text("utf-8") for name in notices), "utf-8")
     (folder / "dist").mkdir()
@@ -84,7 +84,7 @@ def fill(folder):
         copy = shutil.copytree if (DIST / name).is_dir() else shutil.copy2
         copy(DIST / name, folder / "dist" / name)
     # Nothing we need was dropped.
-    subprocess.run([folder / "python" / SYSTEM[sys.platform][2], "-B", "-c", "import install, fsrs, certifi, sqlite3, ssl, venv, yomibento.server"
+    subprocess.run([folder / "python" / SYSTEM[sys.platform][2], "-B", "-c", "import install, fsrs, certifi, sqlite3, ssl, venv, ukiwa.server"
                     + (", tkinter" if sys.platform == "linux" else "")], cwd=folder, check=True)
     # Tells one build from another, so that opening a newer AppImage updates.
     mark = hashlib.sha256()
@@ -95,12 +95,12 @@ def fill(folder):
 
 def appimage(folder, out):
     (folder / "AppRun").write_text('#!/bin/sh\nunset PYTHONHOME PYTHONPATH\nhere=$(dirname "$(readlink -f "$0")")\n'
-                                   'exec "$here/yomibento/python/bin/python3" -B "$here/yomibento/packaging/appimage.py" "$@"\n')
+                                   'exec "$here/ukiwa/python/bin/python3" -B "$here/ukiwa/packaging/appimage.py" "$@"\n')
     (folder / "AppRun").chmod(0o755)
-    (folder / "yomibento.desktop").write_text("[Desktop Entry]\nType=Application\nName=Ukiwa\nExec=yomibento\nIcon=yomibento\n"
+    (folder / "yomibento.desktop").write_text("[Desktop Entry]\nType=Application\nName=Ukiwa\nExec=ukiwa\nIcon=ukiwa\n"
                                               "Comment=Read the Japanese on your screen\nCategories=Education;\n")
-    shutil.copyfile(HERE / "icon.png", folder / "yomibento.png")
-    (folder / ".DirIcon").symlink_to("yomibento.png")
+    shutil.copyfile(HERE / "icon.png", folder / "ukiwa.png")
+    (folder / ".DirIcon").symlink_to("ukiwa.png")
     runtime, squash = DIST / "runtime", DIST / "app.squashfs"
     models.fetch(RUNTIME[0], runtime, RUNTIME[1])
     squash.unlink(missing_ok=True)
@@ -112,19 +112,19 @@ def appimage(folder, out):
 
 def setup(folder, out):
     makensis = shutil.which("makensis") or Path(os.environ["PROGRAMFILES(X86)"]) / "NSIS/makensis.exe"
-    subprocess.run([makensis, "-V2", "-INPUTCHARSET", "UTF8", f"-DBUNDLE={folder / 'yomibento'}", f"-DVERSION={VERSION}", f"-DOUT={out}",
+    subprocess.run([makensis, "-V2", "-INPUTCHARSET", "UTF8", f"-DBUNDLE={folder / 'ukiwa'}", f"-DVERSION={VERSION}", f"-DOUT={out}",
                     HERE / "windows.nsi"], check=True)
 
 
 def archive(folder, out):
-    subprocess.run(["tar", "-czf", out, "-C", folder, "yomibento"], check=True, env=os.environ | {"COPYFILE_DISABLE": "1"})
+    subprocess.run(["tar", "-czf", out, "-C", folder, "ukiwa"], check=True, env=os.environ | {"COPYFILE_DISABLE": "1"})
 
 
 def main():
     folder = DIST / "package"
     shutil.rmtree(folder, ignore_errors=True)
-    (folder / "yomibento").mkdir(parents=True)
-    fill(folder / "yomibento")
+    (folder / "ukiwa").mkdir(parents=True)
+    fill(folder / "ukiwa")
     out = DIST / SYSTEM[sys.platform][4]
     {"linux": appimage, "win32": setup, "darwin": archive}[sys.platform](folder, out)
     shutil.rmtree(folder)

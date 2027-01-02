@@ -1,6 +1,6 @@
 /// The strip's window and the X events. Xlib declarations, window attributes, event offsets,
 /// monitors and key grabs are adapted from Bloodshot (MIT, eduardozf): see third_party/shots/.
-namespace yomibento.overlay
+namespace ukiwa.overlay
 
 @derive(Copy) @repr(transparent) pub struct Display { priv raw: u64 }
 
@@ -69,12 +69,12 @@ pub shareable extern service Xcb {
 }
 
 pub shareable extern service XCallbacks {
-    @c_symbol("yomibento_x_error") fn on_error() -> std.ffi.CFn<u64>
+    @c_symbol("ukiwa_x_error") fn on_error() -> std.ffi.CFn<u64>
 }
 
 /// Xlib's default handler ends the process. A key another program already holds, or a window that
 /// just vanished, is ordinary here.
-@c_fn("yomibento_x_error")
+@c_fn("ukiwa_x_error")
 pub fn on_x_error(_display: u64, _event: u64) -> i32 { 0 }
 
 pub const KEY_PRESS: u8 = 2

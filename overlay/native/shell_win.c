@@ -132,12 +132,12 @@ static LRESULT CALLBACK on_message(HWND w, UINT m, WPARAM a, LPARAM b) {
         return TRUE;
     }
     case WORKER: tell("worker"); return 0;
-    case WM_ENDSESSION: if (a) yomibento_shell_thaw(); return 0;
+    case WM_ENDSESSION: if (a) ukiwa_shell_thaw(); return 0;
     }
     return DefWindowProcW(w, m, a, b);
 }
 
-int32_t yomibento_shell_tell(const char *command) {
+int32_t ukiwa_shell_tell(const char *command) {
     HWND w = FindWindowW(CLASS, 0);
     if (!w) return 0;
     COPYDATASTRUCT d = {0x4E48, (DWORD)strlen(command), (void *)command};
@@ -146,7 +146,7 @@ int32_t yomibento_shell_tell(const char *command) {
     return SendMessageTimeoutW(w, WM_COPYDATA, 0, (LPARAM)&d, SMTO_ABORTIFHUNG, 2000, &answer) && answer;
 }
 
-int32_t yomibento_shell_open(void) {
+int32_t ukiwa_shell_open(void) {
     only = CreateMutexW(0, TRUE, L"Local\\Yomibento");
     if (!only || GetLastError() == ERROR_ALREADY_EXISTS) return 0;
     /* Real pixels on every monitor. */
@@ -166,7 +166,7 @@ int32_t yomibento_shell_open(void) {
     return window != 0;
 }
 
-int64_t yomibento_shell_wait(int32_t ms, char *out, size_t size) {
+int64_t ukiwa_shell_wait(int32_t ms, char *out, size_t size) {
     DWORD until = GetTickCount() + (DWORD)ms;
     for (;;) {
         MSG m;
@@ -215,7 +215,7 @@ static int find(const char *name) {
     return 0;
 }
 
-int64_t yomibento_shell_monitors(char *out, size_t size) {
+int64_t ukiwa_shell_monitors(char *out, size_t size) {
     char all[SCREENS * 96] = "";
     look();
     for (int i = 0; i < screen_count; i++) {
@@ -226,7 +226,7 @@ int64_t yomibento_shell_monitors(char *out, size_t size) {
     return put(out, size, all);
 }
 
-void yomibento_shell_aim(const char *monitor) {
+void ukiwa_shell_aim(const char *monitor) {
     look();
     aimed = find(monitor);
 }
@@ -265,13 +265,13 @@ static BOOL CALLBACK on_program(HWND w, LPARAM p) {
     all->at += (size_t)n;
     return TRUE;
 }
-int64_t yomibento_shell_programs(char *out, size_t size) {
+int64_t ukiwa_shell_programs(char *out, size_t size) {
     Lines all = {out, size, 0};
     EnumWindows(on_program, (LPARAM)&all);
     return (int64_t)all.at;
 }
 
-int64_t yomibento_shell_front(char *out, size_t size) {
+int64_t ukiwa_shell_front(char *out, size_t size) {
     HWND w = GetForegroundWindow();
     if (!w || w == window) return 0;
     DWORD pid = 0;
@@ -296,7 +296,7 @@ int64_t yomibento_shell_front(char *out, size_t size) {
     return put(out, size, line);
 }
 
-int64_t yomibento_shell_details(uint32_t pid, char *out, size_t size) {
+int64_t ukiwa_shell_details(uint32_t pid, char *out, size_t size) {
     typedef LONG(NTAPI *Ask)(HANDLE, int, void *, ULONG, ULONG *);
     Ask ask = (Ask)(void *)GetProcAddress(GetModuleHandleW(L"ntdll"), "NtQueryInformationProcess");
     HANDLE p = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid);
@@ -345,17 +345,17 @@ static void show(HWND which, int32_t x, int32_t y, int32_t w, int32_t h, const u
     }
     DeleteDC(dc);
 }
-void yomibento_shell_show(int32_t x, int32_t y, int32_t w, int32_t h, const uint32_t *pixels) { show(window, x, y, w, h, pixels); }
-void yomibento_shell_move(int32_t x, int32_t y) {
+void ukiwa_shell_show(int32_t x, int32_t y, int32_t w, int32_t h, const uint32_t *pixels) { show(window, x, y, w, h, pixels); }
+void ukiwa_shell_move(int32_t x, int32_t y) {
     if (aimed < screen_count) SetWindowPos(window, HWND_TOPMOST, screens[aimed].at.left + x, screens[aimed].at.top + y, 0, 0, SWP_NOSIZE | SWP_NOACTIVATE);
 }
-void yomibento_shell_hide(void) { ShowWindow(window, SW_HIDE); }
-void yomibento_shell_mark(int32_t x, int32_t y, int32_t w, int32_t h, const uint32_t *pixels) {
+void ukiwa_shell_hide(void) { ShowWindow(window, SW_HIDE); }
+void ukiwa_shell_mark(int32_t x, int32_t y, int32_t w, int32_t h, const uint32_t *pixels) {
     if (w <= 0) { ShowWindow(marker, SW_HIDE); return; }
     show(marker, x, y, w, h, pixels);
     SetWindowPos(marker, window, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
 }
-void yomibento_shell_pointing(int32_t on) {
+void ukiwa_shell_pointing(int32_t on) {
     if (pointing == on) return;
     pointing = on;
     SetCursor(on ? hand : arrow);
@@ -363,7 +363,7 @@ void yomibento_shell_pointing(int32_t on) {
 
 /* Shortcuts */
 
-int32_t yomibento_shell_grab(int32_t which, uint32_t mods, const char *key) {
+int32_t ukiwa_shell_grab(int32_t which, uint32_t mods, const char *key) {
     UINT m = 0x4000 /* no repeat */, k = 0;
     if (mods & 1) m |= MOD_SHIFT;
     if (mods & 4) m |= MOD_CONTROL;
@@ -375,20 +375,20 @@ int32_t yomibento_shell_grab(int32_t which, uint32_t mods, const char *key) {
     else if (!key[1] && ((key[0] >= '0' && key[0] <= '9') || (key[0] >= 'A' && key[0] <= 'Z'))) k = key[0];
     return k && RegisterHotKey(window, which, m, k);
 }
-void yomibento_shell_ungrab(int32_t which) { UnregisterHotKey(window, which); }
-int32_t yomibento_shell_take_keys(void) {
+void ukiwa_shell_ungrab(int32_t which) { UnregisterHotKey(window, which); }
+int32_t ukiwa_shell_take_keys(void) {
     going = 0;
     before = GetForegroundWindow();
     if (!hook) hook = SetWindowsHookExW(WH_KEYBOARD_LL, on_key, GetModuleHandleW(0), 0);
     return hook != 0;
 }
-void yomibento_shell_ignore_keys(void) {
+void ukiwa_shell_ignore_keys(void) {
     if (hook && memchr(kept, 1, sizeof kept)) going = 1;
     else unhook();
 }
 
 /* A game keeps the pointer in a cage smaller than the desktop (1), or hides it (2). */
-int32_t yomibento_shell_pointer_held(void) {
+int32_t ukiwa_shell_pointer_held(void) {
     CURSORINFO c;
     c.cbSize = sizeof c;
     int hidden = GetCursorInfo(&c) && (!c.flags || !c.hCursor) ? 2 : 0;
@@ -418,7 +418,7 @@ static void blank_bars(uint32_t *p, RECT r) {
         }
 }
 
-int32_t yomibento_shell_capture(const char *monitor, const char *path, uint32_t *width, uint32_t *height, char *why, size_t size) {
+int32_t ukiwa_shell_capture(const char *monitor, const char *path, uint32_t *width, uint32_t *height, char *why, size_t size) {
     look();
     snprintf(why, size, "The screen could not be captured.");
     if (!screen_count) return 0;
@@ -472,7 +472,7 @@ static int use_font(const wchar_t *name, uint32_t size) {
     /* Windows quietly gives another font for one it lacks. */
     return GetTextFaceW(pen, LF_FACESIZE, got) && !lstrcmpiW(got, name);
 }
-int32_t yomibento_shell_font(void) {
+int32_t ukiwa_shell_font(void) {
     static const wchar_t *const names[] = {L"Yu Gothic UI", L"Yu Gothic", L"Meiryo UI", L"Meiryo", L"BIZ UDPGothic", L"MS UI Gothic", L"MS Gothic", L"Noto Sans CJK JP", L"Noto Sans JP"};
     if (font) return 1;
     for (size_t i = 0; i < sizeof names / sizeof *names; i++) {
@@ -482,22 +482,22 @@ int32_t yomibento_shell_font(void) {
             return 1;
         }
     }
-    yomibento_shell_font_free();
+    ukiwa_shell_font_free();
     return 0;
 }
-void yomibento_shell_font_free(void) {
+void ukiwa_shell_font_free(void) {
     if (pen) DeleteDC(pen);
     if (font) DeleteObject(font);
     pen = 0;
     font = 0;
     font_size = 0;
 }
-int32_t yomibento_shell_glyph(uint32_t code, uint32_t size, int32_t n[5], uint8_t *alpha, size_t room) {
+int32_t ukiwa_shell_glyph(uint32_t code, uint32_t size, int32_t n[5], uint8_t *alpha, size_t room) {
     static const MAT2 same = {{0, 1}, {0, 0}, {0, 0}, {0, 1}};
     GLYPHMETRICS g;
     memset(n, 0, 5 * sizeof *n);
     /* GetGlyphOutline knows one UTF-16 unit. */
-    if (code > 0xFFFF || !yomibento_shell_font() || (font_size != size && !use_font(face, size))) return 0;
+    if (code > 0xFFFF || !ukiwa_shell_font() || (font_size != size && !use_font(face, size))) return 0;
     DWORD need = GetGlyphOutlineW(pen, code, GGO_GRAY8_BITMAP, &g, 0, 0, &same);
     if (need == GDI_ERROR) return 0;
     n[4] = g.gmCellIncX;
@@ -582,10 +582,10 @@ static DWORD WINAPI listen_to_worker(void *unused) {
     }
 }
 
-int32_t yomibento_shell_worker_start(const char *command) {
+int32_t ukiwa_shell_worker_start(const char *command) {
     wchar_t line[2048], given[1024];
     HANDLE in = 0, out = 0;
-    yomibento_shell_worker_stop();
+    ukiwa_shell_worker_stop();
     if (command[0]) _snwprintf(line, 4096, L"cmd.exe /d /s /c \"%ls\"", wide(command, given, 1024));
     else myself(L"worker", line, 2048);
     line[2047] = 0;
@@ -599,11 +599,11 @@ int32_t yomibento_shell_worker_start(const char *command) {
     listener = CreateThread(0, 0, listen_to_worker, 0, 0, 0);
     return 1;
 }
-int32_t yomibento_shell_worker_write(const uint8_t *data, size_t size) {
+int32_t ukiwa_shell_worker_write(const uint8_t *data, size_t size) {
     DWORD wrote = 0;
     return to_worker && WriteFile(to_worker, data, (DWORD)size, &wrote, 0) && wrote == size;
 }
-int64_t yomibento_shell_worker_read(uint8_t *out, size_t size) {
+int64_t ukiwa_shell_worker_read(uint8_t *out, size_t size) {
     if (!listener) return -1;
     EnterCriticalSection(&inbox.lock);
     size_t n = inbox.size < size ? inbox.size : size;
@@ -616,10 +616,10 @@ int64_t yomibento_shell_worker_read(uint8_t *out, size_t size) {
     inbox.told = inbox.size || (n && inbox.gone);
     if (inbox.told) PostMessageW(window, WORKER, 0, 0);
     LeaveCriticalSection(&inbox.lock);
-    if (answer < 0) yomibento_shell_worker_stop();
+    if (answer < 0) ukiwa_shell_worker_stop();
     return answer;
 }
-void yomibento_shell_worker_stop(void) {
+void ukiwa_shell_worker_stop(void) {
     shut(&to_worker);
     if (worker && WaitForSingleObject(worker, 0) != WAIT_OBJECT_0) TerminateProcess(worker, 1);
     if (listener) {
@@ -644,7 +644,7 @@ static LONG on_process(const char *what, HANDLE p) {
     OnProcess f = (OnProcess)(void *)GetProcAddress(GetModuleHandleW(L"ntdll"), what);
     return f ? f(p) : -1;
 }
-int32_t yomibento_shell_freeze(uint32_t pid) {
+int32_t ukiwa_shell_freeze(uint32_t pid) {
     wchar_t line[1200], more[32];
     HANDLE in = 0;
     if (held) return 1;
@@ -661,11 +661,11 @@ int32_t yomibento_shell_freeze(uint32_t pid) {
     held_until = GetTickCount() + LIMIT_MS;
     return 1;
 }
-int32_t yomibento_shell_frozen(void) {
-    if (held && ((LONG)(GetTickCount() - held_until) >= 0 || WaitForSingleObject(guard, 0) == WAIT_OBJECT_0)) yomibento_shell_thaw();
+int32_t ukiwa_shell_frozen(void) {
+    if (held && ((LONG)(GetTickCount() - held_until) >= 0 || WaitForSingleObject(guard, 0) == WAIT_OBJECT_0)) ukiwa_shell_thaw();
     return held != 0;
 }
-void yomibento_shell_thaw(void) {
+void ukiwa_shell_thaw(void) {
     DWORD n;
     if (!held) return;
     on_process("NtResumeProcess", held);
@@ -673,7 +673,7 @@ void yomibento_shell_thaw(void) {
     if (leash) WriteFile(leash, "x", 1, &n, 0);
     shut(&leash), shut(&guard), shut(&held);
 }
-int32_t yomibento_shell_guard(uint32_t pid) {
+int32_t ukiwa_shell_guard(uint32_t pid) {
     HANDLE p = OpenProcess(PROCESS_SUSPEND_RESUME, FALSE, pid), in = GetStdHandle(STD_INPUT_HANDLE);
     DWORD until = GetTickCount() + LIMIT_MS + 5000, there = 0;
     if (!p) return 1;
@@ -687,7 +687,7 @@ int32_t yomibento_shell_guard(uint32_t pid) {
 
 /* Files and other programs */
 
-int32_t yomibento_shell_append(const char *path, const uint8_t *data, size_t size) {
+int32_t ukiwa_shell_append(const char *path, const uint8_t *data, size_t size) {
     wchar_t name[1024];
     /* Study takes the file away by renaming it, so it may do that while we write. */
     HANDLE f = CreateFileW(wide(path, name, 1024), GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, 0, OPEN_ALWAYS, 0, 0);
@@ -700,24 +700,24 @@ int32_t yomibento_shell_append(const char *path, const uint8_t *data, size_t siz
     CloseHandle(f);
     return ok;
 }
-int32_t yomibento_shell_open_study(void) {
+int32_t ukiwa_shell_open_study(void) {
     wchar_t link[1024];
     ExpandEnvironmentStringsW(L"%APPDATA%\\Microsoft\\Windows\\Start Menu\\Programs\\Ukiwa Study.lnk", link, 1024);
     return GetFileAttributesW(link) != INVALID_FILE_ATTRIBUTES && (INT_PTR)ShellExecuteW(0, L"open", link, 0, 0, SW_SHOWNORMAL) > 32;
 }
-int32_t yomibento_shell_say(const char *data, const char *text) {
+int32_t ukiwa_shell_say(const char *data, const char *text) {
     wchar_t folder[1024], word[1024], line[4096];
     STARTUPINFOW s = {.cb = sizeof s};
     PROCESS_INFORMATION p = {0};
     /* Read from the screen, so nothing that means something on a command line. */
     if (strpbrk(text, "\"\\\r\n")) return 0;
-    _snwprintf(line, 4096, L"\"%ls\\venv\\Scripts\\pythonw.exe\" -m yomibento say \"%ls\"", wide(data, folder, 1024), wide(text, word, 256));
+    _snwprintf(line, 4096, L"\"%ls\\venv\\Scripts\\pythonw.exe\" -m ukiwa say \"%ls\"", wide(data, folder, 1024), wide(text, word, 256));
     line[2047] = 0;
     if (!CreateProcessW(0, line, 0, 0, FALSE, CREATE_NO_WINDOW, 0, 0, &s, &p)) return 0;
     CloseHandle(p.hThread), CloseHandle(p.hProcess);
     return 1;
 }
-int32_t yomibento_shell_copy(const char *text) {
+int32_t ukiwa_shell_copy(const char *text) {
     int n = MultiByteToWideChar(CP_UTF8, 0, text, -1, 0, 0), open = 0, lines = 0;
     HGLOBAL held;
     wchar_t *given, *at;
@@ -745,7 +745,7 @@ int32_t yomibento_shell_copy(const char *text) {
     if (held && !done) GlobalFree(held);
     return done;
 }
-int32_t yomibento_shell_startup(int32_t on) {
+int32_t ukiwa_shell_startup(int32_t on) {
     static const wchar_t *run = L"Software\\Microsoft\\Windows\\CurrentVersion\\Run";
     /* Where Task Manager notes what it switched off: an odd first byte. */
     static const wchar_t *approved = L"Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\StartupApproved\\Run";
@@ -766,7 +766,7 @@ int32_t yomibento_shell_startup(int32_t on) {
     RegDeleteKeyValueW(HKEY_CURRENT_USER, approved, L"Yomibento");
     return RegSetKeyValueW(HKEY_CURRENT_USER, run, L"Yomibento", REG_SZ, line, (DWORD)((wcslen(line) + 1) * sizeof(wchar_t))) == ERROR_SUCCESS;
 }
-void yomibento_shell_alert(const char *text) {
+void ukiwa_shell_alert(const char *text) {
     wchar_t say[1024];
     MessageBoxW(0, wide(text, say, 1024), L"Ukiwa", MB_OK | MB_ICONINFORMATION);
 }

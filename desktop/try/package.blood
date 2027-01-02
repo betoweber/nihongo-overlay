@@ -1,10 +1,10 @@
 /// A small program to try the desktop package by hand, and what ../try.sh drives. It is not a member of
 /// the workspace; to build it, list "desktop/try" among the members of workspace.blood (or of a copy) and
-/// run `blood build yomibento.desktop.trial.main -o try`.
+/// run `blood build ukiwa.desktop.trial.main -o try`.
 Package {
-    name: "yomibento.desktop.try"
+    name: "ukiwa.desktop.try"
     src: "."
-    entry: "yomibento.desktop.trial.main"
+    entry: "ukiwa.desktop.trial.main"
     ffi: Ffi { symbols: [] }
-    deps: [Dep { name: "yomibento.desktop", allow_ffi: true }]
+    deps: [Dep { name: "ukiwa.desktop", allow_ffi: true }]
 }

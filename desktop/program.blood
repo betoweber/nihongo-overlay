@@ -1,6 +1,6 @@
 /// Which program a process is: the same answer each time it runs, and another one for any other program. What a person
 /// decides about a game is kept under it, so when in doubt two runs are two programs, and never two programs one.
-namespace yomibento.desktop
+namespace ukiwa.desktop
 
 /// What the system tells of a running program.
 pub struct Facts {

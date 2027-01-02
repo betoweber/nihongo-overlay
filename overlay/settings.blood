@@ -1,5 +1,5 @@
 /// The files the overlay shares with Study (see docs/architecture.md).
-namespace yomibento.overlay
+namespace ukiwa.overlay
 
 /// The shortcut of a new installation, and the one until 0.3.0, which stays for those who had it (install.py).
 pub const NEW_KEY: str = "Shift+F8"
@@ -127,7 +127,7 @@ pub fn introduction(text: str, step: str, now_ms: i64) -> Option<str> {
     .Some(move since)
 }
 
-/// The line of the introduction (`LINE` in yomibento/web/intro.js).
+/// The line of the introduction (`LINE` in ukiwa/web/intro.js).
 priv const TEST_LINE: str = "勇者よ、この村を救ってくれないか。"
 
 /// The one text to read: the introduction's line while it goes on, and not the page around it. Otherwise nothing.
@@ -146,7 +146,7 @@ pub fn tell_introduction(data: str, step: str) -> bool needs { Host } {
 @derive(std.Json)
 priv struct Programs { pub programs: Vec<Decided> = [] }
 
-/// `id` is `yomibento.desktop.Program.id`. `pause`: yes where the game is paused while the strip is open; 0.3.0 also
+/// `id` is `ukiwa.desktop.Program.id`. `pause`: yes where the game is paused while the strip is open; 0.3.0 also
 /// wrote a no, which is the same as nothing. `off`: the shortcut does nothing there. `guarded`: a guard against cheating lay beside it, so it is never paused. `seen`: when
 /// the strip was last opened in it, in unix seconds.
 @derive(std.Json)
@@ -167,7 +167,7 @@ pub fn may_pause(data: str, id: str) -> bool needs { std.sys.Fs } { pause_in(pro
 
 pub fn pause_in(all: Vec<Decided>, id: str) -> bool {
     for p in all { if p.id == id && p.pause is .Some(yes) { return yes } }
-    for p in all { if p.pause == .Some(true) && yomibento.desktop.may_be_same(p.id, id) { return true } }
+    for p in all { if p.pause == .Some(true) && ukiwa.desktop.may_be_same(p.id, id) { return true } }
     false
 }
 
@@ -195,7 +195,7 @@ pub fn one_by_one(data: str) needs { Sys, Native, std.sys.Fs } {
 
 /// Whether the shortcut does nothing in it, however it was started.
 pub fn off_in(all: Vec<Decided>, id: str) -> bool {
-    for p in all { if p.off && yomibento.desktop.may_be_same(p.id, id) { return true } }
+    for p in all { if p.off && ukiwa.desktop.may_be_same(p.id, id) { return true } }
     false
 }
 
@@ -219,7 +219,7 @@ pub fn decide(data: str, id: str, name: str, what: Change) -> bool needs { Sys, 
     for old in all {
         if old.id == id { one = old.clone(); continue }
         let p = old.clone()
-        if yomibento.desktop.may_be_same(p.id, id) {
+        if ukiwa.desktop.may_be_same(p.id, id) {
             if what is .Pause(_) { p.pause = .None }
             if what is .Off(_) { p.off = false }
         }
@@ -296,7 +296,7 @@ pub fn settings_from(text: str) -> Settings {
     move s
 }
 
-pub fn data_dir() -> str needs { std.sys.Env } { yomibento.reader.data_dir() }
+pub fn data_dir() -> str needs { std.sys.Env } { ukiwa.reader.data_dir() }
 
 /// The user's private folder, for the socket and the picture; on Linux it lies in memory. Empty without one.
 pub fn runtime_dir() -> str needs { std.sys.Env } {
@@ -370,7 +370,7 @@ pub fn scale_for(dpi: u64, height: i32) -> f64 {
     std.num.clamp(std.num.max(if dpi > 96 { dpi.to_f64() / 96.0 } else { 0.0 }, height.to_f64() / 1080.0), 0.8, 4.0)
 }
 
-/// The names of the pictures of the screen, ours and `yomibento.desktop`'s.
+/// The names of the pictures of the screen, ours and `ukiwa.desktop`'s.
 pub fn picture_of_ours(name: str) -> bool {
-    name.starts_with("yomibento-") && (name.ends_with(".rgba") || name.ends_with(".bmp") || name.ends_with(".shot"))
+    name.starts_with("ukiwa-") && (name.ends_with(".rgba") || name.ends_with(".bmp") || name.ends_with(".shot"))
 }

@@ -1,52 +1,52 @@
 /// Windows and macOS, through native/shell_win.c and native/shell_mac.m. What each call does is in
 /// native/shell.h.
-namespace yomibento.overlay
+namespace ukiwa.overlay
 
 pub shareable extern service Native {
-    fn tell(command: std.ffi.CStr) -> i32 = "yomibento_shell_tell"
-    fn open() -> i32 = "yomibento_shell_open"
-    fn monitors(mut out: [u8]) -> i64 = "yomibento_shell_monitors"
-    fn front(mut out: [u8]) -> i64 = "yomibento_shell_front"
-    fn programs(mut out: [u8]) -> i64 = "yomibento_shell_programs"
-    fn details(pid: u32, mut out: [u8]) -> i64 = "yomibento_shell_details"
-    fn aim(monitor: std.ffi.CStr) = "yomibento_shell_aim"
-    fn show(x: i32, y: i32, w: i32, h: i32, @ptr pixels: [u32]) = "yomibento_shell_show"
-    fn shift(x: i32, y: i32) = "yomibento_shell_move"
-    fn hide() = "yomibento_shell_hide"
-    fn mark(x: i32, y: i32, w: i32, h: i32, @ptr pixels: [u32]) = "yomibento_shell_mark"
-    fn pointing(hand: i32) = "yomibento_shell_pointing"
-    fn grab(which: i32, mods: u32, key: std.ffi.CStr) -> i32 = "yomibento_shell_grab"
-    fn ungrab(which: i32) = "yomibento_shell_ungrab"
-    fn take_keys() -> i32 = "yomibento_shell_take_keys"
-    fn ignore_keys() = "yomibento_shell_ignore_keys"
-    fn pointer_held() -> i32 = "yomibento_shell_pointer_held"
-    fn wait(ms: i32, mut out: [u8]) -> i64 = "yomibento_shell_wait"
-    fn capture(monitor: std.ffi.CStr, path: std.ffi.CStr, mut width: u32, mut height: u32, mut why: [u8]) -> i32 = "yomibento_shell_capture"
-    fn font() -> i32 = "yomibento_shell_font"
-    fn font_free() = "yomibento_shell_font_free"
-    fn glyph(code: u32, size: u32, @ptr mut numbers: [i32], mut alpha: [u8]) -> i32 = "yomibento_shell_glyph"
-    fn worker_start(command: std.ffi.CStr) -> i32 = "yomibento_shell_worker_start"
-    fn worker_write(data: [u8]) -> i32 = "yomibento_shell_worker_write"
-    fn worker_read(mut out: [u8]) -> i64 = "yomibento_shell_worker_read"
-    fn worker_stop() = "yomibento_shell_worker_stop"
-    fn freeze(pid: u32) -> i32 = "yomibento_shell_freeze"
-    fn frozen() -> i32 = "yomibento_shell_frozen"
-    fn thaw() = "yomibento_shell_thaw"
-    fn guard(pid: u32) -> i32 = "yomibento_shell_guard"
-    fn append(path: std.ffi.CStr, data: [u8]) -> i32 = "yomibento_shell_append"
-    fn open_study() -> i32 = "yomibento_shell_open_study"
-    fn say(data: std.ffi.CStr, text: std.ffi.CStr) -> i32 = "yomibento_shell_say"
-    fn copy(text: std.ffi.CStr) -> i32 = "yomibento_shell_copy"
+    fn tell(command: std.ffi.CStr) -> i32 = "ukiwa_shell_tell"
+    fn open() -> i32 = "ukiwa_shell_open"
+    fn monitors(mut out: [u8]) -> i64 = "ukiwa_shell_monitors"
+    fn front(mut out: [u8]) -> i64 = "ukiwa_shell_front"
+    fn programs(mut out: [u8]) -> i64 = "ukiwa_shell_programs"
+    fn details(pid: u32, mut out: [u8]) -> i64 = "ukiwa_shell_details"
+    fn aim(monitor: std.ffi.CStr) = "ukiwa_shell_aim"
+    fn show(x: i32, y: i32, w: i32, h: i32, @ptr pixels: [u32]) = "ukiwa_shell_show"
+    fn shift(x: i32, y: i32) = "ukiwa_shell_move"
+    fn hide() = "ukiwa_shell_hide"
+    fn mark(x: i32, y: i32, w: i32, h: i32, @ptr pixels: [u32]) = "ukiwa_shell_mark"
+    fn pointing(hand: i32) = "ukiwa_shell_pointing"
+    fn grab(which: i32, mods: u32, key: std.ffi.CStr) -> i32 = "ukiwa_shell_grab"
+    fn ungrab(which: i32) = "ukiwa_shell_ungrab"
+    fn take_keys() -> i32 = "ukiwa_shell_take_keys"
+    fn ignore_keys() = "ukiwa_shell_ignore_keys"
+    fn pointer_held() -> i32 = "ukiwa_shell_pointer_held"
+    fn wait(ms: i32, mut out: [u8]) -> i64 = "ukiwa_shell_wait"
+    fn capture(monitor: std.ffi.CStr, path: std.ffi.CStr, mut width: u32, mut height: u32, mut why: [u8]) -> i32 = "ukiwa_shell_capture"
+    fn font() -> i32 = "ukiwa_shell_font"
+    fn font_free() = "ukiwa_shell_font_free"
+    fn glyph(code: u32, size: u32, @ptr mut numbers: [i32], mut alpha: [u8]) -> i32 = "ukiwa_shell_glyph"
+    fn worker_start(command: std.ffi.CStr) -> i32 = "ukiwa_shell_worker_start"
+    fn worker_write(data: [u8]) -> i32 = "ukiwa_shell_worker_write"
+    fn worker_read(mut out: [u8]) -> i64 = "ukiwa_shell_worker_read"
+    fn worker_stop() = "ukiwa_shell_worker_stop"
+    fn freeze(pid: u32) -> i32 = "ukiwa_shell_freeze"
+    fn frozen() -> i32 = "ukiwa_shell_frozen"
+    fn thaw() = "ukiwa_shell_thaw"
+    fn guard(pid: u32) -> i32 = "ukiwa_shell_guard"
+    fn append(path: std.ffi.CStr, data: [u8]) -> i32 = "ukiwa_shell_append"
+    fn open_study() -> i32 = "ukiwa_shell_open_study"
+    fn say(data: std.ffi.CStr, text: std.ffi.CStr) -> i32 = "ukiwa_shell_say"
+    fn copy(text: std.ffi.CStr) -> i32 = "ukiwa_shell_copy"
     /// 1 and 0 switch it on and off and answer whether that worked, -1 answers whether it is on.
-    fn startup(on: i32) -> i32 = "yomibento_shell_startup"
-    fn alert(text: std.ffi.CStr) = "yomibento_shell_alert"
+    fn startup(on: i32) -> i32 = "ukiwa_shell_startup"
+    fn alert(text: std.ffi.CStr) = "ukiwa_shell_alert"
 }
 
 // Every choice between Linux and the others is written `if std.os.target() is .Linux`: the compiler
 // then leaves the other half out, and with it the C functions this system lacks.
 
 /// Everything the program asks of the system, on any of them.
-pub bundle Host = { Xlib, Xcb, XCallbacks, Sys, FreeType, Native, yomibento.desktop.Desktop }
+pub bundle Host = { Xlib, Xcb, XCallbacks, Sys, FreeType, Native, ukiwa.desktop.Desktop }
 /// What drawing text takes.
 pub bundle Letters = { FreeType, Native, std.Unsafe }
 
@@ -83,7 +83,7 @@ pub enum Happening {
     Worker
 }
 
-/// Reads a line of `yomibento_shell_wait`.
+/// Reads a line of `ukiwa_shell_wait`.
 pub fn happening(line: str) -> Option<Happening> {
     let w = line.split(" ")
     let n = [try { std.num.parse_i64(p)? } catch { _ => 0 } for p in w]
@@ -101,7 +101,7 @@ pub fn happening(line: str) -> Option<Happening> {
     }
 }
 
-/// Reads the lines of `yomibento_shell_monitors`.
+/// Reads the lines of `ukiwa_shell_monitors`.
 pub fn monitors_from(text: str) -> Vec<Monitor> {
     let out: Vec<Monitor> = []
     for line in text.split("\n") {

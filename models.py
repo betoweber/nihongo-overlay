@@ -4,7 +4,7 @@ python3 models.py [reading] [library] [translation] [speech]   all four when non
 
 reading      PP-OCRv6, ONNX Runtime and the word model
 library      CTranslate2
-translation  the Sugoi V4 model, made smaller by `yomibento shrink`
+translation  the Sugoi V4 model, made smaller by `ukiwa shrink`
 speech       Kokoro-82M Japanese pronunciation voice (Apache 2.0)
 
 Files that are already there and right are left alone. Every download is checked against its SHA-256.
@@ -26,7 +26,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-from yomibento import config  # noqa: E402  (standard library only)
+from ukiwa import config  # noqa: E402  (standard library only)
 
 WHEELS = "https://files.pythonhosted.org/packages/"
 ORT = "https://github.com/microsoft/onnxruntime/releases/download/v1.32.0/onnxruntime-"
@@ -283,7 +283,7 @@ def main():
     if "library" in wanted:
         libraries(LIBRARY[sys.platform], config.DATA / "lib")
     if "translation" in wanted:
-        translation(config.DATA, os.environ.get("YOMIBENTO_OVERLAY") or str(config.OVERLAY))
+        translation(config.DATA, os.environ.get("UKIWA_OVERLAY") or str(config.OVERLAY))
     if "speech" in wanted:
         speech(config.DATA)
 

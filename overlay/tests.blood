@@ -1,4 +1,4 @@
-namespace yomibento.overlay
+namespace ukiwa.overlay
 
 priv fn word(surface: str, romaji: str) -> Word {
     Word { surface: surface.clone(), kana: "", romaji: romaji.clone(), entries: [], kanji: [], parts: [] }
@@ -130,7 +130,7 @@ test "settings keep their defaults for what is missing or broken" {
     let s = settings_from(r#"{"reading":"kana","extra":1}"#)
     assert s.reading == "kana" && s.translation == "show" && s.read_key == "Shift+F8" && !s.offered
     assert settings_from("{oops").reading == "romaji"
-    // The three that Study asks for with its levels (yomibento/startup.py).
+    // The three that Study asks for with its levels (ukiwa/startup.py).
     for (name, value) in [("reading", "kana"), ("translation", "off"), ("size", "large"), ("ground", "100")] {
         assert with_setting(Settings {}, name, value) is .Some(s) && s.pinned.is_empty()
         for wrong in ["", "neon"] { assert with_setting(Settings {}, name, wrong).is_none() }
@@ -249,8 +249,8 @@ test "the text's place in the picture becomes a place on the monitor" {
 test "the start notice names a key only where one will work" {
     assert welcome(true, true, false, "Shift+F8").contains("Press Shift + F8")
     assert welcome(false, false, true, "Ctrl+Alt+J").contains("Press")
-    assert welcome(false, false, false, "Ctrl+Alt+J").contains("bind the command “yomibento toggle”")
-    assert welcome(false, true, true, "Ctrl+Alt+J").contains("bind the command “yomibento toggle”")
+    assert welcome(false, false, false, "Ctrl+Alt+J").contains("bind the command “ukiwa toggle”")
+    assert welcome(false, true, true, "Ctrl+Alt+J").contains("bind the command “ukiwa toggle”")
 }
 
 test "a picked word opens a card of its own, and the text stays as it is" {
@@ -324,7 +324,7 @@ test "a failed save takes the mark back, and a new line drops the warning" {
 }
 
 test "only our pictures are cleared at start" {
-    assert picture_of_ours("yomibento-3.rgba") && picture_of_ours("yomibento-812.bmp")
+    assert picture_of_ours("ukiwa-3.rgba") && picture_of_ours("ukiwa-812.bmp")
     assert !picture_of_ours("yomibento.sock") && !picture_of_ours("other.rgba")
 }
 
@@ -349,7 +349,7 @@ test "settings are written as they are read" {
     provide { std.sys.Host, std.Unsafe } {
         provide { Sys, Native } {
             try {
-                let scratch = std.r#test.TempDir.with_prefix("yomibento-settings")?
+                let scratch = std.r#test.TempDir.with_prefix("ukiwa-settings")?
                 defer scratch.close()?
                 let dir = "${scratch.path()}/new"
                 assert save_settings(dir, Settings {}, Settings { reading: "none", ground: "95" }, 10)
@@ -511,7 +511,7 @@ test "a chosen theme is saved and read back" {
     provide { std.sys.Host, std.Unsafe } {
         provide { Sys, Native } {
             try {
-                let scratch = std.r#test.TempDir.with_prefix("yomibento-theme")?
+                let scratch = std.r#test.TempDir.with_prefix("ukiwa-theme")?
                 defer scratch.close()?
                 let dir = scratch.path()
                 assert save_settings(dir, Settings {}, v.prefs, 1000)
@@ -1395,7 +1395,7 @@ test "a game is paused only after a yes of its own" {
     provide { std.sys.Host, std.Unsafe } {
         provide { Sys, Native } {
             try {
-                let scratch = std.r#test.TempDir.with_prefix("yomibento-programs")?
+                let scratch = std.r#test.TempDir.with_prefix("ukiwa-programs")?
                 defer scratch.close()?
                 let dir = "${scratch.path()}/new"
                 // As 0.3.0 left it, with its one switch on: a yes stays, and nobody is asked about the others.
@@ -1450,7 +1450,7 @@ test "what was chosen for a program stays, however it is started" {
     provide { std.sys.Host, std.Unsafe } {
         provide { Sys, Native } {
             try {
-                let scratch = std.r#test.TempDir.with_prefix("yomibento-programs")?
+                let scratch = std.r#test.TempDir.with_prefix("ukiwa-programs")?
                 defer scratch.close()?
                 let dir = scratch.path().clone()
                 // What 0.3.0 wrote: an id and an answer, and no name.

@@ -1,5 +1,5 @@
 /// What the strip is showing, and how replies and clicks change it. No host access.
-namespace yomibento.overlay
+namespace ukiwa.overlay
 
 @derive(Copy, Eq)
 pub enum Phase { Notice, Reading, Shown, Failed }

@@ -1,12 +1,12 @@
 /// Offline Japanese to English translation (Sugoi V4) through CTranslate2. Gives the same text as
-/// `yomibento/translate.py`.
-namespace yomibento.translate
+/// `ukiwa/translate.py`.
+namespace ukiwa.translate
 
 /// CTranslate2, through `bridge.c`.
 pub shareable extern service Ct2 {
-    fn open(dir: [u8], library: [u8], threads: i32, mut why: [u8]) -> u64 = "yomibento_ct2_open"
-    fn translate(model: u64, tokens: [u8], mut out: [u8], mut why: [u8]) -> i64 = "yomibento_ct2_translate"
-    fn close(model: u64) = "yomibento_ct2_close"
+    fn open(dir: [u8], library: [u8], threads: i32, mut why: [u8]) -> u64 = "ukiwa_ct2_open"
+    fn translate(model: u64, tokens: [u8], mut out: [u8], mut why: [u8]) -> i64 = "ukiwa_ct2_translate"
+    fn close(model: u64) = "ukiwa_ct2_close"
 }
 
 /// The model or the library is missing or broken, or a translation failed.

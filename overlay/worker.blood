@@ -1,5 +1,5 @@
 /// The process with the models: started when first needed, gone when it ends itself.
-namespace yomibento.overlay
+namespace ukiwa.overlay
 
 pub struct Worker { priv child: Option<Child>, priv there: bool, priv pending: Vec<u8> }
 
@@ -9,11 +9,11 @@ pub fn Worker.fd(w: Worker) -> Option<i32> {
     if w.child is .Some(c) { .Some(c.output) } else { .None }
 }
 
-/// Sends one request, starting the worker first. `YOMIBENTO_WORKER` names another command.
+/// Sends one request, starting the worker first. `UKIWA_WORKER` names another command.
 pub fn Worker.send(mut w: Worker, request: str) -> bool needs { Host } {
     if !(std.os.target() is .Linux) { return w.send_native(request) }
     if w.child.is_none() {
-        let other = std.sys.Env.var("YOMIBENTO_WORKER") ?? ""
+        let other = std.sys.Env.var("UKIWA_WORKER") ?? ""
         w.pending = []
         w.child = if other.is_empty() {
             let me = try { std.sys.Process.self_path()? } catch { _ => return false }
@@ -31,7 +31,7 @@ priv fn Worker.send_native(mut w: Worker, request: str) -> bool needs { Host } {
     if !w.there {
         w.pending = []
         provide { std.mem.Arena } {
-            try { w.there = Native.worker_start(std.ffi.CStr.from_str(std.sys.Env.var("YOMIBENTO_WORKER") ?? "")?) != 0 } catch { std.Malformed { .. } => {} }
+            try { w.there = Native.worker_start(std.ffi.CStr.from_str(std.sys.Env.var("UKIWA_WORKER") ?? "")?) != 0 } catch { std.Malformed { .. } => {} }
         }
     }
     w.there && Native.worker_write(std.bytes.of_str("$request\n").view_of()) != 0

@@ -1,51 +1,51 @@
-namespace yomibento.desktop.trial
+namespace ukiwa.desktop.trial
 
 pub fn main() -> u8 {
-    provide { std.sys.Host } { provide { std.Unsafe } { provide { yomibento.desktop.Xlib, yomibento.desktop.XRes, yomibento.desktop.DBus, yomibento.desktop.Posix } { run() } } }
+    provide { std.sys.Host } { provide { std.Unsafe } { provide { ukiwa.desktop.Xlib, ukiwa.desktop.XRes, ukiwa.desktop.DBus, ukiwa.desktop.Posix } { run() } } }
 }
 
-priv fn run() -> u8 needs { yomibento.desktop.Desktop, std.sys.Stdio } {
+priv fn run() -> u8 needs { ukiwa.desktop.Desktop, std.sys.Stdio } {
     let args = std.os.args()
     let what = if args.len() > 0 { args[0].clone() } else { "" }
-    if what == "cut" { return yomibento.desktop.run_cut(args.view_of()[1..args.len()]) }
-    if what == "guard" { return yomibento.desktop.guard(args.view_of()) }
+    if what == "cut" { return ukiwa.desktop.run_cut(args.view_of()[1..args.len()]) }
+    if what == "guard" { return ukiwa.desktop.guard(args.view_of()) }
     try {
         if what == "info" {
-            say("session ${yomibento.desktop.current_session()}")
+            say("session ${ukiwa.desktop.current_session()}")
             let t = std.sys.Clock.now()
-            for m in yomibento.desktop.monitors()? { say("monitor ${m.name} ${m.x},${m.y} ${m.width}x${m.height} scale ${m.scale} primary ${m.primary}") }
+            for m in ukiwa.desktop.monitors()? { say("monitor ${m.name} ${m.x},${m.y} ${m.width}x${m.height} scale ${m.scale} primary ${m.primary}") }
             say("monitors: ${ms(t)} ms")
             let t2 = std.sys.Clock.now()
-            let w = yomibento.desktop.active_window()?
+            let w = ukiwa.desktop.active_window()?
             say("active_window: ${ms(t2)} ms")
             if w is .Some(v) { show(v) } else { say("no active window") }
         } else if what == "capture" {
             let name = if args.len() > 1 { args[1].clone() } else { "" }
-            let out = if args.len() > 2 { args[2].clone() } else { "${yomibento.desktop.runtime_dir()?}/yomibento-try.rgba" }
+            let out = if args.len() > 2 { args[2].clone() } else { "${ukiwa.desktop.runtime_dir()?}/ukiwa-try.rgba" }
             say("before ${memory()}")
             for i in 0..3 {
                 let t = std.sys.Clock.now()
-                let size = yomibento.desktop.capture_rgba(name, out)?
+                let size = ukiwa.desktop.capture_rgba(name, out)?
                 say("capture $i: ${size.width}x${size.height}, ${ms(t)} ms")
             }
             say("after ${memory()}")
         } else if what == "spectacle" {
             // The slow way on KDE, which otherwise only runs when KWin refuses.
-            let all = yomibento.desktop.monitors()?
+            let all = ukiwa.desktop.monitors()?
             let t = std.sys.Clock.now()
-            let p = yomibento.desktop.spectacle_picture(all.view_of(), yomibento.desktop.primary(all.view_of()), args[1])?
+            let p = ukiwa.desktop.spectacle_picture(all.view_of(), ukiwa.desktop.primary(all.view_of()), args[1])?
             say("spectacle: ${p.width}x${p.height}, ${ms(t)} ms")
         } else if what == "freeze" {
             // freeze <seconds held> [limit] [twice]
             let hold = number(args.view_of(), 1, 2)
-            let .Some(w) = yomibento.desktop.active_window()? else { say("no active window"); return 1 }
+            let .Some(w) = ukiwa.desktop.active_window()? else { say("no active window"); return 1 }
             show(w)
             let t = std.sys.Clock.now()
-            let f = yomibento.desktop.freeze_for(w, number(args.view_of(), 2, 300))?
+            let f = ukiwa.desktop.freeze_for(w, number(args.view_of(), 2, 300))?
             say("frozen pid ${w.pid} in ${ms(t)} ms")
             say(memory())
             let none = Vec.filled<u8>(8, 0)
-            let _ = yomibento.desktop.Posix.poll(mut none.items.slice_mut(0, 8), 0, hold.to_i32() * 1000)
+            let _ = ukiwa.desktop.Posix.poll(mut none.items.slice_mut(0, 8), 0, hold.to_i32() * 1000)
             let t2 = std.sys.Clock.now()
             f.resume()
             say("resumed in ${ms(t2)} ms")
@@ -57,7 +57,7 @@ priv fn run() -> u8 needs { yomibento.desktop.Desktop, std.sys.Stdio } {
         }
         0
     } catch {
-        yomibento.desktop.Unavailable { message } => { say("unavailable: $message"); 1 }
+        ukiwa.desktop.Unavailable { message } => { say("unavailable: $message"); 1 }
         r => { say("refused: $r"); 3 }
     }
 }
@@ -68,7 +68,7 @@ priv fn say(line: str) needs { std.sys.Stdio } {
     try { std.sys.Stdio.write_out(std.bytes.of_str(l).view_of())? } catch { std.sys.IoError { .. } => {} }
 }
 
-priv fn show(w: yomibento.desktop.Window) needs { std.sys.Stdio } {
+priv fn show(w: ukiwa.desktop.Window) needs { std.sys.Stdio } {
     say("window pid ${w.pid} class '${w.class}' title '${w.title}' on ${w.monitor} at ${w.x},${w.y} ${w.width}x${w.height} fullscreen ${w.fullscreen} covers ${w.covers} shell ${w.shell} x11 ${w.x11}")
 }
 

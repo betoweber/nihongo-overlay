@@ -13,7 +13,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve()
 sys.path.insert(0, str(HERE.parent.parent))
-from yomibento import config  # noqa: E402
+from ukiwa import config  # noqa: E402
 
 LINE = "この先は危ないから、気をつけて。"
 NEXT = "あの山の上に、古いお城があります。"
@@ -43,7 +43,7 @@ def game(heart):
 
 
 def press():
-    if command := os.environ.get("YOMIBENTO_PRESS"):  # for Wayland, where every desktop has its own way
+    if command := os.environ.get("UKIWA_PRESS"):  # for Wayland, where every desktop has its own way
         subprocess.run(command.split(), check=True, timeout=20, stdout=subprocess.DEVNULL)
     elif sys.platform == "win32":
         import ctypes
@@ -88,7 +88,7 @@ def main():
     def picture(name):
         try:
             from PIL import Image, ImageGrab
-            if command := os.environ.get("YOMIBENTO_PICTURE"):  # for Wayland: a command that writes the file it is given
+            if command := os.environ.get("UKIWA_PICTURE"):  # for Wayland: a command that writes the file it is given
                 subprocess.run([*command.split(), out / f"{name}.png"], check=True, timeout=20, stdout=subprocess.DEVNULL)
                 image = Image.open(out / f"{name}.png")
             else:
@@ -126,7 +126,7 @@ def main():
             failed.append(what)
     try:
         until("the window opens", 20, alive)
-        overlay = subprocess.Popen([program], env=os.environ | {"YOMIBENTO_FOREGROUND": "1"})
+        overlay = subprocess.Popen([program], env=os.environ | {"UKIWA_FOREGROUND": "1"})
         time.sleep(2.5)
         picture("1-start")
         check("it runs", overlay.poll() is None)
@@ -188,9 +188,9 @@ def main():
         overlay.wait()
         time.sleep(1.5)
         check("the game wakes when the overlay is killed", alive())
-        left = [p.name for p in Path(tempfile.gettempdir()).glob("yomibento-*.rgba")]
+        left = [p.name for p in Path(tempfile.gettempdir()).glob("ukiwa-*.rgba")]
         check(f"no picture of the screen stays {left}", not left)
-        overlay = subprocess.Popen([program], env=os.environ | {"YOMIBENTO_FOREGROUND": "1"})
+        overlay = subprocess.Popen([program], env=os.environ | {"UKIWA_FOREGROUND": "1"})
         time.sleep(1.5)
         subprocess.run([program, "quit"], timeout=20)
         check("quit ends it", until("quit", 10, lambda: overlay.poll() is not None))

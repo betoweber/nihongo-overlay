@@ -25,7 +25,7 @@ const SOURCES = [
     ["Sugoi V4", "https://huggingface.co/entai2965/sugoi-v4-ja-en-ctranslate2/blob/main/LICENSE"]],
   // Whoever lets other people use a modified copy puts the address of its own source here, as the licence asks.
   [msg("This app"), msg("Free software, GNU AGPL 3.0 or later. Readings and automatic translations are worked out by the computer and can be wrong."),
-    [msg("Source code"), "https://github.com/betoweber/yomibento"], ["GNU AGPL 3.0", "https://www.gnu.org/licenses/agpl-3.0.html"]],
+    [msg("Source code"), "https://github.com/betoweber/ukiwa"], ["GNU AGPL 3.0", "https://www.gnu.org/licenses/agpl-3.0.html"]],
 ];
 // Each language under its own name, whatever the page speaks.
 const LANGUAGES = [["en", "English", "en"], ["pt", "Português (Brasil)", "pt-BR"]];
@@ -132,7 +132,7 @@ export default async function settings(box, app) {
   }
 
   const keys = () => section(t("Shortcut"), "ショートカット",
-    computer.listens === "unbound" ? el("p", { class: "soft" }, t("In your system's keyboard settings, bind the command “yomibento toggle” to a key."))
+    computer.listens === "unbound" ? el("p", { class: "soft" }, t("In your system's keyboard settings, bind the command “ukiwa toggle” to a key."))
       : el("div", { class: "shortcut" },
         el("p", {}, t("Capture text or close")),
         listening ? el("p", { class: "waiting", role: "status" }, t("Press the new keys… (Esc cancels)"))
@@ -222,8 +222,8 @@ export default async function settings(box, app) {
       app.kana() ? null : section(t("Kana"), "かな", el("p", {}, el("a", { href: "#kana" }, t("Kana practice and chart")))),
       section(t("Your data"), "書き出し", el("p", { class: "soft" }, t("Take your words with you. Restoring adds what is missing and changes nothing else.")),
         el("div", { class: "actions" },
-          el("a", { class: "button", href: "/api/export/anki", download: "yomibento-anki.txt" }, t("Export for Anki")),
-          el("a", { class: "button", href: "/api/export/json", download: "yomibento-backup.json" }, t("Full backup")),
+          el("a", { class: "button", href: "/api/export/anki", download: "ukiwa-anki.txt" }, t("Export for Anki")),
+          el("a", { class: "button", href: "/api/export/json", download: "ukiwa-backup.json" }, t("Full backup")),
           el("button", { onclick: () => file.click() }, t("Restore a backup")), file)),
       section(t("Sources"), "出典", el("dl", { class: "sources" }, SOURCES.map(([name, text, ...links]) => [el("dt", {}, t(name)),
         el("dd", {}, t(text), links.map(([label, href], i) => [i ? " · " : " ", el("a", { href, target: "_blank", rel: "noopener" }, t(label))]).flat())]).flat())),

@@ -105,7 +105,7 @@ licence, <https://www.edrdg.org/edrdg/licence.html>: Creative Commons Attributio
 <https://www.edrdg.org/wiki/index.php/JMdict-EDICT_Dictionary_Project> and
 <https://www.edrdg.org/wiki/index.php/KANJIDIC_Project>. Each version of Ukiwa takes a recent edition of them.
 
-`yomibento/web/kana-words.json`, the example words for the kana, comes from JMdict. That file is not under
+`ukiwa/web/kana-words.json`, the example words for the kana, comes from JMdict. That file is not under
 the licence of the rest of Ukiwa: it is licensed under CC BY-SA 4.0 as well. We chose the words,
 shortened the meanings and added the Portuguese ones.
 
@@ -134,7 +134,7 @@ installed beside the model.
 ## Fredoka
 
 The letters of the titles in Study are Fredoka, <https://github.com/hafontia/Fredoka-One>, under the SIL Open Font License,
-Version 1.1. The full text is in `yomibento/web/fredoka-licence.txt`.
+Version 1.1. The full text is in `ukiwa/web/fredoka-licence.txt`.
 
 ## Noto Sans CJK
 
@@ -153,7 +153,7 @@ owners, who neither made nor approved it.
 
 ## Sounds of the kana
 
-`yomibento/web/audio/` has the 104 kana as recorded by Fukujinzuke for Lingua Libre,
+`ukiwa/web/audio/` has the 104 kana as recorded by Fukujinzuke for Lingua Libre,
 <https://commons.wikimedia.org/wiki/Category:Lingua_Libre_pronunciation_by_Fukujinzuke>, licensed under the
 Creative Commons Attribution 4.0 International licence, <https://creativecommons.org/licenses/by/4.0/>.
 Changes: the silence at both ends was cut, the volume was made even, and the files were saved as MP3 under

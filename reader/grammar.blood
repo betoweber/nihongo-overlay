@@ -1,5 +1,5 @@
 /// Short notes for particles and endings, true at any level. Not from a dictionary.
-namespace yomibento.reader
+namespace ukiwa.reader
 
 pub fn particle_note(s: str) -> str {
     match s {

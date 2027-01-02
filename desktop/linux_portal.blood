@@ -1,4 +1,4 @@
-namespace yomibento.desktop
+namespace ukiwa.desktop
 
 // How a portal is asked, and that GNOME lets only the program in front ask, follow eduardozf/Bloodshot
 // (MIT), app/portal.blood and app/wayland.blood; see third_party/shots/LICENSE.

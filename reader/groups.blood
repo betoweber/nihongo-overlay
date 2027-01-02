@@ -1,5 +1,5 @@
 /// Puts an inflected word together: 食べ・させ・られ・た is one word for a learner.
-namespace yomibento.reader
+namespace ukiwa.reader
 
 pub struct Group { pub toks: Vec<Tok> }
 

@@ -1,9 +1,9 @@
-"""yomibento [study] | say WORD | serve | host | reopen
+"""ukiwa [study] | say WORD | serve | host | reopen
 
 study  open the app; everything ends when its window closes (the default)
 say    pronounce a Japanese word and end; the overlay's loudspeaker does this
 serve  only the server, for this computer
-host   the online copy, behind YOMIBENTO_PASSWORD
+host   the online copy, behind UKIWA_PASSWORD
 check  whether an online copy can become this version; the version before it asks (online.py)
 reopen study again after an update, in the page that is still open if there is one
 """
@@ -18,7 +18,7 @@ from pathlib import Path
 from . import config
 
 NAME = "Ukiwa Study"
-IDLE = int(os.environ.get("YOMIBENTO_IDLE", "180"))  # seconds without a page before a server with no window of its own ends
+IDLE = int(os.environ.get("UKIWA_IDLE", "180"))  # seconds without a page before a server with no window of its own ends
 URL = f"http://127.0.0.1:{config.PORT}/"
 
 
@@ -81,7 +81,7 @@ def raise_window():
     scripting = ["qdbus6", "org.kde.KWin", "/Scripting"]
     try:
         # "start" runs what was just loaded; the number loadScript returns can belong to another script.
-        for call in (["unloadScript", "yomibento-raise"], ["loadScript", str(script), "yomibento-raise"], ["start"]):
+        for call in (["unloadScript", "ukiwa-raise"], ["loadScript", str(script), "ukiwa-raise"], ["start"]):
             subprocess.run([*scripting, "org.kde.kwin.Scripting." + call[0], *call[1:]], capture_output=True, timeout=5)
     except (OSError, subprocess.SubprocessError):
         pass
@@ -135,7 +135,7 @@ def running():
     import json
     import urllib.request
     try:
-        request = urllib.request.Request(URL + "api/window", b"{}", {"X-Yomibento": "1"})
+        request = urllib.request.Request(URL + "api/window", b"{}", {"X-Ukiwa": "1"})
         with urllib.request.urlopen(request, timeout=10) as answer:
             shown = json.load(answer)["shown"]
     except (OSError, ValueError, KeyError):

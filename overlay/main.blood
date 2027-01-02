@@ -1,16 +1,16 @@
-/// `yomibento`: the strip over the game.
-namespace yomibento.overlay
+/// `ukiwa`: the strip over the game.
+namespace ukiwa.overlay
 
-priv const HELP: str = "yomibento          start in the background
-yomibento background   the same, without the greeting
-yomibento read     read the Japanese on screen
-yomibento toggle   read, or close the strip when its text is still the one on screen
-yomibento settings open the settings
-yomibento close    take the strip off the screen; 1 when the program is not running
-yomibento setting [NAME VALUE]   say what the strip is set to, or change one: key, startup, reading, translation, size, ground
-yomibento program [ID open|never|pause|run]   say what is chosen for each program, or change it
-yomibento quit     close the program
-yomibento shrink SOURCE TARGET   make the translation model smaller
+priv const HELP: str = "ukiwa          start in the background
+ukiwa background   the same, without the greeting
+ukiwa read     read the Japanese on screen
+ukiwa toggle   read, or close the strip when its text is still the one on screen
+ukiwa settings open the settings
+ukiwa close    take the strip off the screen; 1 when the program is not running
+ukiwa setting [NAME VALUE]   say what the strip is set to, or change one: key, startup, reading, translation, size, ground
+ukiwa program [ID open|never|pause|run]   say what is chosen for each program, or change it
+ukiwa quit     close the program
+ukiwa shrink SOURCE TARGET   make the translation model smaller
 "
 
 pub fn main() -> u8 {
@@ -19,20 +19,20 @@ pub fn main() -> u8 {
         let mode = if args.len() > 0 { args[0].clone() } else { "" }
         // The guard of a frozen game comes before anything else.
         if mode == "guard" {
-            if std.os.target() is .Linux { provide { yomibento.desktop.Posix } { return yomibento.desktop.guard(args.view_of()) } }
+            if std.os.target() is .Linux { provide { ukiwa.desktop.Posix } { return ukiwa.desktop.guard(args.view_of()) } }
             let pid = if args.len() == 2 { try { std.num.parse_u64(args[1])? } catch { _ => 0 } } else { 0 }
             provide { std.Unsafe } { provide { Native } { return Native.guard(pid.to_u32()).to_u8() } }
         }
-        if mode == "cut" { return yomibento.desktop.run_cut(args[1..args.len()]) }
+        if mode == "cut" { return ukiwa.desktop.run_cut(args[1..args.len()]) }
         // Makes the translation model smaller; the installer's script runs it.
         if mode == "shrink" {
             if args.len() != 3 {
-                std.sys.Stdio.eprintln("use: yomibento shrink SOURCE TARGET")
+                std.sys.Stdio.eprintln("use: ukiwa shrink SOURCE TARGET")
                 return 2
             }
-            try { yomibento.translate.shrink(args[1], args[2])? } catch {
-                yomibento.translate.Error { message } => {
-                    std.sys.Stdio.eprintln("yomibento: $message")
+            try { ukiwa.translate.shrink(args[1], args[2])? } catch {
+                ukiwa.translate.Error { message } => {
+                    std.sys.Stdio.eprintln("ukiwa: $message")
                     return 1
                 }
             }
@@ -55,10 +55,10 @@ pub fn main() -> u8 {
         }
         // The models and their libraries are only ever loaded in the worker.
         if mode == "worker" {
-            provide { std.os.Libc, std.tasks.PoolTasks, yomibento.reader.Native } { return yomibento.reader.run_worker() }
+            provide { std.os.Libc, std.tasks.PoolTasks, ukiwa.reader.Native } { return ukiwa.reader.run_worker() }
         }
         provide { std.Unsafe } {
-            provide { Xlib, Xcb, XCallbacks, Sys, FreeType, Native, yomibento.desktop.Xlib, yomibento.desktop.XRes, yomibento.desktop.DBus, yomibento.desktop.Posix } { run() }
+            provide { Xlib, Xcb, XCallbacks, Sys, FreeType, Native, ukiwa.desktop.Xlib, ukiwa.desktop.XRes, ukiwa.desktop.DBus, ukiwa.desktop.Posix } { run() }
         }
     }
 }
@@ -85,7 +85,7 @@ priv fn run() -> u8 needs { Host, std.sys.Stdio } {
     if word == "close" { return 1 }
     let server: i32 = -1
     if std.os.target() is .Linux {
-        if (std.sys.Env.var("YOMIBENTO_FOREGROUND") ?? "").is_empty() && !detach() { return 0 }
+        if (std.sys.Env.var("UKIWA_FOREGROUND") ?? "").is_empty() && !detach() { return 0 }
         // Two shortcuts pressed together must not make two programs.
         let lock = open_file("${runtime_dir()}/yomibento.lock", 2 | 0x40)
         if lock < 0 || Sys.flock(lock, 6) != 0 { return tell_the_first(socket, command) }
@@ -119,12 +119,12 @@ priv fn run() -> u8 needs { Host, std.sys.Stdio } {
     // The installer sets the shortcuts up in these two.
     app.keeper = keeper(desktop)
     app.listens = who_listens(app.keeper)
-    let session = yomibento.desktop.current_session()
+    let session = ukiwa.desktop.current_session()
     one_by_one(app.data)
     app.load_settings()
     if word.is_empty() {
         // A desktop that asks whether we may see the screen does so now and not in the middle of a game.
-        if (std.os.target() is .Linux) && session == .OtherWayland { let _ = capture("", "${runtime_dir()}/yomibento-0.rgba"); remove_file("${runtime_dir()}/yomibento-0.rgba") }
+        if (std.os.target() is .Linux) && session == .OtherWayland { let _ = capture("", "${runtime_dir()}/ukiwa-0.rgba"); remove_file("${runtime_dir()}/ukiwa-0.rgba") }
         if !app.introduce() { app.greet(false) }
     }
     else if word == "background" { app.greet(true) }

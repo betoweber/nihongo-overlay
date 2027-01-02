@@ -1,5 +1,5 @@
 /// The running program: commands, a reading from start to finish, and clicks on the strip.
-namespace yomibento.overlay
+namespace ukiwa.overlay
 
 pub struct App {
     pub stage: Stage
@@ -623,7 +623,7 @@ priv fn App.read_after(mut a: App, again: bool, was: Option<str>, found: Option<
     let mouse: Option<(i64, i64)> = if a.stage.pointer_held() { .None } else { target.mouse }
     a.aim(name)
     a.put_back()
-    if (std.sys.Env.var("YOMIBENTO_WORKER") ?? "").is_empty() && !has_models(a.data) {
+    if (std.sys.Env.var("UKIWA_WORKER") ?? "").is_empty() && !has_models(a.data) {
         a.view.show_message(.Failed, "The reading models are not installed. Run the Ukiwa installer again.")
         a.draw()
         return
@@ -631,7 +631,7 @@ priv fn App.read_after(mut a: App, again: bool, was: Option<str>, found: Option<
     if a.was.is_none() { a.pause() }
     a.id += 1
     // A name of its own, so a reading still under way cannot take this one's picture.
-    a.image = "${runtime_dir()}/yomibento-${a.id}.rgba"
+    a.image = "${runtime_dir()}/ukiwa-${a.id}.rgba"
     let picture = capture(name, a.image)
     a.view.prefs = a.settings.clone()
     let saved = saved_from(read_or_empty("${a.data}/saved.txt"))
@@ -949,7 +949,7 @@ priv fn App.use_keys(mut a: App, text: str) -> bool needs { Host } {
     false
 }
 
-/// `yomibento-study study` from `PATH`, from ~/.local/bin or from beside this program; elsewhere the app from the menu.
+/// `ukiwa-study study` from `PATH`, from ~/.local/bin or from beside this program; elsewhere the app from the menu.
 /// False, with a message, when there is no Study to open.
 /// `page` is where in Study, or empty for where it is.
 priv fn App.open_study(mut a: App, page: str) -> bool needs { Host } {
@@ -964,14 +964,14 @@ priv fn App.open_study(mut a: App, page: str) -> bool needs { Host } {
 }
 
 /// Hands the text and a picture of the game's window over to Study, whose page asks what is wrong and sends nothing
-/// by itself (yomibento/report.py). The strip goes first, so that it is not in the picture, and a paused game goes on
+/// by itself (ukiwa/report.py). The strip goes first, so that it is not in the picture, and a paused game goes on
 /// only after it.
 priv fn App.report(mut a: App) needs { Host } {
     let line = a.view.line.clone() ?? Line {}
     a.hide()
     std.sys.Clock.sleep(std.time.millis(150))
     let Target { monitor: name, part, .. } = target_window()
-    let image = "${runtime_dir()}/yomibento-report-${now_ms()}.rgba"
+    let image = "${runtime_dir()}/ukiwa-report-${now_ms()}.rgba"
     let record = ReportRecord { at: now_seconds(), text: line.text.clone(), translation: line.translation.clone() }
     match capture(name, image) {
         .Ok(size) => {
@@ -1016,7 +1016,7 @@ priv fn study_program() -> Option<str> needs { Host } {
     if std.sys.Env.var("HOME") is .Some(home) { places.push("$home/.local/bin") }
     if !me.is_empty() { places.push(try { std.path.parent(me)? } catch { _ => "." }) }
     for dir in places {
-        let path = "$dir/yomibento-study"
+        let path = "$dir/ukiwa-study"
         if std.sys.Fs.exists(path) ?? false { return .Some(path) }
     }
     .None

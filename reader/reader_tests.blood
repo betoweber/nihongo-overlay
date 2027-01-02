@@ -1,4 +1,4 @@
-namespace yomibento.reader
+namespace ukiwa.reader
 
 priv fn tok(surface: str, lemma: str, pos: str, sub: str) -> Tok {
     Tok { surface: surface.clone(), lemma: lemma.clone(), reading: hiragana(surface), pos: pos.clone(), sub: sub.clone() }

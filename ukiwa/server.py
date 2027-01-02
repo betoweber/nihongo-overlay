@@ -5,7 +5,7 @@ hosted: the online copy of the study data, behind a password.
 
 Every answer is JSON unless said otherwise. Errors are {"error": "text"} with a 4xx or 5xx status; the text is
 English and the page translates it (web/pt.js).
-Every POST, PATCH and DELETE needs the header X-Yomibento: 1 and a JSON object (or nothing) as body.
+Every POST, PATCH and DELETE needs the header X-Ukiwa: 1 and a JSON object (or nothing) as body.
 
 WORD     = {id, word, kana, romaji, meaning, entry: int|null, note, sentence, translation,
             known: bool, added: ISO time, card: {due: ISO time, stability: float|null, ...}}
@@ -80,7 +80,7 @@ POST   /api/kana                   {char, right: bool} -> that row
 
 GET    /api/export/anki, /api/export/json        downloads
 POST   /api/import                 {data: what /api/export/json gave} -> {count}. Adds the rows that are missing, replaces nothing.
-POST   /api/window                 {} -> {shown: bool}. Used by a second "yomibento study" (local only).
+POST   /api/window                 {} -> {shown: bool}. Used by a second "ukiwa study" (local only).
 POST   /api/login                  {password} sets the cookie (hosted only)
 POST   /api/sync                   {rows, since, choices, version: of the app} -> {rows, choices: {theme|appearance|language|level|voice: [value, when chosen in ms]}, id: of this database, last: its newest seq,
                                     version, update: ""|updating|rebuild (online.py)} (hosted only)
@@ -481,7 +481,7 @@ class Handler(BaseHTTPRequestHandler):
                     self.close_connection = True
                     raise Problem(413, "Too large.")
                 raw = self.rfile.read(length)
-                if self.headers.get("X-Yomibento") != "1":  # other sites cannot send this header
+                if self.headers.get("X-Ukiwa") != "1":  # other sites cannot send this header
                     raise Problem(403, "Not allowed.")
                 body = json.loads(raw or b"{}")
                 if not isinstance(body, dict):
@@ -719,7 +719,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(_page("sentences", lines, query, 100, 1000))
         if route == ("GET", "export"):
             kind, text = app.export("json" if item == "json" else "anki")
-            name = "yomibento-backup.json" if item == "json" else "yomibento-anki.txt"
+            name = "ukiwa-backup.json" if item == "json" else "ukiwa-anki.txt"
             return self._send(200, kind, text, {"Content-Disposition": f'attachment; filename="{name}"'})
         if route == ("POST", "import"):
             try:
@@ -780,9 +780,9 @@ def serve(hosted=False, window=None):
 
     Raises OSError if the port is taken, before anything is opened.
     """
-    password = os.environ.get("YOMIBENTO_PASSWORD", "")
+    password = os.environ.get("UKIWA_PASSWORD", "")
     if hosted and len(password) < 12:
-        raise SystemExit("Set YOMIBENTO_PASSWORD (at least 12 characters) before running the online copy.")
+        raise SystemExit("Set UKIWA_PASSWORD (at least 12 characters) before running the online copy.")
     handler = type("H", (Handler,), {})
     server = Server(("0.0.0.0" if hosted else "127.0.0.1", config.PORT), handler)
     app = handler.app = App(hosted, password)
@@ -795,7 +795,7 @@ def serve(hosted=False, window=None):
         app.updates.quit = server.shutdown
     if window:
         jobs.append(lambda: window(app, server))
-    if os.environ.get("YOMIBENTO_FOLLOW"):
+    if os.environ.get("UKIWA_FOLLOW"):
         jobs.append(lambda: _follow(server))
     for job in jobs:
         threading.Thread(target=job, daemon=True).start()

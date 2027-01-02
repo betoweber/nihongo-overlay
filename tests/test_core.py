@@ -24,9 +24,9 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import install
-from yomibento import config, dictionary, speech, startup, sync, update
-from yomibento.kana import from_romaji, romaji
-from yomibento.store import Store
+from ukiwa import config, dictionary, speech, startup, sync, update
+from ukiwa.kana import from_romaji, romaji
+from ukiwa.store import Store
 
 basic = lambda password: "Basic " + base64.b64encode(f":{password}".encode()).decode()
 
@@ -54,7 +54,7 @@ def tiny_dictionary(folder):
 
 
 class Server:
-    """`yomibento serve` or `host` in its own process, stopped the way that lets it close its database."""
+    """`ukiwa serve` or `host` in its own process, stopped the way that lets it close its database."""
 
     def __init__(self, folder, command="serve", **env):
         for _ in range(3):  # another program may take the free port before our server does
@@ -70,9 +70,9 @@ class Server:
             s.bind(("0.0.0.0" if command == "host" else "127.0.0.1", 0))
             port = s.getsockname()[1]
         self.url = f"http://127.0.0.1:{port}"
-        self.env = os.environ | {"YOMIBENTO_DATA": str(folder), "YOMIBENTO_DICTIONARY": str(Path(folder) / "dictionary.sqlite"),
-                                 "YOMIBENTO_PORT": str(port), "YOMIBENTO_FOLLOW": "1", "YOMIBENTO_UPDATES": "off", "YOMIBENTO_REPORTS": "off"} | env
-        self.process = subprocess.Popen([sys.executable, "-m", "yomibento", command], cwd=env.get("FROM", ROOT), env=self.env,
+        self.env = os.environ | {"UKIWA_DATA": str(folder), "UKIWA_DICTIONARY": str(Path(folder) / "dictionary.sqlite"),
+                                 "UKIWA_PORT": str(port), "UKIWA_FOLLOW": "1", "UKIWA_UPDATES": "off", "UKIWA_REPORTS": "off"} | env
+        self.process = subprocess.Popen([sys.executable, "-m", "ukiwa", command], cwd=env.get("FROM", ROOT), env=self.env,
                                         stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
         for _ in range(100):
             if self.process.poll() is not None:
@@ -97,7 +97,7 @@ class Server:
 
     def call(self, path, body=None, method=None, **headers):
         request = urllib.request.Request(self.url + path, None if body is None else json.dumps(body).encode(),
-                                         {"X-Yomibento": "1"} | headers, method=method)
+                                         {"X-Ukiwa": "1"} | headers, method=method)
         with urllib.request.urlopen(request, timeout=20) as answer:
             return json.load(answer), answer.headers
 
@@ -114,8 +114,8 @@ class Server:
 
 class Kana(unittest.TestCase):
     def test_every_kana_has_example_words(self):
-        page = (ROOT / "yomibento/web/kana-page.js").read_text("utf-8")
-        rows = json.loads((ROOT / "yomibento/web/kana-words.json").read_text("utf-8"))
+        page = (ROOT / "ukiwa/web/kana-page.js").read_text("utf-8")
+        rows = json.loads((ROOT / "ukiwa/web/kana-words.json").read_text("utf-8"))
         self.assertEqual(len({(r[1], r[2]) for r in rows}), len(rows))
         for number, kana, kanji, english, portuguese in rows:
             self.assertRegex(kana, r"^[ぁ-ゖァ-ヺー]+$")
@@ -127,7 +127,7 @@ class Kana(unittest.TestCase):
         self.assertEqual(len(kana), 104)
         for c in kana:
             self.assertGreaterEqual(sum(c in p for p in parts), 2, c)
-        sounds = json.loads((ROOT / "yomibento/web/kana-sounds.json").read_text("utf-8"))
+        sounds = json.loads((ROOT / "ukiwa/web/kana-sounds.json").read_text("utf-8"))
         self.assertEqual(set(sounds), set(singles))
         self.assertTrue(all(len(said) == 2 and all(said) for said in sounds.values()))
         # The lesson has a word to read as soon as a row is learned.
@@ -262,7 +262,7 @@ class Local(unittest.TestCase):
 
     def test_report(self):
         """A problem told in the overlay: its text and the game's window reach the page, and leave nothing on the disk."""
-        server, image = self.start(), self.data / "yomibento-report-17.rgba"
+        server, image = self.start(), self.data / "ukiwa-report-17.rgba"
         self.assertFalse(server.get("/api/state")["report"])
 
         def tell(**more):
@@ -316,7 +316,7 @@ class Local(unittest.TestCase):
 
         class Receiver(http.server.BaseHTTPRequestHandler):
             def do_POST(self):
-                came.append((self.headers["X-Yomibento"], json.loads(self.rfile.read(int(self.headers["Content-Length"])))))
+                came.append((self.headers["X-Ukiwa"], json.loads(self.rfile.read(int(self.headers["Content-Length"])))))
                 self.send_response(status[0])
                 self.end_headers()
 
@@ -326,7 +326,7 @@ class Local(unittest.TestCase):
         threading.Thread(target=receiver.serve_forever, daemon=True).start()
         self.addCleanup(receiver.server_close)
         self.addCleanup(receiver.shutdown)
-        server = self.server = Server(self.data, YOMIBENTO_REPORTS=f"http://127.0.0.1:{receiver.server_port}/report")
+        server = self.server = Server(self.data, UKIWA_REPORTS=f"http://127.0.0.1:{receiver.server_port}/report")
         told = {"kind": "Wrong word", "japanese": "猫だ。", "translation": "A cat.", "more": "", "picture": "/9j/AA=="}
         self.assertEqual(server.get("/api/report", told | {"other": "x"}), {})
         self.assertEqual(came[0][0], "1")
@@ -363,7 +363,7 @@ class Local(unittest.TestCase):
         self.until(lambda: kept() == [("2", f"{a}\n{b}", 7), ("3", "えっ", 1)])
 
     def test_words_of_lines(self):
-        from yomibento import lines
+        from ukiwa import lines
         asked = []
 
         def run(command, text):
@@ -374,7 +374,7 @@ class Local(unittest.TestCase):
                      {"surface": "は", "kana": "", "romaji": "wa", "base": "は", "type": "助詞", "note": "the topic", "parts": [], "entries": []}, {"surface": "。", "plain": True}]
             return "\n".join(json.dumps(x) for x in ({"id": 0, "event": "line", "line": {"text": "猫は。", "words": words}}, {"id": 0, "event": "done"},
                                                      {"id": 1, "event": "error", "message": "no"}))
-        with mock.patch.object(lines, "_run", run), mock.patch.object(config, "overlay_program", lambda: "yomibento"):
+        with mock.patch.object(lines, "_run", run), mock.patch.object(config, "overlay_program", lambda: "ukiwa"):
             first, second = lines.split(["猫は。", "?"])
         self.assertEqual([k for k, _ in asked], ["worker", "portuguese"])
         self.assertEqual([w["surface"] for w in first], ["猫", "は", "。"])
@@ -536,7 +536,7 @@ class Local(unittest.TestCase):
 
     @unittest.skipUnless(sys.platform == "linux", "a program that is a script, and a folder of its own for what starts")
     def test_shortcut_and_start_with_the_computer(self):
-        fake = self.data / "bin/yomibento"
+        fake = self.data / "bin/ukiwa"
         fake.parent.mkdir()
         fake.write_text(f"""#!/bin/sh
 cd "{self.data}"
@@ -579,7 +579,7 @@ fi
         entry = self.data / "home/autostart/yomibento-study.desktop"
         both = lambda body: (lambda now: (now["overlay"]["startup"], now["study"]))(ask(body))
         self.assertEqual(both({"study": True}), (False, True))
-        self.assertIn(" -m yomibento study\n", entry.read_text("utf-8"))
+        self.assertIn(" -m ukiwa study\n", entry.read_text("utf-8"))
         self.assertEqual(both({"startup": True}), (True, True))
         self.assertEqual(both({"study": False}), (True, False))
         self.assertFalse(entry.exists())
@@ -618,13 +618,13 @@ fi
         self.assertFalse((self.data / "intro.wait").exists())
         self.assertEqual(self.read("asked"), "background\nclose\n")
         # An overlay from before 0.1.1 knows neither.
-        fake.write_text("#!/bin/sh\necho 'use: yomibento' >&2\nexit 2\n")
+        fake.write_text("#!/bin/sh\necho 'use: ukiwa' >&2\nexit 2\n")
         self.assertEqual(self.server.get("/api/computer"), {"overlay": None, "study": False})
 
     def test_only_this_computer(self):
         server = self.start()
         self.assertEqual(server.status("/api/state", Host="evil.example"), 401)
-        self.assertEqual(server.status("/api/words", {"entry": 1}, **{"X-Yomibento": "0"}), 403)
+        self.assertEqual(server.status("/api/words", {"entry": 1}, **{"X-Ukiwa": "0"}), 403)
         for path in ("/api/capture", "/api/analyze", "/api/toggle", "/api/sync"):
             self.assertEqual(server.status(path, {}), 404, path)
         self.assertEqual(server.status("/../store.py"), 404)
@@ -641,7 +641,7 @@ fi
                      "/art/../index.html", "/art/x/oops.svg", "/art/oops.js", "/art/", "/art", "/other/oops.svg"):
             self.assertEqual(server.status(path), 404, path)
         # Every drawing a page asks for is there, and no other.
-        web = ROOT / "yomibento/web"
+        web = ROOT / "ukiwa/web"
         code = "".join(f.read_text("utf-8") for f in web.glob("*.js"))
         asked = set(re.findall(r'"([a-z-]+)"', " ".join(re.findall(r"\bart\((.*)", code))))
         drawn = {f.stem for f in (web / "art").glob("*.svg")}
@@ -650,7 +650,7 @@ fi
             self.assertIn(name, drawn)
 
     def test_study_loads_nothing_heavy(self):
-        code = "import sys, yomibento.__main__, yomibento.server; print(*sys.modules)"
+        code = "import sys, ukiwa.__main__, ukiwa.server; print(*sys.modules)"
         loaded = subprocess.run([sys.executable, "-c", code], cwd=ROOT, capture_output=True, text=True, check=True).stdout.split()
         self.assertEqual([m for m in loaded if m.split(".")[0] in ("legacy", "fsrs", "urllib3", "PySide6", "numpy")], [])
 
@@ -689,7 +689,7 @@ class Update(unittest.TestCase):
 
     def start(self, releases, **env):
         self.addCleanup(releases.close)
-        server = Server(self.data, YOMIBENTO_UPDATES=releases.url, **env)
+        server = Server(self.data, UKIWA_UPDATES=releases.url, **env)
         self.addCleanup(server.stop)
         return server
 
@@ -728,7 +728,7 @@ class Update(unittest.TestCase):
     @unittest.skipUnless(sys.platform == "linux", "the packages of the others are tried in tests/package.py")
     def test_installs_and_comes_back(self):
         app = self.data / "app"
-        shutil.copytree(ROOT / "yomibento", app / "yomibento", ignore=shutil.ignore_patterns("__pycache__"))
+        shutil.copytree(ROOT / "ukiwa", app / "ukiwa", ignore=shutil.ignore_patterns("__pycache__"))
         (app / "build.txt").write_text("0.0.1 old\n")
         (self.data / "venv/bin").mkdir(parents=True)
         (self.data / "venv/bin/python").write_text(f'#!/bin/sh\nexec "{sys.executable}" "$@"\n')
@@ -754,7 +754,7 @@ class Online(unittest.TestCase):
     def setUp(self):
         self.folder = tempfile.TemporaryDirectory()
         tiny_dictionary(Path(self.folder.name))
-        self.server = Server(self.folder.name, "host", YOMIBENTO_PASSWORD=self.PASSWORD)
+        self.server = Server(self.folder.name, "host", UKIWA_PASSWORD=self.PASSWORD)
 
     def tearDown(self):
         code, errors = self.server.stop()
@@ -868,7 +868,7 @@ class Online(unittest.TestCase):
                 for i in range(300):
                     one.put("sentence", "long" + str(i), {"text": "長" * 2000, "translation": "\n" * 2000, "at": i})
                 with tempfile.TemporaryDirectory() as empty:
-                    other = Server(empty, "host", YOMIBENTO_PASSWORD=self.PASSWORD)
+                    other = Server(empty, "host", UKIWA_PASSWORD=self.PASSWORD)
                     config.load = lambda: config.DEFAULTS | {"sync_url": other.url, "sync_password": self.PASSWORD}
                     one.state("remote", other.url)
                     two.close()
@@ -941,21 +941,21 @@ class Follows(unittest.TestCase):
     def package(self, version, main=None):
         with tempfile.TemporaryDirectory() as made:
             made = Path(made)
-            shutil.copytree(ROOT / "yomibento", made / "yomibento", ignore=shutil.ignore_patterns("__pycache__"))
+            shutil.copytree(ROOT / "ukiwa", made / "ukiwa", ignore=shutil.ignore_patterns("__pycache__"))
             (made / "packaging").mkdir()
             (made / "packaging/version.txt").write_text(version + "\n")
             if main:
-                (made / "yomibento/__main__.py").write_text(main)
+                (made / "ukiwa/__main__.py").write_text(main)
             out = io.BytesIO()
             with tarfile.open(fileobj=out, mode="w:gz") as archive:
-                for name in ("yomibento", "packaging"):
+                for name in ("ukiwa", "packaging"):
                     archive.add(made / name, name)
             return out.getvalue()
 
     def start(self, content, digest=None):
         releases = Releases("99.0.0", "Ukiwa-online.tar.gz", content, digest)
         self.addCleanup(releases.close)
-        server = Server(self.data, "host", YOMIBENTO_PASSWORD=Online.PASSWORD, YOMIBENTO_PROGRAM=str(self.program), YOMIBENTO_UPDATES=releases.url)
+        server = Server(self.data, "host", UKIWA_PASSWORD=Online.PASSWORD, UKIWA_PROGRAM=str(self.program), UKIWA_UPDATES=releases.url)
         self.addCleanup(server.stop)
         return server
 
@@ -1014,7 +1014,7 @@ class Portuguese(unittest.TestCase):
     """web/pt.js against everything the app can say in English."""
 
     # Text in the code that is not to be translated: names, and a list of romaji.
-    AS_IT_IS = {"Ukiwa", "Ukiwa Study", "Hero, won't you save this village?", "Fn+", "X-Yomibento", "Content-Type", "English", "Português (Brasil)",
+    AS_IT_IS = {"Ukiwa", "Ukiwa Study", "Hero, won't you save this village?", "Fn+", "X-Ukiwa", "Content-Type", "English", "Português (Brasil)",
                 "ky sh ch ny hy my ry gy j by py", "result error", "Ctrl", "Alt", "Shift", "Meta",
                 "Wikimedia Commons", "CC BY 4.0", "JMdict", "Tatoeba", "CC BY 2.0 FR", "CC BY-SA 4.0", "CC BY 3.0", "PaddleOCR", "Kellenok", "Sugoi V4", "Koniwa", "Kokoro-82M", "GNU AGPL 3.0"}
 
@@ -1076,7 +1076,7 @@ class Portuguese(unittest.TestCase):
             return []
         said = []
         for name in ("server.py", "sync.py", "update.py", "__main__.py"):
-            for node in ast.walk(ast.parse((ROOT / "yomibento" / name).read_text("utf-8"))):
+            for node in ast.walk(ast.parse((ROOT / "ukiwa" / name).read_text("utf-8"))):
                 if isinstance(node, ast.Call) and getattr(node.func, "id", "") in ("Problem", "say"):
                     said += text(node.args[1 if node.func.id == "Problem" else 0])
                 if isinstance(node, ast.Call):
@@ -1132,7 +1132,7 @@ class Name(unittest.TestCase):
             return {p.name: p.read_text("utf-8") for p in startup._entry().parent.iterdir()}
 
     def test_what_starts_with_the_computer_goes_on(self):
-        ours = "[Desktop Entry]\nType=Application\nName=Yomibento{}\nExec=\"/home/a/yomibento\" background\nX-Yomibento=1\nX-GNOME-Autostart-enabled=false\n"
+        ours = "[Desktop Entry]\nType=Application\nName=Yomibento{}\nExec=\"/home/a/ukiwa\" background\nX-Ukiwa=1\nX-GNOME-Autostart-enabled=false\n"
         self.assertEqual(self.renewed("linux", {"yomibento-study.desktop": ours.format(" Study"), "yomibento.desktop": ours.format(""), "other.desktop": "Name=Yomibento\n"}),
                          {"yomibento-study.desktop": ours.format(" Study").replace("Name=Yomibento", "Name=Ukiwa"),
                           "yomibento.desktop": ours.format("").replace("Name=Yomibento", "Name=Ukiwa"), "other.desktop": "Name=Yomibento\n"})
@@ -1162,7 +1162,7 @@ class Icon(unittest.TestCase):
     def test_every_desktop_can_draw_it(self):
         """Qt, which draws the menu and the task bar of KDE, paints what cuts a shape as a black shape of its own."""
         root = Path(__file__).parents[1]
-        for path in [*(root / "yomibento/web" / name for name in ("ukiwa.svg", "small.svg", "name.svg")), *(root / "packaging").glob("*.svg")]:
+        for path in [*(root / "ukiwa/web" / name for name in ("ukiwa.svg", "small.svg", "name.svg")), *(root / "packaging").glob("*.svg")]:
             used = set(re.findall(r"<([\w:]+)", path.read_text("utf-8")))
             self.assertLessEqual(used, {"svg", "g", "path", "circle", "rect"}, path)
             self.assertNotRegex(path.read_text("utf-8"), r"url\(|style=|clip-path|mask=|filter=", path)
@@ -1203,7 +1203,7 @@ class Gnome(unittest.TestCase):
             self.assertEqual(ast.literal_eval(self.kept["binding"]), written)
 
     def test_who_had_the_overlay_keeps_the_old_key(self):
-        with tempfile.TemporaryDirectory() as folder, mock.patch.multiple(install, DATA=Path(folder), OVERLAY=Path(folder) / "bin/yomibento"):
+        with tempfile.TemporaryDirectory() as folder, mock.patch.multiple(install, DATA=Path(folder), OVERLAY=Path(folder) / "bin/ukiwa"):
             file = Path(folder) / "overlay.json"
 
             def key():
@@ -1226,7 +1226,7 @@ class Gnome(unittest.TestCase):
             self.assertEqual(install.plasma_key("toggle", "Shift+F8"), "Shift+F8")
             entry.write_text("[Desktop Entry]\nX-KDE-Shortcuts=Ctrl+Alt+J\n")
             self.assertEqual(install.plasma_key("toggle", "Shift+F8"), "Shift+F8")  # somebody else's
-            entry.write_text("[Desktop Entry]\nX-Yomibento=1\nX-KDE-Shortcuts=Ctrl+Alt+J\n")
+            entry.write_text("[Desktop Entry]\nX-Ukiwa=1\nX-KDE-Shortcuts=Ctrl+Alt+J\n")
             self.assertEqual(install.plasma_key("toggle", "Shift+F8"), "Ctrl+Alt+J")
 
     def test_a_key_you_changed_stays_and_goes_with_the_program(self):

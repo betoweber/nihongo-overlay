@@ -6,7 +6,7 @@ Two products that work alone and better together.
 | --- | --- | --- |
 | What | Reads the Japanese on the screen, in a game or anywhere else, when a shortcut is pressed and explains it in a strip over it | Keeps the words, for practice: words, review, kana, lines read |
 | When it runs | In the background while playing. Almost nothing in memory until the shortcut is pressed | Only while its window is open (or on a server, for the phone) |
-| Made with | Blood (`overlay/`, `desktop/`, `reader/`, `translate/`, `third_party/jisho/`) | Python standard library + `fsrs` (`yomibento/`), HTML and JavaScript (`yomibento/web/`) |
+| Made with | Blood (`overlay/`, `desktop/`, `reader/`, `translate/`, `third_party/jisho/`) | Python standard library + `fsrs` (`ukiwa/`), HTML and JavaScript (`ukiwa/web/`) |
 
 For every level, from the first kana to fluent readers, and for any game. Nothing in the product is about one game, one computer or one
 person. App text is English (the overlay also in Brazilian Portuguese) with short Japanese labels.
@@ -23,11 +23,11 @@ which words are saved and known.
 
 ## Files the two share
 
-`DATA` is `$YOMIBENTO_DATA`, else `yomibento` in the system's folder for program data: `$XDG_DATA_HOME` or `~/.local/share` on Linux,
+`DATA` is `$UKIWA_DATA`, else `yomibento` in the system's folder for program data: `$XDG_DATA_HOME` or `~/.local/share` on Linux,
 `%LOCALAPPDATA%` on Windows, `~/Library/Application Support` on macOS.
 Writers replace a file (write to a temporary name, then rename) or append one whole line with one `write` on a file opened for append.
 
-- `dictionary.sqlite`: read only for both (made by `yomibento/dictionary.py`, see `build` there).
+- `dictionary.sqlite`: read only for both (made by `ukiwa/dictionary.py`, see `build` there).
 - `inbox.jsonl`: the overlay appends, Study takes. One JSON object a line, UTF-8:
   - `{"type":"line","at":<unix seconds>,"text":"…","translation":"…"}`: the text the strip closed on, and before it those that were used (a word
     looked up, a sound, the translation, a line more or less). Study keeps a passage once, whether more or less of it was read each time.
@@ -60,7 +60,7 @@ Writers replace a file (write to a temporary name, then rename) or append one wh
   program has the shortcut), ` line` (read), ` word` (picked), ` nothing` (no text found) or ` closed`. Study reads it and deletes it at the end.
 - `report.json`: a problem somebody tells with 報告 in the overlay: `{"at","text","translation","image","width","height","part"}`. `image` is a picture of the
   monitor in the folder that lives in memory, `part` the game's window in it (left, top, width, height in pixels). Study takes both off the disk at
-  once (`yomibento/report.py`), keeps only the window's part, in memory, and opens its page 報告. Only its button
+  once (`ukiwa/report.py`), keeps only the window's part, in memory, and opens its page 報告. Only its button
   sends anything: what the page shows, the version and the system go to a small receiver (`deploy/reports`), which opens an issue in a private repository.
 - `shared.json`: the theme and the language, which are one choice for the overlay, Study and the online copy. Both programs read and replace it:
   `{"theme":"grape","theme_at":0,"language":"en","language_at":0}`. `_at` is when it was chosen (ms); syncing sends both, and Study's level, voice and light or dark, and
@@ -68,34 +68,34 @@ Writers replace a file (write to a temporary name, then rename) or append one wh
   - `theme`: `grape`, `tako` (shown as Azuki since 0.3.0), `matcha`, `milk` or `plain`.
   - `language`: `en` or `pt` (Brazilian Portuguese); missing or unknown means `en`. The worker and the
     programs under it write English; the overlay translates where it shows (`overlay/words.blood`). Meanings and line translations stay English.
-- `models/sugoi/`: the optional translation model (`model.bin` in 8 bits, see `yomibento/shrink.py`). `models/ocr/`: `det.onnx`, `rec.onnx` and `dict.txt`
+- `models/sugoi/`: the optional translation model (`model.bin` in 8 bits, see `ukiwa/shrink.py`). `models/ocr/`: `det.onnx`, `rec.onnx` and `dict.txt`
   (PP-OCRv6 small), `comic.onnx` and `comic.txt` (PP-OCRv6 manga, for drawn letters that the small one is unsure of), `large.onnx`
   (the manga detector, for large ones: a second search at half the size). `models/ipadic.bin`. `lib/`: ONNX Runtime and CTranslate2.
   `models.py` downloads all of these, by address and checksum.
 
-## The overlay: one program, `yomibento`
+## The overlay: one program, `ukiwa`
 
-- `yomibento`: start in the background, say so in the strip for a moment. Again while running: say it is running, with buttons for its settings, for Study and to turn it off.
-- `yomibento background`: the same without a word. "Start with the computer" runs this, from `~/.config/autostart`, the Run key or a launch agent;
+- `ukiwa`: start in the background, say so in the strip for a moment. Again while running: say it is running, with buttons for its settings, for Study and to turn it off.
+- `ukiwa background`: the same without a word. "Start with the computer" runs this, from `~/.config/autostart`, the Run key or a launch agent;
   that entry is itself the setting (`overlay/desk.blood`).
-- `yomibento read`, `toggle`, `close` (the strip), `settings`, `quit`: tell the running one (Linux and macOS: a socket only this user can open; Windows: a message to its
+- `ukiwa read`, `toggle`, `close` (the strip), `settings`, `quit`: tell the running one (Linux and macOS: a socket only this user can open; Windows: a message to its
   window); `read` starts it first when needed. KDE, GNOME and other Wayland desktops keep the shortcut and call these; elsewhere the overlay
   holds the key itself. The settings page asks KDE (KGlobalAccel) or GNOME (gsettings) for another one.
-- `yomibento portuguese`: puts the reader's notes, one a line, into Portuguese. Study asks it (`yomibento/lines.py`) after the worker has taken
+- `ukiwa portuguese`: puts the reader's notes, one a line, into Portuguese. Study asks it (`ukiwa/lines.py`) after the worker has taken
   a line apart; the words are kept with the line, so the online copy shows them without having the overlay.
-- `yomibento-study say WORD`: pronounces a word and ends. The overlay's loudspeaker starts it; an open Study, which has the voice loaded, does the work.
-- `yomibento worker`: the process with the models. Started by the overlay, ends when idle or when its input closes.
-- `yomibento key [KEYS]`, `yomibento startup [on|off]`: short processes that answer with, and change, the shortcut and the start with the
-  computer. Study's settings ask them (`yomibento/startup.py`), and the running overlay is told to `reload`.
-- `yomibento cut`: only on Wayland outside KDE, a short process that turns the desktop's picture file into the pixels of one monitor, so
+- `ukiwa-study say WORD`: pronounces a word and ends. The overlay's loudspeaker starts it; an open Study, which has the voice loaded, does the work.
+- `ukiwa worker`: the process with the models. Started by the overlay, ends when idle or when its input closes.
+- `ukiwa key [KEYS]`, `ukiwa startup [on|off]`: short processes that answer with, and change, the shortcut and the start with the
+  computer. Study's settings ask them (`ukiwa/startup.py`), and the running overlay is told to `reload`.
+- `ukiwa cut`: only on Wayland outside KDE, a short process that turns the desktop's picture file into the pixels of one monitor, so
   that the overlay itself never holds a whole picture.
 
 ### Packages
 
-- `desktop/` (`yomibento.desktop`, Linux): monitors, a picture of one monitor as RGBA, the active window (process, title, monitor, full screen), freeze and resume.
-- `reader/` (`yomibento.reader`): the worker. Text recognition, words, dictionary, romaji, grammar notes.
-- `translate/` (`yomibento.translate`): `Translator.open(dir, library)`, `translate(text) -> str`, `close()`.
-- `overlay/` (`yomibento.overlay`): the program, the strip, the shortcuts, starting and stopping the worker. `stage.blood` is the one place that
+- `desktop/` (`ukiwa.desktop`, Linux): monitors, a picture of one monitor as RGBA, the active window (process, title, monitor, full screen), freeze and resume.
+- `reader/` (`ukiwa.reader`): the worker. Text recognition, words, dictionary, romaji, grammar notes.
+- `translate/` (`ukiwa.translate`): `Translator.open(dir, library)`, `translate(text) -> str`, `close()`.
+- `overlay/` (`ukiwa.overlay`): the program, the strip, the shortcuts, starting and stopping the worker. `stage.blood` is the one place that
   knows the system: on Linux it calls `x11.blood` and `desktop/`, on Windows and macOS `native/shell_win.c` and `native/shell_mac.m`
   through the functions of `native/shell.h`. Drawing, layout and settings are the same everywhere.
   The text and the card of a picked word are two scenes on one canvas (`board.blood`), clear between them; `place.blood` says where each goes:
@@ -120,7 +120,7 @@ Writers replace a file (write to a temporary name, then rename) or append one wh
 
 One JSON object a line on standard input and output. Logs go to standard error.
 
-- in `{"id":1,"op":"read","image":"/run/user/…/yomibento.rgba","width":1920,"height":1080,"translate":true,"left":0,"top":0,"wide":0,"tall":0,"mouse_x":-1,"mouse_y":-1,"only":""}` (the worker deletes the file after loading it;
+- in `{"id":1,"op":"read","image":"/run/user/…/ukiwa.rgba","width":1920,"height":1080,"translate":true,"left":0,"top":0,"wide":0,"tall":0,"mouse_x":-1,"mouse_y":-1,"only":""}` (the worker deletes the file after loading it;
   the four numbers are the window to read, in pixels, and all of the picture without a width; then where the mouse is, or less than 0; `only`, which the introduction uses, is the one text
   to answer with where it is on the picture)
 - in `{"id":2,"op":"analyze","text":"…","translate":true}`, `{"id":3,"op":"translate","text":"…"}`
@@ -137,14 +137,14 @@ One JSON object a line on standard input and output. Logs go to standard error.
   - `{"event":"translation","text":"…"}` when asked for and a model is installed
   - `{"event":"done"}` or `{"event":"error","message":"…"}`
 
-A word is what `yomibento/japanese.py` `analyze` returns today:
+A word is what `ukiwa/japanese.py` `analyze` returns today:
 `{"surface","plain":true}` for punctuation and Latin text, otherwise
 `{"surface","kana","romaji","base","type","note","parts":[{"text","note"}],"ladder":[{"form","ending","rule","meaning"}],"entries":[{"id","kanji":[],"kana":[],"common","senses":[{"pos_text":[],"misc_text":[],"gloss":[],"info":[],"example":[ja,en]|null}]}],"kanji":[{"literal","on":[],"kun":[],"meaning":[],"strokes","jlpt","grade"}]}`.
 `ladder` has the steps of a conjugated word from the form that was read to the dictionary's: what each adds (`ending`), by which `rule`, and what it means.
 
 ## Study
 
-`python -m yomibento study` opens its own window (Python server on `127.0.0.1:8777`, pages from `yomibento/web/`), `python -m yomibento host` is the online copy.
+`python -m ukiwa study` opens its own window (Python server on `127.0.0.1:8777`, pages from `ukiwa/web/`), `python -m ukiwa host` is the online copy.
 It reads no screen and translates nothing; its only model is the voice, loaded when a word is first listened to. The data lives in `study.sqlite`; the online copy syncs rows (`store.py`, `sync.py`).
 
 The online copy follows the app's version (`online.py`): at each exchange the app says which one it is, and an older copy downloads that release's
@@ -168,7 +168,7 @@ release also has its packages under the names that 0.2.3 looks for when it updat
   program whose place is in the menu, and an AppImage has a new place each time it runs.
 - **Homebrew** keeps it in its Caskroom.
 
-Study installs new versions itself (`yomibento/update.py`): it asks GitHub for the latest release, downloads the package of its system, checks
+Study installs new versions itself (`ukiwa/update.py`): it asks GitHub for the latest release, downloads the package of its system, checks
 it against the checksum GitHub gives, and runs it without a window (on a Mac, `brew upgrade`). Then it becomes the new version; on Windows
 the installer has to end it first and opens it again (`/REOPEN`). The page reloads when it finds a newer server. From the source, it only says
 that there is a new version.

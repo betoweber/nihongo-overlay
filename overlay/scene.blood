@@ -1,5 +1,5 @@
 /// The themes, a laid out strip (what to paint and where one can click) and text wrapping.
-namespace yomibento.overlay
+namespace ukiwa.overlay
 
 /// The colours of one theme.
 @derive(Copy)
@@ -23,7 +23,7 @@ priv fn theme(id: str, name: str, colors: Colors) -> Theme {
     Theme { id: id.clone(), name: name.clone(), colors }
 }
 
-/// Every theme, the usual one first. Study has the same ones under the same names (yomibento/web/app.css).
+/// Every theme, the usual one first. Study has the same ones under the same names (ukiwa/web/app.css).
 pub fn themes() -> Vec<Theme> {
     [
         theme("grape", "Grape", Colors {

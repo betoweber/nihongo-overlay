@@ -1,5 +1,5 @@
-/// Reads `dictionary.sqlite` (made by yomibento/dictionary.py) a page at a time.
-namespace yomibento.reader
+/// Reads `dictionary.sqlite` (made by ukiwa/dictionary.py) a page at a time.
+namespace ukiwa.reader
 
 @derive(std.Json)
 pub struct Sense {

@@ -1,6 +1,6 @@
 /// The strip's settings for Study, whose page shows them: short processes that answer in JSON and change one thing. The files
 /// stay the only copy, and the running overlay is told to read them again.
-namespace yomibento.overlay
+namespace ukiwa.overlay
 
 /// Who listens for the shortcut: the desktop (KDE, GNOME), which we can ask for another, nobody until
 /// the user binds the command (other Wayland desktops), or this program.
@@ -26,7 +26,7 @@ priv struct ProgramFacts { pub id: str, pub name: str, pub at: str, pub off: boo
 
 pub fn who_listens(k: Keeper) -> Keys needs { Host } {
     if k != .None { return .Desktop }
-    let session = yomibento.desktop.current_session()
+    let session = ukiwa.desktop.current_session()
     if (std.os.target() is .Linux) && (session == .KdeWayland || session == .OtherWayland) { .Unbound } else { .Ours }
 }
 
@@ -50,7 +50,7 @@ pub fn with_setting(s: Settings, name: str, value: str) -> Option<Settings> {
     .Some(move next)
 }
 
-/// `yomibento setting [NAME VALUE]` and `yomibento program [ID open|never|pause|run]`: what is so now, one line of JSON. 1 when the
+/// `ukiwa setting [NAME VALUE]` and `ukiwa program [ID open|never|pause|run]`: what is so now, one line of JSON. 1 when the
 /// change was refused.
 pub fn ask_or_change(words: Vec<str>) -> u8 needs { Host, std.sys.Stdio } {
     let changes = words.len() == 3

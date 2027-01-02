@@ -1,6 +1,6 @@
 /// Running text, as web pages, books and long messages have it: read a sentence at a time and not a line at a time, so that
 /// a piece starts with a whole word and is small enough for the strip. The lines of a game's box stay as they are.
-namespace yomibento.reader
+namespace ukiwa.reader
 
 /// How much is running text, in letters: as much as no box of up to three lines holds, less in more lines, and less still
 /// in lines longer than those of a game.

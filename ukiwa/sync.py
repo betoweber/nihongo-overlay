@@ -14,7 +14,7 @@ _lock = threading.Lock()
 
 def _call(url, password, body):
     request = urllib.request.Request(url.rstrip("/") + "/api/sync", json.dumps(body, ensure_ascii=False).encode(), {
-        "Content-Type": "application/json", "Authorization": "Basic " + base64.b64encode(f":{password}".encode()).decode(), "X-Yomibento": "1", "User-Agent": "yomibento"})
+        "Content-Type": "application/json", "Authorization": "Basic " + base64.b64encode(f":{password}".encode()).decode(), "X-Ukiwa": "1", "User-Agent": "ukiwa"})
     with urllib.request.urlopen(request, timeout=20, context=config.trust()) as answer:
         return json.load(answer)
 

@@ -3,18 +3,18 @@
 # pictures and measures the memory and processor time it takes while waiting.
 #   try.sh [BINARY] [OUTPUT_FOLDER]
 here=$(cd "$(dirname "$0")" && pwd)
-bin=$(realpath "${1:-$here/../yomibento}")
-out=$(realpath -m "${2:-/tmp/yomibento-try}")
+bin=$(realpath "${1:-$here/../ukiwa}")
+out=$(realpath -m "${2:-/tmp/ukiwa-try}")
 mkdir -p "$out/data"
 
-if [ -z "$YOMIBENTO_INSIDE" ]; then
+if [ -z "$UKIWA_INSIDE" ]; then
 	# KWin runs this script again as its session, with its own DISPLAY. It gets settings folders of
 	# its own: a nested KWin otherwise writes into the real desktop's files.
-	export YOMIBENTO_INSIDE=1 XDG_CONFIG_HOME="$out/settings" XDG_STATE_HOME="$out/settings" XDG_CACHE_HOME="$out/cache"
+	export UKIWA_INSIDE=1 XDG_CONFIG_HOME="$out/settings" XDG_STATE_HOME="$out/settings" XDG_CACHE_HOME="$out/cache"
 	mkdir -p "$XDG_CONFIG_HOME"
 	unset DISPLAY WAYLAND_DISPLAY
-	timeout 90 dbus-run-session kwin_wayland --virtual --width 1920 --height 1080 --xwayland --no-lockscreen ${YOMIBENTO_KWIN_ARGS:-} \
-		--socket "yomibento-try-$$" --exit-with-session "sh -c 'exec sh \"$here/try.sh\" \"$bin\" \"$out\" >\"$out/report.txt\" 2>&1'" >"$out/desktop.log" 2>&1
+	timeout 90 dbus-run-session kwin_wayland --virtual --width 1920 --height 1080 --xwayland --no-lockscreen ${UKIWA_KWIN_ARGS:-} \
+		--socket "ukiwa-try-$$" --exit-with-session "sh -c 'exec sh \"$here/try.sh\" \"$bin\" \"$out\" >\"$out/report.txt\" 2>&1'" >"$out/desktop.log" 2>&1
 	cat "$out/report.txt"
 	exit 0
 fi
@@ -22,9 +22,9 @@ case "$DISPLAY" in "" | :0 | :1) echo "no display of our own: $DISPLAY"; exit 1 
 
 # A short folder: a Unix socket's path may only be about 100 characters.
 real=$XDG_RUNTIME_DIR
-mine=$(mktemp -d "$real/yomibento-try.XXXXXX")
-export XDG_RUNTIME_DIR="$mine" YOMIBENTO_DATA="$out/data"
-export YOMIBENTO_WORKER="sh $here/testdata/fake-worker.sh" YOMIBENTO_FOREGROUND=1
+mine=$(mktemp -d "$real/ukiwa-try.XXXXXX")
+export XDG_RUNTIME_DIR="$mine" UKIWA_DATA="$out/data"
+export UKIWA_WORKER="sh $here/testdata/fake-worker.sh" UKIWA_FOREGROUND=1
 export WAYLAND_DISPLAY="$real/$WAYLAND_DISPLAY" QT_QPA_PLATFORM=wayland
 # Never the user's display: stop unless this one is the 1920x1080 desktop made above.
 xwininfo -root | grep -q 'Width: 1920' || { echo "no invisible desktop"; exit 1; }

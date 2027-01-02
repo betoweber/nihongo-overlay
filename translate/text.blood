@@ -1,5 +1,5 @@
-/// The text handling of `yomibento/translate.py`, with Python's idea of lines and spaces.
-namespace yomibento.translate
+/// The text handling of `ukiwa/translate.py`, with Python's idea of lines and spaces.
+namespace ukiwa.translate
 
 priv fn breaks_line(c: u32) -> bool { (c >= 10 && c <= 13) || (c >= 28 && c <= 30) || c == 133 || c == 8232 || c == 8233 }
 

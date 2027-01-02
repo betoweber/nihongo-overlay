@@ -1,5 +1,5 @@
 /// IPADIC morphemes under the part-of-speech names that the grouping rules and Study use.
-namespace yomibento.reader
+namespace ukiwa.reader
 
 pub struct Tok {
     pub surface: str

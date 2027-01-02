@@ -1,4 +1,4 @@
-namespace yomibento.desktop
+namespace ukiwa.desktop
 
 // Xlib calls and struct layouts follow eduardozf/Bloodshot (MIT), app/x11.blood;
 // see third_party/shots/LICENSE.
@@ -26,7 +26,7 @@ pub shareable extern service Xlib {
     fn destroy_window(d: Display, w: u64) -> i32 = "XDestroyWindow";
     fn sync(d: Display, discard: i32) -> i32 = "XSync";
     fn set_error_handler(f: u64) -> u64 = "XSetErrorHandler";
-    @c_symbol("yomibento_desktop_x_error") fn on_error() -> std.ffi.CFn<u64>;
+    @c_symbol("ukiwa_desktop_x_error") fn on_error() -> std.ffi.CFn<u64>;
     fn use_error_handler(f: std.ffi.CFn<u64>) -> u64 = "XSetErrorHandler";
 }
 
@@ -38,7 +38,7 @@ pub shareable extern service XRes {
 }
 
 /// Xlib's default handler ends the process, and other programs' windows vanish at any moment.
-@c_fn("yomibento_desktop_x_error")
+@c_fn("ukiwa_desktop_x_error")
 pub fn on_x_error(_display: u64, _event: u64) -> i32 { 0 }
 
 priv fn peek_u32(at: u64) -> u32 needs { std.Unsafe } { std.ffi.Ptr.from_raw<u32>(at).read_at(0) }

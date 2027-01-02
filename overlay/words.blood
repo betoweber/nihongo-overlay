@@ -1,7 +1,7 @@
 /// What the overlay says, in Portuguese (Brazil). The program and the reader write English; it is
 /// turned into the chosen language only where it is shown. `{}` stands for a value that is put in.
 /// A test in words_test.blood fails for a text that is shown and has no line here.
-namespace yomibento.overlay
+namespace ukiwa.overlay
 
 /// The text in the language `lang` of the settings. What has no Portuguese stays English.
 pub fn say(lang: str, english: str) -> str {
@@ -164,7 +164,7 @@ priv fn exact(english: str) -> str {
         "Plain" => "Simples",
         "Never in this game  一時停止しない" => "Nunca neste jogo  一時停止しない",
         "The answer could not be saved. Is the disk full?" => "Não foi possível guardar a resposta. O disco está cheio?",
-        "In your system's keyboard settings, bind the command “yomibento toggle” to a key." => "Nas configurações de teclado do sistema, crie um atalho para o comando “yomibento toggle”.",
+        "In your system's keyboard settings, bind the command “ukiwa toggle” to a key." => "Nas configurações de teclado do sistema, crie um atalho para o comando “ukiwa toggle”.",
 
         // What the buttons with a drawing are called.
         "Close  閉じる" => "Fechar  閉じる",
@@ -182,7 +182,7 @@ priv fn exact(english: str) -> str {
         "Translation  翻訳" => "Tradução  翻訳",
 
         // Messages of the program.
-        "Ukiwa is running. In your system's keyboard settings, bind the command “yomibento toggle” to a key." => "O Ukiwa está funcionando. Nas configurações de teclado do sistema, crie um atalho para o comando “yomibento toggle”.",
+        "Ukiwa is running. In your system's keyboard settings, bind the command “ukiwa toggle” to a key." => "O Ukiwa está funcionando. Nas configurações de teclado do sistema, crie um atalho para o comando “ukiwa toggle”.",
         "Ukiwa is already running." => "O Ukiwa já está funcionando.",
         "No Japanese text found on this screen." => "Nenhum texto em japonês nesta tela.",
         "No Japanese text found in this window." => "Nenhum texto em japonês nesta janela.",

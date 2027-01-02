@@ -55,10 +55,10 @@ static NSPoint corner(NSScreen *s) {
 }
 
 /* The strip's one view: its picture, and the mouse over it in pixels from the top left. */
-@interface YomibentoStrip : NSView
+@interface UkiwaStrip : NSView
 @property CGImageRef picture;
 @end
-@implementation YomibentoStrip
+@implementation UkiwaStrip
 - (BOOL)isFlipped { return YES; }
 - (BOOL)acceptsFirstMouse:(NSEvent *)e { return YES; }
 - (BOOL)acceptsFirstResponder { return YES; }
@@ -111,22 +111,22 @@ static NSPoint corner(NSScreen *s) {
 }
 @end
 
-@interface YomibentoPanel : NSPanel
+@interface UkiwaPanel : NSPanel
 @end
-@implementation YomibentoPanel
+@implementation UkiwaPanel
 - (BOOL)canBecomeKeyWindow { return NO; }
 - (BOOL)canBecomeMainWindow { return NO; }
 - (NSRect)constrainFrameRect:(NSRect)r toScreen:(NSScreen *)s { return r; }
 @end
 
-@interface YomibentoDelegate : NSObject <NSApplicationDelegate>
+@interface UkiwaDelegate : NSObject <NSApplicationDelegate>
 @end
-@implementation YomibentoDelegate
+@implementation UkiwaDelegate
 /* Opening the app again while it runs. */
 - (BOOL)applicationShouldHandleReopen:(NSApplication *)a hasVisibleWindows:(BOOL)v { tell(@"command hello"); return NO; }
 - (NSApplicationTerminateReply)applicationShouldTerminate:(NSApplication *)a { tell(@"command quit"); return NSTerminateCancel; }
 @end
-static YomibentoDelegate *delegate;
+static UkiwaDelegate *delegate;
 
 /* Commands from a second start */
 
@@ -135,7 +135,7 @@ static struct sockaddr_un address(void) {
     snprintf(a.sun_path, sizeof a.sun_path, "%syomibento.sock", NSTemporaryDirectory().fileSystemRepresentation);
     return a;
 }
-int32_t yomibento_shell_tell(const char *command) {
+int32_t ukiwa_shell_tell(const char *command) {
     struct sockaddr_un a = address();
     int s = socket(AF_UNIX, SOCK_STREAM, 0), ok = 0, on = 1;
     if (s < 0) return 0;
@@ -163,7 +163,7 @@ static OSStatus on_hot(EventHandlerCallRef next, EventRef e, void *unused) {
 }
 
 static NSPanel *make_panel(void) {
-    NSPanel *p = [[YomibentoPanel alloc] initWithContentRect:NSMakeRect(0, 0, 1, 1) styleMask:NSWindowStyleMaskBorderless | NSWindowStyleMaskNonactivatingPanel
+    NSPanel *p = [[UkiwaPanel alloc] initWithContentRect:NSMakeRect(0, 0, 1, 1) styleMask:NSWindowStyleMaskBorderless | NSWindowStyleMaskNonactivatingPanel
                                                    backing:NSBackingStoreBuffered defer:NO];
     p.opaque = NO;
     p.backgroundColor = NSColor.clearColor;
@@ -175,11 +175,11 @@ static NSPanel *make_panel(void) {
     p.level = CGShieldingWindowLevel();
     p.collectionBehavior = NSWindowCollectionBehaviorCanJoinAllSpaces | NSWindowCollectionBehaviorFullScreenAuxiliary |
                            NSWindowCollectionBehaviorStationary | NSWindowCollectionBehaviorIgnoresCycle;
-    p.contentView = [YomibentoStrip new];
+    p.contentView = [UkiwaStrip new];
     return p;
 }
 
-int32_t yomibento_shell_open(void) {
+int32_t ukiwa_shell_open(void) {
     @autoreleasepool {
         struct sockaddr_un a = address();
         signal(SIGPIPE, SIG_IGN);
@@ -193,7 +193,7 @@ int32_t yomibento_shell_open(void) {
         chmod(a.sun_path, 0600);
         queue = [NSMutableArray new];
         [NSApplication sharedApplication];
-        delegate = [YomibentoDelegate new];
+        delegate = [UkiwaDelegate new];
         NSApp.delegate = delegate;
         [NSApp setActivationPolicy:NSApplicationActivationPolicyAccessory];
         [NSApp finishLaunching];
@@ -212,7 +212,7 @@ int32_t yomibento_shell_open(void) {
     }
 }
 
-int64_t yomibento_shell_wait(int32_t ms, char *out, size_t size) {
+int64_t ukiwa_shell_wait(int32_t ms, char *out, size_t size) {
     @autoreleasepool {
         NSDate *until = ms < 0 ? NSDate.distantFuture : [NSDate dateWithTimeIntervalSinceNow:ms / 1000.0];
         for (;;) {
@@ -243,7 +243,7 @@ static NSScreen *find(const char *name) {
     for (NSScreen *s in NSScreen.screens) if ([name_of(s) isEqual:@(name)]) return s;
     return NSScreen.screens.firstObject;
 }
-int64_t yomibento_shell_monitors(char *out, size_t size) {
+int64_t ukiwa_shell_monitors(char *out, size_t size) {
     @autoreleasepool {
         NSMutableString *all = [NSMutableString new];
         for (NSScreen *s in NSScreen.screens) {
@@ -255,9 +255,9 @@ int64_t yomibento_shell_monitors(char *out, size_t size) {
         return put(out, size, all.UTF8String);
     }
 }
-void yomibento_shell_aim(const char *monitor) { @autoreleasepool { aimed = find(monitor); } }
+void ukiwa_shell_aim(const char *monitor) { @autoreleasepool { aimed = find(monitor); } }
 
-int64_t yomibento_shell_programs(char *out, size_t size) {
+int64_t ukiwa_shell_programs(char *out, size_t size) {
     @autoreleasepool {
         NSMutableString *all = [NSMutableString string];
         for (NSRunningApplication *app in NSWorkspace.sharedWorkspace.runningApplications) {
@@ -268,7 +268,7 @@ int64_t yomibento_shell_programs(char *out, size_t size) {
     }
 }
 
-int64_t yomibento_shell_front(char *out, size_t size) {
+int64_t ukiwa_shell_front(char *out, size_t size) {
     @autoreleasepool {
         NSRunningApplication *app = NSWorkspace.sharedWorkspace.frontmostApplication;
         if (!app || app.processIdentifier == getpid()) return 0;
@@ -304,7 +304,7 @@ int64_t yomibento_shell_front(char *out, size_t size) {
     }
 }
 
-int64_t yomibento_shell_details(uint32_t pid, char *out, size_t size) {
+int64_t ukiwa_shell_details(uint32_t pid, char *out, size_t size) {
     int what[3] = {CTL_KERN, KERN_PROCARGS2, (int)pid}, count = 0;
     size_t n = 1 << 20, at = 0;
     char *all = malloc(n);
@@ -341,7 +341,7 @@ static void show(NSPanel *panel, int32_t x, int32_t y, int32_t w, int32_t h, con
         CGImageRef image = CGImageCreate(w, h, 8, 32, (size_t)w * 4, space, kCGBitmapByteOrder32Little | (CGBitmapInfo)kCGImageAlphaPremultipliedFirst, from, 0, false, kCGRenderingIntentDefault);
         CGDataProviderRelease(from);
         CGColorSpaceRelease(space);
-        YomibentoStrip *view = (YomibentoStrip *)panel.contentView;
+        UkiwaStrip *view = (UkiwaStrip *)panel.contentView;
         if (view.picture) CGImageRelease(view.picture);
         view.picture = image;
         CGFloat by = aimed.backingScaleFactor;
@@ -355,33 +355,33 @@ static void show(NSPanel *panel, int32_t x, int32_t y, int32_t w, int32_t h, con
 static void hide(NSPanel *panel) {
     @autoreleasepool {
         [panel orderOut:nil];
-        YomibentoStrip *view = (YomibentoStrip *)panel.contentView;
+        UkiwaStrip *view = (UkiwaStrip *)panel.contentView;
         if (view.picture) CGImageRelease(view.picture);
         view.picture = 0;
     }
 }
-void yomibento_shell_show(int32_t x, int32_t y, int32_t w, int32_t h, const uint32_t *pixels) { show(panel, x, y, w, h, pixels); }
-void yomibento_shell_hide(void) { hide(panel); }
-void yomibento_shell_move(int32_t x, int32_t y) {
+void ukiwa_shell_show(int32_t x, int32_t y, int32_t w, int32_t h, const uint32_t *pixels) { show(panel, x, y, w, h, pixels); }
+void ukiwa_shell_hide(void) { hide(panel); }
+void ukiwa_shell_move(int32_t x, int32_t y) {
     @autoreleasepool {
         CGFloat by = aimed.backingScaleFactor;
         NSRect s = aimed.frame;
         [panel setFrameOrigin:NSMakePoint(s.origin.x + x / by, NSMaxY(s) - y / by - panel.frame.size.height)];
     }
 }
-void yomibento_shell_mark(int32_t x, int32_t y, int32_t w, int32_t h, const uint32_t *pixels) {
+void ukiwa_shell_mark(int32_t x, int32_t y, int32_t w, int32_t h, const uint32_t *pixels) {
     if (w <= 0) { hide(marker); return; }
     show(marker, x, y, w, h, pixels);
     if (panel.visible) [panel orderFrontRegardless];
 }
-void yomibento_shell_pointing(int32_t hand) {
+void ukiwa_shell_pointing(int32_t hand) {
     cursor = hand ? NSCursor.pointingHandCursor : NSCursor.arrowCursor;
     [cursor set];
 }
 
 /* Shortcuts */
 
-int32_t yomibento_shell_grab(int32_t which, uint32_t mods, const char *key) {
+int32_t ukiwa_shell_grab(int32_t which, uint32_t mods, const char *key) {
     static const unsigned short letters[] = {kVK_ANSI_A, kVK_ANSI_B, kVK_ANSI_C, kVK_ANSI_D, kVK_ANSI_E, kVK_ANSI_F, kVK_ANSI_G, kVK_ANSI_H, kVK_ANSI_I,
         kVK_ANSI_J, kVK_ANSI_K, kVK_ANSI_L, kVK_ANSI_M, kVK_ANSI_N, kVK_ANSI_O, kVK_ANSI_P, kVK_ANSI_Q, kVK_ANSI_R, kVK_ANSI_S, kVK_ANSI_T, kVK_ANSI_U,
         kVK_ANSI_V, kVK_ANSI_W, kVK_ANSI_X, kVK_ANSI_Y, kVK_ANSI_Z};
@@ -398,20 +398,20 @@ int32_t yomibento_shell_grab(int32_t which, uint32_t mods, const char *key) {
     EventHotKeyID id = {'NHGO', (UInt32)which};
     return RegisterEventHotKey(code, m, id, GetEventDispatcherTarget(), 0, &hot[which]) == noErr;
 }
-void yomibento_shell_ungrab(int32_t which) {
+void ukiwa_shell_ungrab(int32_t which) {
     if (which >= 0 && which < 4 && hot[which]) { UnregisterEventHotKey(hot[which]); hot[which] = 0; }
 }
 /* A game that holds the pointer keeps the keys too. */
-int32_t yomibento_shell_take_keys(void) { return 0; }
-void yomibento_shell_ignore_keys(void) {}
-int32_t yomibento_shell_pointer_held(void) { return CGCursorIsVisible() ? 0 : 2; }
+int32_t ukiwa_shell_take_keys(void) { return 0; }
+void ukiwa_shell_ignore_keys(void) {}
+int32_t ukiwa_shell_pointer_held(void) { return CGCursorIsVisible() ? 0 : 2; }
 
 /* The picture of the screen */
 
 /* Waits for a callback on another thread, with an end. */
 static BOOL arrives(dispatch_semaphore_t s, int seconds) { return !dispatch_semaphore_wait(s, dispatch_time(DISPATCH_TIME_NOW, seconds * NSEC_PER_SEC)); }
 
-int32_t yomibento_shell_capture(const char *monitor, const char *path, uint32_t *width, uint32_t *height, char *why, size_t size) {
+int32_t ukiwa_shell_capture(const char *monitor, const char *path, uint32_t *width, uint32_t *height, char *why, size_t size) {
     @autoreleasepool {
         if (!CGPreflightScreenCaptureAccess()) {
             CGRequestScreenCaptureAccess();
@@ -477,7 +477,7 @@ int32_t yomibento_shell_capture(const char *monitor, const char *path, uint32_t 
 static CTFontRef font;
 static uint32_t font_size;
 
-int32_t yomibento_shell_font(void) {
+int32_t ukiwa_shell_font(void) {
     if (!font) {
         /* The system's own Japanese face, whatever language the Mac is in. */
         font = CTFontCreateUIFontForLanguage(kCTFontUIFontSystem, 16, CFSTR("ja"));
@@ -485,12 +485,12 @@ int32_t yomibento_shell_font(void) {
     }
     return font != 0;
 }
-void yomibento_shell_font_free(void) { if (font) CFRelease(font); font = 0; }
+void ukiwa_shell_font_free(void) { if (font) CFRelease(font); font = 0; }
 
-int32_t yomibento_shell_glyph(uint32_t code, uint32_t size, int32_t n[5], uint8_t *alpha, size_t room) {
+int32_t ukiwa_shell_glyph(uint32_t code, uint32_t size, int32_t n[5], uint8_t *alpha, size_t room) {
     @autoreleasepool {
         memset(n, 0, 5 * sizeof *n);
-        if (!yomibento_shell_font()) return 0;
+        if (!ukiwa_shell_font()) return 0;
         if (font_size != size) {
             CTFontRef other = CTFontCreateCopyWithAttributes(font, size, 0, 0);
             CFRelease(font);
@@ -548,7 +548,7 @@ static int launch(char *const *line, int in, int out, pid_t *pid) {
     if (out >= 0) posix_spawn_file_actions_adddup2(&files, out, 1);
     else posix_spawn_file_actions_addopen(&files, 1, "/dev/null", O_WRONLY, 0);
     posix_spawn_file_actions_addopen(&files, 2, "/dev/null", O_WRONLY, 0);
-    if (getenv("YOMIBENTO_FOREGROUND")) posix_spawn_file_actions_adddup2(&files, 2, 2);
+    if (getenv("UKIWA_FOREGROUND")) posix_spawn_file_actions_adddup2(&files, 2, 2);
     int ok = !posix_spawn(pid, line[0], &files, &how, line, environ);
     posix_spawn_file_actions_destroy(&files);
     posix_spawnattr_destroy(&how);
@@ -561,10 +561,10 @@ static pid_t worker;
 static int to_worker = -1, from_worker = -1;
 static dispatch_source_t worker_source;
 
-int32_t yomibento_shell_worker_start(const char *command) {
+int32_t ukiwa_shell_worker_start(const char *command) {
     @autoreleasepool {
         int in[2] = {-1, -1}, out[2] = {-1, -1};
-        yomibento_shell_worker_stop();
+        ukiwa_shell_worker_stop();
         if (pipe(in) || pipe(out)) { shut(&in[0]), shut(&in[1]); return 0; }
         char *mine[] = {(char *)myself(), "worker", 0}, *given[] = {"/bin/sh", "-c", (char *)command, 0};
         int ok = launch(command[0] ? given : mine, in[0], out[1], &worker);
@@ -579,16 +579,16 @@ int32_t yomibento_shell_worker_start(const char *command) {
         return 1;
     }
 }
-int32_t yomibento_shell_worker_write(const uint8_t *data, size_t size) { return to_worker >= 0 && write(to_worker, data, size) == (ssize_t)size; }
-int64_t yomibento_shell_worker_read(uint8_t *out, size_t size) {
+int32_t ukiwa_shell_worker_write(const uint8_t *data, size_t size) { return to_worker >= 0 && write(to_worker, data, size) == (ssize_t)size; }
+int64_t ukiwa_shell_worker_read(uint8_t *out, size_t size) {
     if (from_worker < 0) return -1;
     ssize_t n = read(from_worker, out, size);
     if (n > 0) return n;
     if (n < 0 && (errno == EAGAIN || errno == EINTR)) return 0;
-    yomibento_shell_worker_stop();
+    ukiwa_shell_worker_stop();
     return -1;
 }
-void yomibento_shell_worker_stop(void) {
+void ukiwa_shell_worker_stop(void) {
     int status;
     if (worker_source) { dispatch_source_cancel(worker_source); worker_source = nil; }
     shut(&to_worker), shut(&from_worker);
@@ -602,7 +602,7 @@ static pid_t held, guard;
 static int leash = -1;
 static time_t held_until;
 
-int32_t yomibento_shell_freeze(uint32_t pid) {
+int32_t ukiwa_shell_freeze(uint32_t pid) {
     @autoreleasepool {
         int in[2];
         char number[16];
@@ -625,12 +625,12 @@ int32_t yomibento_shell_freeze(uint32_t pid) {
         return 1;
     }
 }
-int32_t yomibento_shell_frozen(void) {
+int32_t ukiwa_shell_frozen(void) {
     int status;
-    if (held && (time(0) >= held_until || waitpid(guard, &status, WNOHANG))) yomibento_shell_thaw();
+    if (held && (time(0) >= held_until || waitpid(guard, &status, WNOHANG))) ukiwa_shell_thaw();
     return held != 0;
 }
-void yomibento_shell_thaw(void) {
+void ukiwa_shell_thaw(void) {
     int status;
     if (!held) return;
     kill(held, SIGCONT);
@@ -639,7 +639,7 @@ void yomibento_shell_thaw(void) {
     shut(&leash);
     waitpid(guard, &status, 0);
 }
-int32_t yomibento_shell_guard(uint32_t pid) {
+int32_t ukiwa_shell_guard(uint32_t pid) {
     char c;
     struct pollfd in = {0, POLLIN, 0};
     signal(SIGTERM, SIG_IGN), signal(SIGHUP, SIG_IGN), signal(SIGINT, SIG_IGN);
@@ -650,7 +650,7 @@ int32_t yomibento_shell_guard(uint32_t pid) {
 
 /* Files and other programs */
 
-int32_t yomibento_shell_append(const char *path, const uint8_t *data, size_t size) {
+int32_t ukiwa_shell_append(const char *path, const uint8_t *data, size_t size) {
     int f = open(path, O_CREAT | O_APPEND | O_WRONLY | O_CLOEXEC, 0600);
     if (f < 0) return 0;
     off_t start = lseek(f, 0, SEEK_END);
@@ -659,23 +659,23 @@ int32_t yomibento_shell_append(const char *path, const uint8_t *data, size_t siz
     close(f);
     return n == (ssize_t)size;
 }
-int32_t yomibento_shell_open_study(void) {
+int32_t ukiwa_shell_open_study(void) {
     @autoreleasepool {
         NSURL *app = [NSURL fileURLWithPath:[NSHomeDirectory() stringByAppendingPathComponent:@"Applications/Ukiwa Study.app"]];
         return [app checkResourceIsReachableAndReturnError:nil] && [NSWorkspace.sharedWorkspace openURL:app];
     }
 }
-int32_t yomibento_shell_say(const char *data, const char *text) {
+int32_t ukiwa_shell_say(const char *data, const char *text) {
     @autoreleasepool {
         (void)data;
-        NSString *study = [NSHomeDirectory() stringByAppendingPathComponent:@"Applications/Ukiwa Study.app/Contents/MacOS/yomibento-study"];
+        NSString *study = [NSHomeDirectory() stringByAppendingPathComponent:@"Applications/Ukiwa Study.app/Contents/MacOS/ukiwa-study"];
         NSTask *task = [NSTask new];
         task.executableURL = [NSURL fileURLWithPath:study];
         task.arguments = @[@"say", @(text)];
         return [task launchAndReturnError:nil];
     }
 }
-int32_t yomibento_shell_copy(const char *text) {
+int32_t ukiwa_shell_copy(const char *text) {
     @autoreleasepool {
         NSString *given = @(text);
         NSPasteboard *board = NSPasteboard.generalPasteboard;
@@ -684,7 +684,7 @@ int32_t yomibento_shell_copy(const char *text) {
         return [board setString:given forType:NSPasteboardTypeString];
     }
 }
-int32_t yomibento_shell_startup(int32_t on) {
+int32_t ukiwa_shell_startup(int32_t on) {
     @autoreleasepool {
         NSString *agents = [NSHomeDirectory() stringByAppendingPathComponent:@"Library/LaunchAgents"];
         NSString *file = [agents stringByAppendingPathComponent:@"io.github.betoweber.yomibento.plist"];
@@ -698,7 +698,7 @@ int32_t yomibento_shell_startup(int32_t on) {
         return [agent writeToURL:[NSURL fileURLWithPath:file] error:nil];
     }
 }
-void yomibento_shell_alert(const char *text) {
+void ukiwa_shell_alert(const char *text) {
     @autoreleasepool {
         [NSApplication sharedApplication];
         NSAlert *a = [NSAlert new];

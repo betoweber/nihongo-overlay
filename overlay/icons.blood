@@ -1,6 +1,6 @@
 /// The small drawings on the buttons, each of lines on a square of its own measure. They are solid and say what the
 /// button does next to, or instead of, a word.
-namespace yomibento.overlay
+namespace ukiwa.overlay
 
 pub enum Icon { Settings, Report, Pin, Unpin, Whole, Never, Quit, Study, Undo, Close }
 

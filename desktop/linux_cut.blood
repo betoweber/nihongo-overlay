@@ -1,4 +1,4 @@
-namespace yomibento.desktop
+namespace ukiwa.desktop
 
 // Pictures that come as files (PNG, BMP, PPM) are unpacked in a second copy of this program, `cut`,
 // so that the one that waits stays small.

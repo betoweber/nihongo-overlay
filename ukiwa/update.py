@@ -21,11 +21,11 @@ from pathlib import Path
 from . import config
 
 HOME = Path(__file__).resolve().parent.parent
-PAGE = "https://github.com/betoweber/yomibento/releases/latest"
-# YOMIBENTO_UPDATES is for the tests: another address, or "off".
-SOURCE = os.environ.get("YOMIBENTO_UPDATES") or "https://api.github.com/repos/betoweber/yomibento/releases/latest"
+PAGE = "https://github.com/betoweber/ukiwa/releases/latest"
+# UKIWA_UPDATES is for the tests: another address, or "off".
+SOURCE = os.environ.get("UKIWA_UPDATES") or "https://api.github.com/repos/betoweber/ukiwa/releases/latest"
 PACKAGE = {"linux": "Ukiwa-x86_64.AppImage", "win32": "Ukiwa-Setup-x86_64.exe"}.get(sys.platform)
-TEMPORARY = "yomibento-update-"
+TEMPORARY = "ukiwa-update-"
 EVERY = 24 * 60 * 60
 BREW = "/opt/homebrew/bin/brew"
 
@@ -66,12 +66,12 @@ def overlay_runs():
             return True
         except OSError:
             return False
-    ask = ["tasklist", "/NH", "/FI", "IMAGENAME eq yomibento.exe"] if sys.platform == "win32" else ["pgrep", "-f", str(config.OVERLAY)]
+    ask = ["tasklist", "/NH", "/FI", "IMAGENAME eq ukiwa.exe"] if sys.platform == "win32" else ["pgrep", "-f", str(config.OVERLAY)]
     try:
         said = subprocess.run(ask, capture_output=True, text=True, errors="replace", timeout=10, **_quiet()).stdout
     except (OSError, subprocess.SubprocessError):
         return False
-    return "yomibento.exe" in said if sys.platform == "win32" else bool(said.strip())
+    return "ukiwa.exe" in said if sys.platform == "win32" else bool(said.strip())
 
 
 def _quiet():
@@ -126,7 +126,7 @@ class Updates:
                 return
             self._now("checking")
         try:
-            request = urllib.request.Request(SOURCE, headers={"User-Agent": "yomibento", "Accept": "application/vnd.github+json"})
+            request = urllib.request.Request(SOURCE, headers={"User-Agent": "ukiwa", "Accept": "application/vnd.github+json"})
             with urllib.request.urlopen(request, timeout=20, context=config.trust()) as answer:
                 release = json.load(answer)
             self.latest = str(release["tag_name"]).removeprefix("v")
@@ -214,7 +214,7 @@ class Updates:
         if sys.platform == "win32":
             return [str(self.file), "/S"] + ["/NOTRANSLATION"] * (not translation)
         if sys.platform == "darwin":
-            # Its folder there has the name it was installed by, which was yomibento until 0.2.3.
+            # Its folder there has the name it was installed by, which was ukiwa until 0.2.3.
             return [[BREW, "update"], [BREW, "upgrade", "--cask", HOME.as_posix().split("/Caskroom/")[1].split("/")[0]]]
         return [[self.file, "--install"] + ["--no-translation"] * (not translation)]
 
@@ -248,4 +248,4 @@ class Updates:
         python = config.DATA / "venv/bin/python"
         command = sys.argv[1:2] if sys.argv[1:2] == ["serve"] else ["reopen" if page_stays else "study"]
         os.chdir(config.DATA)
-        os.execv(python, [str(python), "-m", "yomibento", *command])
+        os.execv(python, [str(python), "-m", "ukiwa", *command])

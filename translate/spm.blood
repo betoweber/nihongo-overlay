@@ -1,7 +1,7 @@
 /// SentencePiece's encoding for a unigram model with a precompiled normaliser, which is what
 /// Sugoi's Japanese model is: read the model file (protobuf), normalise, then take the most likely
 /// way to cut the text into pieces.
-namespace yomibento.translate
+namespace ukiwa.translate
 
 /// A piece, or the start of one.
 @derive(Copy)

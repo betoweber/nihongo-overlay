@@ -13,7 +13,7 @@ find_run() {
         git diff --quiet "$commit" HEAD -- . ':(exclude,glob)*.md' ':!docs' ':!deploy' ':!Casks' ':(exclude,glob)site/*/**' ':(exclude,glob)site/*.[!s]*' ':!packaging/release.sh' || continue
         for run in $(gh run list --workflow checks.yml --commit "$commit" --status success --json databaseId --jq '.[].databaseId'); do
             # A run may have built nothing, or its files may be too old to be kept.
-            kept=$(gh api "repos/{owner}/{repo}/actions/runs/$run/artifacts" --jq '[.artifacts[] | select(.expired | not) | .name | select(startswith("yomibento-"))] | length')
+            kept=$(gh api "repos/{owner}/{repo}/actions/runs/$run/artifacts" --jq '[.artifacts[] | select(.expired | not) | .name | select(startswith("ukiwa-"))] | length')
             [ "$kept" -lt "${1:-3}" ] || { echo "$run"; return 0; }
         done
     done
@@ -35,7 +35,7 @@ run=$(find_run)
 [ -n "$run" ] || { echo "checks.yml has not finished well for these programs on GitHub." >&2; exit 1; }
 temporary=$(mktemp -d)
 trap 'rm -rf "$temporary"' EXIT
-gh run download "$run" --name yomibento-macos --dir "$temporary"
+gh run download "$run" --name ukiwa-macos --dir "$temporary"
 sum=$(cut -d' ' -f1 "$temporary/Ukiwa-macos-arm64-app.tar.gz.sha256")
 if [ "${1:-}" = --homebrew ]; then
     sed -i.old -e "s/^  version .*/  version \"${tag#v}\"/" -e "s/^  sha256 .*/  sha256 \"$sum\"/" Casks/*.rb

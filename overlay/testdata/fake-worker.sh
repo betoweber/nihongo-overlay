@@ -1,5 +1,5 @@
 #!/bin/sh
-# Answers like `yomibento worker`, for trying the strip. FAKE is short, long,
+# Answers like `ukiwa worker`, for trying the strip. FAKE is short, long,
 # nothing, error, die, or leaving (gone once, with the request unanswered, like an idle worker); FAKE_WAIT is the seconds before the words and before the translation.
 here=$(dirname "$0")
 case_=${FAKE:-short}

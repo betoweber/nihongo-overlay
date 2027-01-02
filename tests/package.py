@@ -19,7 +19,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path[:0] = [str(ROOT), str(ROOT / "packaging")]
 import bundle  # noqa: E402
 import models  # noqa: E402
-from yomibento import config, startup  # noqa: E402
+from ukiwa import config, startup  # noqa: E402
 
 DIST = ROOT / "dist"
 VENV = config.DATA / "venv"
@@ -109,8 +109,8 @@ def update(python, before=None, after=None):
     names = [packed.name, bundle.NAMES_BEFORE[packed.name]]
     releases = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Releases)
     threading.Thread(target=releases.serve_forever, daemon=True).start()
-    study = subprocess.Popen([python, "-m", "yomibento", "serve"], cwd=config.DATA,
-                             env=os.environ | {"YOMIBENTO_UPDATES": f"http://127.0.0.1:{releases.server_port}/latest"})
+    study = subprocess.Popen([python, "-m", "ukiwa", "serve"], cwd=config.DATA,
+                             env=os.environ | {"UKIWA_UPDATES": f"http://127.0.0.1:{releases.server_port}/latest"})
     began, seen = 0, ""
     for _ in range(1200):
         try:
@@ -132,7 +132,7 @@ def update(python, before=None, after=None):
         time.sleep(0.25)
     else:
         if sys.platform == "win32":  # what it is waiting for
-            subprocess.run(["powershell", "-NoProfile", "-Command", "Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -match 'yomibento|update' } | "
+            subprocess.run(["powershell", "-NoProfile", "-Command", "Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -match 'ukiwa|update' } | "
                             "ForEach-Object { \"$($_.ProcessId) < $($_.ParentProcessId) $($_.CreationDate) $($_.CommandLine)\" }"], check=False, timeout=60)
         raise AssertionError(f"the update did not end: {seen}")
     print(f"ok     updated from its own page in {time.monotonic() - began:.0f} s")
@@ -144,7 +144,7 @@ def update(python, before=None, after=None):
 
 
 def api(path, body=None, method=None):
-    request = urllib.request.Request(f"http://127.0.0.1:{config.PORT}/api/{path}", body and json.dumps(body).encode(), {"X-Yomibento": "1"}, method=method)
+    request = urllib.request.Request(f"http://127.0.0.1:{config.PORT}/api/{path}", body and json.dumps(body).encode(), {"X-Ukiwa": "1"}, method=method)
     with urllib.request.urlopen(request, timeout=30) as answer:
         return json.load(answer)
 
@@ -161,7 +161,7 @@ def since(version):
     """Somebody who has used an older version lets it update itself: nothing of theirs is lost."""
     name = bundle.NAMES_BEFORE[bundle.SYSTEM[sys.platform][4]]
     installer = DIST / "before" / name
-    models.fetch(f"https://github.com/betoweber/yomibento/releases/download/v{version}/{name}", installer)
+    models.fetch(f"https://github.com/betoweber/ukiwa/releases/download/v{version}/{name}", installer)
     installer.chmod(0o755)
     install(installer)
     had = {}
@@ -195,12 +195,12 @@ def main():
         return since(sys.argv[2])
     folder = install()
     python = VENV / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
-    where = subprocess.run([python, "-c", "import sys, fsrs, yomibento; print(sys.base_prefix); print(yomibento.__file__)"], cwd=config.DATA,
+    where = subprocess.run([python, "-c", "import sys, fsrs, ukiwa; print(sys.base_prefix); print(ukiwa.__file__)"], cwd=config.DATA,
                            check=True, capture_output=True, text=True).stdout.split("\n")
     for path in where[:2]:
         assert folder.resolve() in Path(path).resolve().parents, f"{path} is not in {folder}"
     assert config.OVERLAY.is_file() and config.DICTIONARY.is_file()
-    study = subprocess.Popen([python, "-m", "yomibento", "serve"], cwd=config.DATA)
+    study = subprocess.Popen([python, "-m", "ukiwa", "serve"], cwd=config.DATA)
     try:
         for left in range(40, -1, -1):
             try:

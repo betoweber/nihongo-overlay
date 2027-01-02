@@ -1,6 +1,6 @@
 /// Casual, Kansai and old-fashioned expressions that IPADIC, a model of written standard Japanese, takes apart
 /// wrongly. They are cut out of the line before it is tokenized.
-namespace yomibento.reader
+namespace ukiwa.reader
 
 priv struct Expression {
     text: str

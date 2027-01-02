@@ -1,5 +1,5 @@
 /// The worker protocol: one JSON object a line, both ways.
-namespace yomibento.overlay
+namespace ukiwa.overlay
 
 @derive(std.Json)
 pub struct Part { pub text: str = "", pub note: str = "" }

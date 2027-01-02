@@ -3,7 +3,7 @@
 python site/build.py            after a change in src/ or in the app's themes
 python site/build.py --fonts    also cuts the Japanese font to the letters in use (needs fonttools, brotli and Noto Sans CJK)
 
-In page.html, {{English|Português}} is a text in both languages. The colours are the app's: yomibento/web/app.css for the
+In page.html, {{English|Português}} is a text in both languages. The colours are the app's: ukiwa/web/app.css for the
 page and overlay/scene.blood for the strip to try. The pictures in img/ show the real strip and the real Study.
 """
 import json
@@ -42,8 +42,8 @@ def step(stays, leaves, rule, meaning):
 
 
 def pages(words):
-    themes = dict(re.findall(r'\["(\w+)", msg\("(\w+)"\)', (ROOT / "yomibento/web/looks.js").read_text("utf-8")))
-    portuguese = (ROOT / "yomibento/web/pt.js").read_text("utf-8")
+    themes = dict(re.findall(r'\["(\w+)", msg\("(\w+)"\)', (ROOT / "ukiwa/web/looks.js").read_text("utf-8")))
+    portuguese = (ROOT / "ukiwa/web/pt.js").read_text("utf-8")
     looks = "".join(f'<button type="button" data-is="{key}" aria-pressed="false"><span class="swatch" data-look="{key}" aria-hidden="true"></span>'
                     "{{" + name + "|" + re.search(f'"{name}": "(.*?)"', portuguese)[1] + "}}</button>" for key, name in themes.items())
     # The systems' logos (third_party/NOTICES.md), once: the buttons point at them.
@@ -59,7 +59,7 @@ def pages(words):
 
 
 def style():
-    app = (ROOT / "yomibento/web/app.css").read_text("utf-8")
+    app = (ROOT / "ukiwa/web/app.css").read_text("utf-8")
     sheets = []
     for name, colours in re.findall(r'theme\("(\w+)".*?Colors \{(.*?)\}\)', (ROOT / "overlay/scene.blood").read_text("utf-8"), re.S):
         c = {k: "#" + v.lower() for k, v in re.findall(r"(\w+): 0x(\w+)", colours)}
@@ -93,7 +93,7 @@ def main():
             subprocess.run([sys.executable, "-m", "fontTools.subset", CJK.format(name), "--font-number=0", "--flavor=woff2", "--layout-features=",
                             f"--text={letters(files)}", f"--output-file={HERE / f'jp-{weight}.woff2'}"], check=True)
         (SRC / "letters.txt").write_text(letters(files) + "\n", "utf-8", newline="\n")
-        shutil.copyfile(ROOT / "yomibento/web/fredoka.woff2", HERE / "fredoka.woff2")
+        shutil.copyfile(ROOT / "ukiwa/web/fredoka.woff2", HERE / "fredoka.woff2")
 
 
 if __name__ == "__main__":

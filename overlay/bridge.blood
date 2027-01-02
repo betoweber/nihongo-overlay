@@ -1,11 +1,11 @@
 /// The game itself: which monitor it is on, its picture, and holding it still. Linux does this
-/// through `yomibento.desktop`; `main` provides what that asks of the system.
-namespace yomibento.overlay
+/// through `ukiwa.desktop`; `main` provides what that asks of the system.
+namespace ukiwa.overlay
 
 /// The game held still while the strip is open, or nothing.
-pub struct Game { priv frozen: yomibento.desktop.Frozen }
+pub struct Game { priv frozen: ukiwa.desktop.Frozen }
 
-pub fn Game.running() -> Game { Game { frozen: yomibento.desktop.Frozen.none() } }
+pub fn Game.running() -> Game { Game { frozen: ukiwa.desktop.Frozen.none() } }
 
 /// The window in front, as Windows and macOS tell it.
 /// `part` is where it is on its monitor: left, top, width and height in ten-thousandths of it. `title` is what the window
@@ -29,7 +29,7 @@ priv fn on_it(x: i64, y: i64) -> Option<(i64, i64)> { if x >= 0 && y >= 0 && x <
 pub fn Front.is_game(f: Front) -> bool {
     let name = f.program.clone()
     if name.lower().ends_with(".exe") { name = name[0..name.len() - 4].clone() }
-    f.covers && f.pid > 4 && !name.is_empty() && yomibento.desktop.kind_of(f.program, name.replace(" ", "-"), "").is_none()
+    f.covers && f.pid > 4 && !name.is_empty() && ukiwa.desktop.kind_of(f.program, name.replace(" ", "-"), "").is_none()
 }
 
 priv fn front() -> Option<Front> needs { Native } {
@@ -42,8 +42,8 @@ priv fn front() -> Option<Front> needs { Native } {
 pub fn target_monitor() -> str needs { Host } {
     if !(std.os.target() is .Linux) { return if front() is .Some(f) { f.monitor.clone() } else { "" } }
     try {
-        if yomibento.desktop.active_window()? is .Some(w) { w.monitor.clone() } else { "" }
-    } catch { yomibento.desktop.Unavailable { .. } => "" }
+        if ukiwa.desktop.active_window()? is .Some(w) { w.monitor.clone() } else { "" }
+    } catch { ukiwa.desktop.Unavailable { .. } => "" }
 }
 
 /// The monitor to read, where on it the window in front is and where the mouse, as in `Front`, and the program of that
@@ -58,9 +58,9 @@ pub fn target_window() -> Target needs { Host } {
         return Target { monitor: f.monitor.clone(), part: f.part.clone(), mouse: f.mouse, program: if f.program.is_empty() { .None } else { who(f.facts(), f.title, "") } }
     }
     try {
-        let desk = yomibento.desktop.desk()?
+        let desk = ukiwa.desktop.desk()?
         let .Some(w) = desk.window else { return Target { part: move whole } }
-        let program: Option<Known> = if w.pid > 1 && !w.shell { who(yomibento.desktop.facts_of(w.pid), w.title, w.class) } else { .None }
+        let program: Option<Known> = if w.pid > 1 && !w.shell { who(ukiwa.desktop.facts_of(w.pid), w.title, w.class) } else { .None }
         for m in desk.monitors {
             if m.name != w.monitor || m.width <= 0 || m.height <= 0 { continue }
             let wide = m.width.to_i64()
@@ -70,14 +70,14 @@ pub fn target_window() -> Target needs { Host } {
             return Target { monitor: w.monitor.clone(), mouse, program, part: [(w.x - m.x).to_i64() * WHOLE / wide, (w.y - m.y).to_i64() * WHOLE / tall, w.width.to_i64() * WHOLE / wide, w.height.to_i64() * WHOLE / tall] }
         }
         Target { monitor: w.monitor.clone(), part: move whole, program }
-    } catch { yomibento.desktop.Unavailable { .. } => Target { part: move whole } }
+    } catch { ukiwa.desktop.Unavailable { .. } => Target { part: move whole } }
 }
 
 /// The same with no `part` when the window in front is all there is to read. Outside KDE, Wayland tells us only of X
 /// windows, not surely of the one in front.
 pub fn what_to_read() -> Target needs { Host } {
     let it = target_window()
-    let unsure = (std.os.target() is .Linux) && yomibento.desktop.current_session() == .OtherWayland
+    let unsure = (std.os.target() is .Linux) && ukiwa.desktop.current_session() == .OtherWayland
     if unsure || !is_window(it.part.view_of()) { it.part = [] }
     if unsure { it.mouse = .None }
     move it
@@ -115,15 +115,15 @@ pub fn capture(monitor: str, path: str) -> Result<(u64, u64), str> needs { Host 
         return if ok { .Ok((width.to_u64(), height.to_u64())) } else { .Err(until_nul(why.view_of())) }
     }
     try {
-        let size = yomibento.desktop.capture_rgba(monitor, path)?
+        let size = ukiwa.desktop.capture_rgba(monitor, path)?
         .Ok((size.width.to_u64(), size.height.to_u64()))
-    } catch { yomibento.desktop.Unavailable { message } => .Err(message.clone()) }
+    } catch { ukiwa.desktop.Unavailable { message } => .Err(message.clone()) }
 }
 
 /// What Windows and macOS tell of the program in front: its file and, only where that is not enough, its command.
-priv fn Front.facts(f: Front) -> yomibento.desktop.Facts needs { Native } {
-    let told = yomibento.desktop.Facts { path: f.path.clone() }
-    if !yomibento.desktop.runs_others(f.path) { return move told }
+priv fn Front.facts(f: Front) -> ukiwa.desktop.Facts needs { Native } {
+    let told = ukiwa.desktop.Facts { path: f.path.clone() }
+    if !ukiwa.desktop.runs_others(f.path) { return move told }
     let buffer = Vec.filled<u8>(65536, 0)
     let n = Native.details(f.pid, mut buffer.items.slice_mut(0, 65536))
     let parts = answer(buffer.view_of(), n).split("\u{C}")
@@ -133,21 +133,21 @@ priv fn Front.facts(f: Front) -> yomibento.desktop.Facts needs { Native } {
 }
 
 /// What a program is known by, unless it is guarded against cheating: that one is left alone whatever anybody says.
-priv fn known(facts: yomibento.desktop.Facts) -> Option<str> needs { std.sys.Fs } {
-    let .Some(p) = yomibento.desktop.program_of(facts) else { return .None }
+priv fn known(facts: ukiwa.desktop.Facts) -> Option<str> needs { std.sys.Fs } {
+    let .Some(p) = ukiwa.desktop.program_of(facts) else { return .None }
     if p.is_guarded() { .None } else { .Some(p.id.clone()) }
 }
 
-/// A program as its person knows it: what it is known by (`yomibento.desktop.Program.id`), its name, and whether a guard
+/// A program as its person knows it: what it is known by (`ukiwa.desktop.Program.id`), its name, and whether a guard
 /// against cheating lies beside it.
 pub struct Known { pub id: str, pub name: str, pub guarded: bool = false }
 
-priv fn who(facts: yomibento.desktop.Facts, title: str, class: str) -> Option<Known> needs { std.sys.Fs } {
-    let .Some(p) = yomibento.desktop.program_of(facts) else { return .None }
-    .Some(Known { id: p.id.clone(), name: yomibento.desktop.name_of(title, facts.path, class), guarded: p.is_guarded() })
+priv fn who(facts: ukiwa.desktop.Facts, title: str, class: str) -> Option<Known> needs { std.sys.Fs } {
+    let .Some(p) = ukiwa.desktop.program_of(facts) else { return .None }
+    .Some(Known { id: p.id.clone(), name: ukiwa.desktop.name_of(title, facts.path, class), guarded: p.is_guarded() })
 }
 
-priv fn add(mut all: Vec<Known>, found: Option<Known>, kind: Option<yomibento.desktop.Refusal>) {
+priv fn add(mut all: Vec<Known>, found: Option<Known>, kind: Option<ukiwa.desktop.Refusal>) {
     let .Some(k) = found else { return }
     if kind is .Some(why) && why == .System || k.name.is_empty() || k.name.starts_with("Ukiwa") { return }
     for o in all { if o.id == k.id { return } }
@@ -162,26 +162,26 @@ pub fn open_programs() -> Vec<Known> needs { Host } {
         let n = Native.programs(mut buffer.items.slice_mut(0, 65536))
         for line in answer(buffer.view_of(), n).split("\n") {
             let .Some(f) = front_from(line) else { continue }
-            add(mut out, who(f.facts(), f.title, ""), yomibento.desktop.kind_of(f.program, f.program.replace(" ", "-"), ""))
+            add(mut out, who(f.facts(), f.title, ""), ukiwa.desktop.kind_of(f.program, f.program.replace(" ", "-"), ""))
         }
         return move out
     }
-    let windows = try { yomibento.desktop.open_windows()? } catch { yomibento.desktop.Unavailable { .. } => return [] }
+    let windows = try { ukiwa.desktop.open_windows()? } catch { ukiwa.desktop.Unavailable { .. } => return [] }
     for w in windows {
         if w.pid <= 1 { continue }
-        let facts = yomibento.desktop.facts_of(w.pid)
-        add(mut out, who(facts, w.title, w.class), yomibento.desktop.kind_of(yomibento.desktop.name_of("", facts.path, ""), "", w.class))
+        let facts = ukiwa.desktop.facts_of(w.pid)
+        add(mut out, who(facts, w.title, w.class), ukiwa.desktop.kind_of(ukiwa.desktop.name_of("", facts.path, ""), "", w.class))
     }
     out
 }
 
-/// What the game in front is known by (`yomibento.desktop.Program.id`), if it may be stopped at all.
+/// What the game in front is known by (`ukiwa.desktop.Program.id`), if it may be stopped at all.
 pub fn game_in_front() -> Option<str> needs { Host } {
     if !(std.os.target() is .Linux) { return if front() is .Some(f) && f.is_game() { known(f.facts()) } else { .None } }
     try {
-        let .Some(w) = yomibento.desktop.active_window()? else { return .None }
-        if yomibento.desktop.may_freeze(w) { known(yomibento.desktop.facts_of(w.pid)) } else { .None }
-    } catch { yomibento.desktop.Unavailable { .. } => .None }
+        let .Some(w) = ukiwa.desktop.active_window()? else { return .None }
+        if ukiwa.desktop.may_freeze(w) { known(ukiwa.desktop.facts_of(w.pid)) } else { .None }
+    } catch { ukiwa.desktop.Unavailable { .. } => .None }
 }
 
 /// Stops the game in front if it is the one known by `id`. A window that must not be stopped is left alone.
@@ -191,9 +191,9 @@ pub fn Game.freeze(mut g: Game, id: str) needs { Host } {
         return
     }
     try {
-        if yomibento.desktop.active_window()? is .Some(w) && known(yomibento.desktop.facts_of(w.pid)) is .Some(it) && it == id { g.frozen = yomibento.desktop.freeze(w)? }
+        if ukiwa.desktop.active_window()? is .Some(w) && known(ukiwa.desktop.facts_of(w.pid)) is .Some(it) && it == id { g.frozen = ukiwa.desktop.freeze(w)? }
     } catch {
-        yomibento.desktop.Unavailable { .. } => {}
+        ukiwa.desktop.Unavailable { .. } => {}
         _ => {}
     }
 }

@@ -11,10 +11,10 @@ from pathlib import Path
 _BASE = {"win32": Path(os.environ.get("LOCALAPPDATA", Path.home() / "AppData/Local")),
          "darwin": Path.home() / "Library/Application Support"}.get(
              sys.platform, Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local/share"))
-DATA = Path(os.environ.get("YOMIBENTO_DATA") or _BASE / "yomibento")
-DICTIONARY = Path(os.environ.get("YOMIBENTO_DICTIONARY", DATA / "dictionary.sqlite"))
+DATA = Path(os.environ.get("UKIWA_DATA") or _BASE / "yomibento")
+DICTIONARY = Path(os.environ.get("UKIWA_DICTIONARY", DATA / "dictionary.sqlite"))
 # Where the pronunciation voice is: beside the data, or inside the server's image.
-VOICE = Path(os.environ.get("YOMIBENTO_VOICE") or DATA)
+VOICE = Path(os.environ.get("UKIWA_VOICE") or DATA)
 STUDY = DATA / "study.sqlite"
 CONFIG = DATA / "config.json"
 # Shared with the overlay, see docs/architecture.md.
@@ -22,9 +22,9 @@ SHARED = DATA / "shared.json"
 INBOX = DATA / "inbox.jsonl"
 SAVED = DATA / "saved.txt"
 # Where install.py puts the overlay.
-OVERLAY = {"win32": DATA / "bin/yomibento.exe",
-           "darwin": Path.home() / "Applications/Ukiwa.app/Contents/MacOS/yomibento"}.get(sys.platform, DATA / "bin/yomibento")
-PORT = int(os.environ.get("YOMIBENTO_PORT", "8777"))
+OVERLAY = {"win32": DATA / "bin/ukiwa.exe",
+           "darwin": Path.home() / "Applications/Ukiwa.app/Contents/MacOS/ukiwa"}.get(sys.platform, DATA / "bin/ukiwa")
+PORT = int(os.environ.get("UKIWA_PORT", "8777"))
 WEB = Path(__file__).parent / "web"
 
 DEFAULTS = {"level": "", "sync_url": "", "sync_password": "", "theme": "grape", "appearance": "auto", "language": "en", "voice": "jf_alpha", "updates": "ask"}
@@ -53,7 +53,7 @@ def gnome():
 
 def overlay_program():
     """The installed overlay, or None."""
-    return str(OVERLAY) if OVERLAY.is_file() else shutil.which("yomibento")
+    return str(OVERLAY) if OVERLAY.is_file() else shutil.which("ukiwa")
 
 
 def trust():

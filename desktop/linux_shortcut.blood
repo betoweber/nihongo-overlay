@@ -1,5 +1,5 @@
 /// The key that KDE holds for us, read and changed where its own settings page does it.
-namespace yomibento.desktop
+namespace ukiwa.desktop
 
 priv const KEEPER: str = "org.kde.kglobalaccel"
 /// The menu entry the installer made for the shortcut (install.py).

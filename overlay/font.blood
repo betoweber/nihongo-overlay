@@ -1,6 +1,6 @@
 /// The system's Japanese font, drawn by FreeType one glyph at a time. FreeType maps the file and
 /// only reads the glyphs asked for.
-namespace yomibento.overlay
+namespace ukiwa.overlay
 
 pub shareable extern service FreeType {
     fn init(mut library: u64) -> i32 = "FT_Init_FreeType"
@@ -57,7 +57,7 @@ priv fn matched(pattern: str) -> Option<(str, i64, str)> needs { std.sys.Process
 /// Asks fontconfig for the desktop's Japanese sans-serif.
 pub fn find_font() -> (str, i64) needs { std.sys.Fs, std.sys.Env, std.sys.Process } {
     if !(std.os.target() is .Linux) { return ("", 0) }
-    if std.sys.Env.var("YOMIBENTO_FONT") is .Some(p) && !p.is_empty() { return (p.clone(), 0) }
+    if std.sys.Env.var("UKIWA_FONT") is .Some(p) && !p.is_empty() { return (p.clone(), 0) }
     if matched("sans-serif:lang=ja:weight=regular") is .Some((path, index, family)) {
         if other_shapes(family) && matched("Noto Sans CJK JP,Source Han Sans JP,Source Han Sans,Noto Sans JP,BIZ UDPGothic,IPAexGothic,IPAPGothic,IPAGothic,TakaoPGothic,VL PGothic,sans-serif:lang=ja:weight=regular") is .Some(better)
             && !other_shapes(better.2) { return (better.0.clone(), better.1) }

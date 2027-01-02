@@ -1,6 +1,6 @@
 """What is set on this computer and not in Study's files: everything about the overlay, and what starts with the computer.
 
-The overlay knows its own settings and is asked (`yomibento setting`, `yomibento program`), so there is one copy. Study's own start is a file in the desktop's autostart folder on Linux, the Run key on
+The overlay knows its own settings and is asked (`ukiwa setting`, `ukiwa program`), so there is one copy. Study's own start is a file in the desktop's autostart folder on Linux, the Run key on
 Windows, a launch agent on macOS.
 """
 import json
@@ -80,7 +80,7 @@ def set_study(on):
                 f"<key>ProgramArguments</key><array><string>/usr/bin/open</string><string>{app}</string></array></dict></plist>\n", "utf-8")
         else:
             _entry().parent.mkdir(parents=True, exist_ok=True)
-            _entry().write_text(f'[Desktop Entry]\nType=Application\nName={NAME}\nExec="{sys.executable}" -m yomibento study\nX-Yomibento=1\n', "utf-8")
+            _entry().write_text(f'[Desktop Entry]\nType=Application\nName={NAME}\nExec="{sys.executable}" -m ukiwa study\nX-Ukiwa=1\n', "utf-8")
     except OSError as error:
         print("startup:", repr(error), flush=True)
     return study() == on
@@ -88,7 +88,7 @@ def set_study(on):
 
 def _windows(on):
     import winreg
-    changes = [(APPROVED, None), (RUN, f'"{Path(sys.executable).with_name("pythonw.exe")}" -m yomibento study' if on else None)]
+    changes = [(APPROVED, None), (RUN, f'"{Path(sys.executable).with_name("pythonw.exe")}" -m ukiwa study' if on else None)]
     for place, value in changes:
         with winreg.CreateKeyEx(winreg.HKEY_CURRENT_USER, place, 0, winreg.KEY_SET_VALUE) as key:
             if value:
@@ -109,7 +109,7 @@ def renew():
         try:
             text = path.read_text("utf-8")
             new = text.replace("Applications/Yomibento", "Applications/Ukiwa") if mac else re.sub("^Name=Yomibento", "Name=Ukiwa", text, flags=re.M)
-            if new != text and (mac or "X-Yomibento=1" in text):
+            if new != text and (mac or "X-Ukiwa=1" in text):
                 path.write_text(new, "utf-8")
         except (OSError, ValueError):
             pass

@@ -1,6 +1,6 @@
 /// The screen, the strip's window, the shortcuts and what happens to them: X11 on Linux, the
 /// system's own way elsewhere. The rest of the program does not know which.
-namespace yomibento.overlay
+namespace ukiwa.overlay
 
 pub struct Stage {
     /// On Linux only.
@@ -177,7 +177,7 @@ pub fn Stage.give(mut s: Stage, text: str) -> bool needs { Host } {
     }
     // A Wayland desktop takes a copy from the program in front only, which is the game. KDE's own
     // clipboard takes it from anybody.
-    if yomibento.desktop.kde_copy(text) { return true }
+    if ukiwa.desktop.kde_copy(text) { return true }
     let .Some(c) = s.conn else { return false }
     if s.keeper.is_none() { s.keeper = .Some(c.window("Ukiwa", 0, 0, 1, 1, true)) }
     let .Some(w) = s.keeper else { return false }

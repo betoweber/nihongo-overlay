@@ -1,4 +1,4 @@
-namespace yomibento.desktop
+namespace ukiwa.desktop
 
 /// What the KWin script tells us, one tab-separated line a monitor, one a panel, one for the mouse, one for the window and, when asked, one for each that is open.
 pub struct Desk { pub monitors: Vec<Monitor>, pub window: Option<Window>, pub bars: Vec<Area> = [], pub open: Vec<Open> = [], pub mouse: Option<(i32, i32)> = .None }

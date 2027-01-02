@@ -2,7 +2,7 @@
 <plist version="1.0"><dict>
 <key>CFBundleName</key><string>Ukiwa</string>
 <key>CFBundleIdentifier</key><string>io.github.betoweber.yomibento</string>
-<key>CFBundleExecutable</key><string>yomibento</string>
+<key>CFBundleExecutable</key><string>ukiwa</string>
 <key>CFBundleIconFile</key><string>icon</string>
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>LSMinimumSystemVersion</key><string>15.0</string>

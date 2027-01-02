@@ -1,5 +1,5 @@
 /// Places the strip's text: the sentence word by word, its translation, the picked word.
-namespace yomibento.overlay
+namespace ukiwa.overlay
 
 /// Where the next thing goes, at the monitor's scale.
 pub struct Page { pub scene: Scene, pub scale: f64, pub y: i64, pub pad: i64, pub inner: i64, pub c: Colors, pub lang: str }

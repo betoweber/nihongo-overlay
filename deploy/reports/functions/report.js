@@ -1,5 +1,5 @@
-// Takes a report from Yomibento's page 報告 and opens an issue for it, as a GitHub App, in a private repository.
-// The app's key stays here: in Yomibento itself anybody could take it out.
+// Takes a report from Ukiwa's page 報告 and opens an issue for it, as a GitHub App, in a private repository.
+// The app's key stays here: in Ukiwa itself anybody could take it out.
 const KINDS = ["Wrong translation", "Wrong word", "Wrong sound", "Text not read", "Something else"];
 const FIELDS = { japanese: 4000, translation: 4000, more: 4000, version: 40, system: 80 };
 const BYTES = 3_000_000; // the whole request
@@ -57,7 +57,7 @@ function quoted(text) {
 }
 
 export async function onRequestPost({ request, env }) {
-  if (request.headers.get("X-Yomibento") !== "1") return answer(403, "Not allowed.");
+  if (request.headers.get("X-Ukiwa") !== "1") return answer(403, "Not allowed.");
   if (!(Number(request.headers.get("Content-Length")) <= BYTES)) return answer(413, "Too large.");
   let told;
   try { told = await request.json(); } catch { return answer(400, "Not a report."); }
@@ -78,7 +78,7 @@ export async function onRequestPost({ request, env }) {
       shown = `![The game's window](https://github.com/${env.REPOSITORY}/blob/main/${name}?raw=true)`;
     }
     const body = [["Japanese text", given.japanese], ["The translation it gave", given.translation], ["What happened", given.more],
-      ["Yomibento", [given.version, given.system].filter(Boolean).join(", ")]]
+      ["Ukiwa", [given.version, given.system].filter(Boolean).join(", ")]]
       .filter(([, text]) => text).map(([title, text]) => `### ${title}\n\n${quoted(text)}`).concat(shown || []).join("\n\n");
     const first = given.japanese.split("\n").join(" ").slice(0, 60);
     await github(env, token, "POST", `${repository}/issues`, { title: first ? `${told.kind}: ${first}` : told.kind, body, labels: [told.kind] });

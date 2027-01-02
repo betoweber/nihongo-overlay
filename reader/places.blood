@@ -1,5 +1,5 @@
 /// Where the files are.
-namespace yomibento.reader
+namespace ukiwa.reader
 
 pub struct Places {
     pub ocr: str
@@ -14,9 +14,9 @@ priv fn set(name: str) -> Option<str> needs { std.sys.Env } {
     if std.sys.Env.var(name) is .Some(v) && !v.is_empty() { .Some(v.clone()) } else { .None }
 }
 
-/// `$YOMIBENTO_DATA`, else the data folder that yomibento/config.py uses.
+/// `$UKIWA_DATA`, else the data folder that ukiwa/config.py uses.
 pub fn data_dir() -> str needs { std.sys.Env } {
-    if set("YOMIBENTO_DATA") is .Some(d) { return d.clone() }
+    if set("UKIWA_DATA") is .Some(d) { return d.clone() }
     let os = std.os.target_os()
     let home = set("HOME") ?? ""
     let base: str = if os == 2u8 { set("LOCALAPPDATA") ?? "$home/AppData/Local" }
@@ -34,7 +34,7 @@ pub fn Places.find() -> Places needs { std.sys.Env } {
         ocr: "$data/models/ocr",
         ipadic: "$data/models/ipadic.bin",
         runtime: "$data/lib/$library",
-        dictionary: set("YOMIBENTO_DICTIONARY") ?? "$data/dictionary.sqlite",
+        dictionary: set("UKIWA_DICTIONARY") ?? "$data/dictionary.sqlite",
         translator: "$data/models/sugoi",
         ctranslate: "$data/lib/$ctranslate",
     }

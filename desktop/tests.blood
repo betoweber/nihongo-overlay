@@ -1,4 +1,4 @@
-namespace yomibento.desktop
+namespace ukiwa.desktop
 
 priv fn screen(name: str, x: i32, primary: bool) -> Monitor { Monitor { name: name.clone(), x, y: 0, width: 1920, height: 1080, scale: 1.0, primary } }
 
@@ -14,8 +14,8 @@ priv fn table() -> Vec<Process> {
         entry(1, 0, "systemd", "systemd"), entry(10, 1, "plasmashell", "plasmashell"), entry(20, 1, "steam", "steam")
         entry(21, 20, "reaper", "reaper"), entry(22, 21, "steam.exe", "wine64-preloader"), entry(23, 22, "Game.exe", "wine64-preloader")
         entry(24, 23, "CrashReporter.e", "wine64-preloader"), entry(25, 23, "winedevice.exe", "wine64-preloader"), entry(26, 25, "child of device", "x")
-        entry(27, 23, "wineserver", "wineserver"), entry(30, 10, "firefox", "firefox"), entry(40, 1, "sh", "bash"), entry(41, 40, "yomibento", "yomibento")
-        entry(42, 41, "yomibento", "yomibento"), entry(50, 1, "yomibento", "yomibento")
+        entry(27, 23, "wineserver", "wineserver"), entry(30, 10, "firefox", "firefox"), entry(40, 1, "sh", "bash"), entry(41, 40, "ukiwa", "ukiwa")
+        entry(42, 41, "ukiwa", "ukiwa"), entry(50, 1, "ukiwa", "ukiwa")
     ]
 }
 
@@ -114,7 +114,7 @@ test "pixels become opaque RGBA without gaps" {
 test "one monitor is cut out of a picture of all of them" {
     provide { std.sys.Host } {
         try {
-            let dir = std.r#test.TempDir.with_prefix("yomibento-cut")?
+            let dir = std.r#test.TempDir.with_prefix("ukiwa-cut")?
             defer dir.close()?
             // Two monitors of 2x1 side by side at twice their size: red, then blue.
             let shot: Vec<u8> = []
@@ -232,7 +232,7 @@ test "a program without a name is called after its folder or its file" {
 test "a guard against cheating is seen beside the game" {
     provide { std.sys.Host } {
         try {
-            let dir = std.r#test.TempDir.with_prefix("yomibento-guard")?
+            let dir = std.r#test.TempDir.with_prefix("ukiwa-guard")?
             defer dir.close()?
             let root = "${dir.path()}/Game"
             std.sys.Fs.make_dir_all("$root/Deep/Binaries/Win64")?

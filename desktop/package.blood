@@ -1,11 +1,11 @@
 /// The desktop around the game: monitors, pictures of the screen, the window in front, and freezing it.
 /// X11, D-Bus and libc are called straight from Blood; there is no C source here.
 Package {
-    name: "yomibento.desktop"
+    name: "ukiwa.desktop"
     src: "."
     deps: [Dep { name: "image", source: .Blood }]
     ffi: Ffi {
-        symbols: ["X*", "yomibento_desktop_*", "dbus_*", "kill", "getpid", "getppid", "waitpid", "readlink", "read", "close", "pipe2", "open", "pwrite", "poll", "mallopt", "sigprocmask", "sigtimedwait", "signal", "dlopen", "dlsym", "@indirect"]
+        symbols: ["X*", "ukiwa_desktop_*", "dbus_*", "kill", "getpid", "getppid", "waitpid", "readlink", "read", "close", "pipe2", "open", "pwrite", "poll", "mallopt", "sigprocmask", "sigtimedwait", "signal", "dlopen", "dlsym", "@indirect"]
         linux: Link { libs: ["X11", "Xrandr", "dbus-1"] }
     }
 }

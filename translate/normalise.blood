@@ -1,7 +1,7 @@
 /// SentencePiece's normaliser: replaces the longest known prefix at each point (full width, half
 /// width kana, ligatures, control characters; here NFKC), by a table kept as a Darts-clone double
 /// array. Then spaces become `▁`, without any at the ends or two in a row, and one goes in front.
-namespace yomibento.translate
+namespace ukiwa.translate
 
 struct Normaliser { units: Vec<u32>, replacements: Vec<u8> }
 

@@ -1,4 +1,4 @@
-namespace yomibento.desktop
+namespace ukiwa.desktop
 
 /// Gives a text to KDE's clipboard. False on another desktop.
 pub fn kde_copy(text: str) -> bool needs { DBus } {

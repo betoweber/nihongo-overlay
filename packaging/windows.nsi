@@ -1,6 +1,6 @@
 ; Ukiwa-Setup-x86_64.exe, for this user only. packaging/bundle.py gives BUNDLE, VERSION and OUT.
 ; Silent: /S (with /NOTRANSLATION to leave the translation out). An update from inside Study adds /REOPEN, which opens
-; Study again, and /OVERLAY, which starts the overlay again (yomibento/update.py).
+; Study again, and /OVERLAY, which starts the overlay again (ukiwa/update.py).
 Unicode true
 ManifestDPIAware true
 RequestExecutionLevel user
@@ -69,7 +69,7 @@ Section "Ukiwa" Main
   WriteRegStr HKCU "${KEY}" DisplayName "Ukiwa"
   WriteRegStr HKCU "${KEY}" DisplayVersion "${VERSION}"
   WriteRegStr HKCU "${KEY}" DisplayIcon "$INSTDIR\overlay\native\icon.ico"
-  WriteRegStr HKCU "${KEY}" URLInfoAbout "https://github.com/betoweber/yomibento"
+  WriteRegStr HKCU "${KEY}" URLInfoAbout "https://github.com/betoweber/ukiwa"
   WriteRegStr HKCU "${KEY}" UninstallString '"$INSTDIR\uninstall.exe"'
   WriteRegStr HKCU "${KEY}" QuietUninstallString '"$INSTDIR\uninstall.exe" /S'
   WriteRegDWORD HKCU "${KEY}" NoModify 1
@@ -99,12 +99,12 @@ Section "-Again"
   ClearErrors
   ${GetOptions} $2 "/OVERLAY" $1
   ${IfNot} ${Errors}
-    Exec '"$LOCALAPPDATA\yomibento\bin\yomibento.exe" background'
+    Exec '"$LOCALAPPDATA\yomibento\bin\ukiwa.exe" background'
   ${EndIf}
   ClearErrors
   ${GetOptions} $2 "/REOPEN" $1
   ${IfNot} ${Errors}
-    Exec '"$LOCALAPPDATA\yomibento\venv\Scripts\pythonw.exe" -m yomibento reopen'
+    Exec '"$LOCALAPPDATA\yomibento\venv\Scripts\pythonw.exe" -m ukiwa reopen'
   ${EndIf}
   ClearErrors
 SectionEnd

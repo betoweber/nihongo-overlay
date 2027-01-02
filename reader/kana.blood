@@ -1,5 +1,5 @@
 /// Kana conversion. Romaji keeps the kana spelling (とう = tou), so it can be typed back.
-namespace yomibento.reader
+namespace ukiwa.reader
 
 pub fn hiragana(text: str) -> str {
     let out = std.text.with_capacity(text.len)

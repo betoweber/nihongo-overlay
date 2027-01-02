@@ -513,7 +513,7 @@ export default {
   "Press the new keys… (Esc cancels)": "Aperte as teclas… (Esc cancela)",
   "Change": "Alterar",
   "Another program already uses {keys}.": "Outro programa já usa {keys}.",
-  "In your system's keyboard settings, bind the command “yomibento toggle” to a key.": "Nas configurações de teclado do sistema, crie um atalho para o comando “yomibento toggle”.",
+  "In your system's keyboard settings, bind the command “ukiwa toggle” to a key.": "Nas configurações de teclado do sistema, crie um atalho para o comando “ukiwa toggle”.",
   "Start with the computer": "Iniciar com o computador",
   "Ukiwa, the overlay": "Ukiwa, o painel",
   "Ukiwa Study, this window": "Ukiwa Study, esta janela",

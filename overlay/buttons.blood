@@ -1,6 +1,6 @@
 /// The buttons that are a drawing alone, round and as large as the one to close, and the few that keep words because no
 /// drawing says what they do. What a drawing stands for is told beside it, to the mouse and to the keyboard.
-namespace yomibento.overlay
+namespace ukiwa.overlay
 
 /// `First` is the one most people want, `Bad` ends something.
 @derive(Copy, Eq)

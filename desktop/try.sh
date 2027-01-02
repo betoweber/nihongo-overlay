@@ -1,9 +1,9 @@
 #!/bin/sh
 # Freezes and pictures a stand-in game on an X display and checks what happened.
-#   YOMIBENTO_INVISIBLE=1 desktop/try.sh /path/to/try
+#   UKIWA_INVISIBLE=1 desktop/try.sh /path/to/try
 # Run it only on a display nobody is looking at: it opens a full-screen window. The program is built
 # from desktop/try. On KDE Wayland it also needs a .desktop entry, or the picture comes from Spectacle.
-[ "$YOMIBENTO_INVISIBLE" = 1 ] || { echo "Refusing: set YOMIBENTO_INVISIBLE=1 on a display nobody is using."; exit 2; }
+[ "$UKIWA_INVISIBLE" = 1 ] || { echo "Refusing: set UKIWA_INVISIBLE=1 on a display nobody is using."; exit 2; }
 bin=$(realpath "$1") || exit 2
 here=$(dirname "$(realpath "$0")")
 dir=$(mktemp -d) || exit 2

@@ -1,5 +1,5 @@
 /// The text, the card of a picked word and what opens over them on one canvas: sheets with nothing between them.
-namespace yomibento.overlay
+namespace ukiwa.overlay
 
 /// A scene at its place on the canvas, `height` of it shown from `scroll` on.
 pub struct Sheet { pub scene: Scene, pub x: i64 = 0, pub y: i64 = 0, pub height: i64, pub scroll: i64 = 0 }

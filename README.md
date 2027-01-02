@@ -72,12 +72,12 @@ and translate with.
 
 | System | Install | Then open it from |
 | --- | --- | --- |
-| Windows 10 or 11, 64-bit | download [**Ukiwa-Setup-x86_64.exe**](https://github.com/betoweber/yomibento/releases/latest/download/Ukiwa-Setup-x86_64.exe) and open it | the Start menu |
-| 64-bit Linux: X11, KDE, GNOME, Sway and others with Wayland | download [**Ukiwa-x86_64.AppImage**](https://github.com/betoweber/yomibento/releases/latest/download/Ukiwa-x86_64.AppImage), allow it to run (Properties → Permissions) and open it | the application menu |
+| Windows 10 or 11, 64-bit | download [**Ukiwa-Setup-x86_64.exe**](https://github.com/betoweber/ukiwa/releases/latest/download/Ukiwa-Setup-x86_64.exe) and open it | the Start menu |
+| 64-bit Linux: X11, KDE, GNOME, Sway and others with Wayland | download [**Ukiwa-x86_64.AppImage**](https://github.com/betoweber/ukiwa/releases/latest/download/Ukiwa-x86_64.AppImage), allow it to run (Properties → Permissions) and open it | the application menu |
 | macOS 15 or newer on Apple silicon (M1 and later) | with [Homebrew](https://brew.sh), the two lines below in Terminal | the Applications folder in your home folder |
 
 ```sh
-brew tap betoweber/ukiwa https://github.com/betoweber/yomibento
+brew tap betoweber/ukiwa https://github.com/betoweber/ukiwa
 brew install --cask ukiwa
 ```
 
@@ -92,7 +92,7 @@ The first time, some systems ask for something:
 - **macOS**: permission to record the screen. Allow it in System Settings and open the Overlay again. macOS asks again after each update.
 - **GNOME**: permission to take screenshots. It appears as soon as the Overlay opens; choose **Allow**.
 - **Sway, Hyprland and similar**: install `grim`, and add the shortcut to their configuration. For Sway:
-  `bindsym Shift+F8 exec yomibento toggle`.
+  `bindsym Shift+F8 exec ukiwa toggle`.
 - **Windows**: the installer is not signed, so a blue warning may appear: **More info → Run anyway**.
 
 <details>
@@ -140,8 +140,8 @@ You choose:
 - **Also on your own server**, to practise on your phone. You need Docker and an address with HTTPS:
 
   ```sh
-  git clone https://github.com/betoweber/yomibento && cd yomibento
-  echo "YOMIBENTO_PASSWORD=a-password-of-12-letters-or-more" > deploy/.env && chmod 600 deploy/.env
+  git clone https://github.com/betoweber/ukiwa && cd ukiwa
+  echo "UKIWA_PASSWORD=a-password-of-12-letters-or-more" > deploy/.env && chmod 600 deploy/.env
   docker compose -f deploy/compose.yml up -d --build
   ```
 
@@ -150,7 +150,7 @@ You choose:
   for free: [deploy/cloudflare](deploy/cloudflare/README.md).
 
   When you update Ukiwa, the server gets the same version from GitHub by itself. It says so in the settings when a new version needs more than that:
-  then run `git pull` and the last line above again. To update it only by hand, add `YOMIBENTO_PROGRAM: ""` under `environment` in `deploy/compose.yml`.
+  then run `git pull` and the last line above again. To update it only by hand, add `UKIWA_PROGRAM: ""` under `environment` in `deploy/compose.yml`.
 
 Reading and translating happen on your computer, and no picture of your screen stays on disk or leaves it by itself. The one exception is yours to make: when you report a problem with 報告, what that page shows is sent to a private place that only the makers see, once you press Send.
 
@@ -164,7 +164,7 @@ Reading and translating happen on your computer, and no picture of your screen s
 ## For developers
 
 The Overlay is written in [Blood](https://github.com/anomalyco/blood) (`overlay/`, `desktop/`, `reader/`, `translate/`), with a thin layer of
-C and Objective-C for Windows and macOS (`overlay/native/`). Study is written in Python and JavaScript (`yomibento/`). How the parts talk to
+C and Objective-C for Windows and macOS (`overlay/native/`). Study is written in Python and JavaScript (`ukiwa/`). How the parts talk to
 each other: [docs/architecture.md](docs/architecture.md).
 
 ```sh

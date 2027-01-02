@@ -1,6 +1,6 @@
 /// A game that holds the mouse for itself: the strip takes the mouse and the keys while it is used, and gives both back.
 /// Nothing is done to the game itself. Where no game holds the mouse, nothing here happens.
-namespace yomibento.overlay
+namespace ukiwa.overlay
 
 /// Goes on with what was begun: gives back what is to go back, and once there is something to click finds out whether a
 /// game holds the mouse. Not while a key or a button is down, which the game has to hear being let go.

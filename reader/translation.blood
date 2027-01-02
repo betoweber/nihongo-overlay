@@ -1,12 +1,12 @@
 /// The translation model, loaded the first time a translation is asked for.
-namespace yomibento.reader
+namespace ukiwa.reader
 
 /// `.None` when no model is installed or it fails: the words are still of use without it.
-pub fn translation(mut held: Option<yomibento.translate.Translator>, places: Places, text: str) -> Option<str>
-    needs { std.sys.Fs, std.sys.Stdio, yomibento.translate.Ct2 }
+pub fn translation(mut held: Option<ukiwa.translate.Translator>, places: Places, text: str) -> Option<str>
+    needs { std.sys.Fs, std.sys.Stdio, ukiwa.translate.Ct2 }
 {
     try {
-        if held is .None { held = .Some(yomibento.translate.Translator.open(places.translator, places.ctranslate)?) }
+        if held is .None { held = .Some(ukiwa.translate.Translator.open(places.translator, places.ctranslate)?) }
         let .Some(translator) = held else { return .None }
         // A sentence wraps over lines on screen; the model should see it whole. The space between them
         // keeps verses, which are phrases of their own, from running into one another.
@@ -15,7 +15,7 @@ pub fn translation(mut held: Option<yomibento.translate.Translator>, places: Pla
         let said = translator.translate(whole)?
         if loops(said) && !loops(whole) { return .None }
         .Some(move said)
-    } catch { yomibento.translate.Error { message } => { std.sys.Stdio.eprintln("reader: no translation: $message"); .None } }
+    } catch { ukiwa.translate.Error { message } => { std.sys.Stdio.eprintln("reader: no translation: $message"); .None } }
 }
 
 /// Whether a word comes back six times in a row. A model that is lost repeats itself until its room ends;

@@ -1,5 +1,5 @@
 /// What is chosen for each program, whether the strip opens there and whether the game is paused: their list for Study's page, and what is said when one goes on it.
-namespace yomibento.overlay
+namespace ukiwa.overlay
 
 /// Where a program stands on that list: something was chosen for it, it has a window open now, or it was used with the
 /// strip some time ago.
@@ -19,14 +19,14 @@ pub fn known_as(known: Vec<Decided>, it: Known, at: Where) -> Listed {
     let name = it.name.clone()
     let guarded = it.guarded
     for p in known {
-        if !yomibento.desktop.may_be_same(p.id, it.id) { continue }
+        if !ukiwa.desktop.may_be_same(p.id, it.id) { continue }
         if name.is_empty() { name = p.name.clone() }
         if p.guarded { guarded = true }
     }
-    let lock: Lock = if guarded { .Guard } else if yomibento.desktop.never_stops(it.id) { .NoGame } else { .Nothing }
+    let lock: Lock = if guarded { .Guard } else if ukiwa.desktop.never_stops(it.id) { .NoGame } else { .Nothing }
     Listed {
         id: it.id.clone()
-        name: if name.is_empty() { yomibento.desktop.name_in(it.id) } else { name }
+        name: if name.is_empty() { ukiwa.desktop.name_in(it.id) } else { name }
         at
         off: off_in(known, it.id)
         pause: lock == .Nothing && pause_in(known, it.id)
@@ -40,7 +40,7 @@ pub fn grouped(known: Vec<Decided>, open: Vec<Known>) -> Vec<Listed> {
     for p in known {
         if !p.is_chosen() || is_listed(out, p.id) { continue }
         let it = Known { id: p.id.clone(), name: p.name.clone(), guarded: p.guarded }
-        for o in open { if yomibento.desktop.may_be_same(o.id, p.id) { it.name = o.name.clone(); it.guarded = it.guarded || o.guarded } }
+        for o in open { if ukiwa.desktop.may_be_same(o.id, p.id) { it.name = o.name.clone(); it.guarded = it.guarded || o.guarded } }
         out.push(known_as(known, it, .Chosen))
     }
     for o in open { if !is_listed(out, o.id) { out.push(known_as(known, o, .Open)) } }
@@ -49,7 +49,7 @@ pub fn grouped(known: Vec<Decided>, open: Vec<Known>) -> Vec<Listed> {
 }
 
 priv fn is_listed(all: Vec<Listed>, id: str) -> bool {
-    for p in all { if yomibento.desktop.may_be_same(p.id, id) { return true } }
+    for p in all { if ukiwa.desktop.may_be_same(p.id, id) { return true } }
     false
 }
 

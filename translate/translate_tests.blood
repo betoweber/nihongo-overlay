@@ -1,4 +1,4 @@
-namespace yomibento.translate
+namespace ukiwa.translate
 
 priv fn toy() -> Spm needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed } {
     Spm.parse(std.sys.Fs.read("translate/testdata/toy.model")?.view_of())?
@@ -48,9 +48,9 @@ test "lines and spaces are Python's" {
     assert trim_spaces("　\t ").is_empty()
 }
 
-test "shrink writes the same bytes as yomibento/shrink.py" {
+test "shrink writes the same bytes as ukiwa/shrink.py" {
     provide { std.sys.SystemFs, std.sys.SystemEnv } {
-        let scratch = std.r#test.TempDir.with_prefix("yomibento-shrink")?
+        let scratch = std.r#test.TempDir.with_prefix("ukiwa-shrink")?
         defer scratch.close()?
         let target = std.path.join(scratch.path(), "model.bin")
         shrink("translate/testdata/tiny.bin", target)?
@@ -66,9 +66,9 @@ test "shrink writes the same bytes as yomibento/shrink.py" {
     }
 }
 
-/// Where the model and the library are: `YOMIBENTO_DATA` as the program has it. `.None` when absent.
+/// Where the model and the library are: `UKIWA_DATA` as the program has it. `.None` when absent.
 priv fn installed() -> Option<(str, str)> needs { std.sys.Fs, std.sys.Env } {
-    let data = std.sys.Env.var("YOMIBENTO_DATA") ?? "${std.sys.Env.var("HOME") ?? ""}/.local/share/yomibento"
+    let data = std.sys.Env.var("UKIWA_DATA") ?? "${std.sys.Env.var("HOME") ?? ""}/.local/share/yomibento"
     let model = "$data/models/sugoi"
     let library = "$data/lib/libctranslate2.so"
     if !(std.sys.Fs.exists("$model/model.bin") ?? false) || !(std.sys.Fs.exists(library) ?? false) { return .None }
@@ -82,7 +82,7 @@ test "opening without a model fails with a reason" {
     }
 }
 
-/// Needs the installed model, and `libyomibento_ct2.so` beside the library.
+/// Needs the installed model, and `libukiwa_ct2.so` beside the library.
 test "the installed model translates, and a missing library is a reason" {
     provide { Ct2, std.sys.SystemFs, std.sys.SystemEnv } {
         if installed() is .Some(found) {

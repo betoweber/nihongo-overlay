@@ -1,4 +1,4 @@
-namespace yomibento.desktop
+namespace ukiwa.desktop
 
 // The libdbus calls follow eduardozf/Bloodshot (MIT), frames/bus.blood and app/portal.blood;
 // see third_party/shots/LICENSE.

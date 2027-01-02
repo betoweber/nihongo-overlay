@@ -1,4 +1,4 @@
-namespace yomibento.desktop
+namespace ukiwa.desktop
 
 /// Where a symbolic link points, or nothing.
 pub fn link_target(path: str) -> str needs { Posix } {

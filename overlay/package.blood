@@ -1,15 +1,15 @@
-/// `yomibento`: the strip over the game. On Linux, Xlib, FreeType and libc are called
+/// `ukiwa`: the strip over the game. On Linux, Xlib, FreeType and libc are called
 /// straight from Blood; Windows and macOS have a small C layer (native/shell.h).
 Package {
-    name: "yomibento.overlay"
+    name: "ukiwa.overlay"
     src: "."
-    entry: "yomibento.overlay.main"
-    deps: [Dep { name: "yomibento.desktop", allow_ffi: true },
-        Dep { name: "yomibento.translate", caps: [.Fs, .Env], allow_ffi: true },
-        Dep { name: "yomibento.reader", caps: [.Random, .Clock, .Fs, .Stdio, .Env, .Scheduler], allow_ffi: true }]
+    entry: "ukiwa.overlay.main"
+    deps: [Dep { name: "ukiwa.desktop", allow_ffi: true },
+        Dep { name: "ukiwa.translate", caps: [.Fs, .Env], allow_ffi: true },
+        Dep { name: "ukiwa.reader", caps: [.Random, .Clock, .Fs, .Stdio, .Env, .Scheduler], allow_ffi: true }]
     test_caps: [.Fs]
     ffi: Ffi {
-        symbols: ["X*", "FT_*", "socket", "connect", "bind", "listen", "accept4", "setsockopt", "poll", "read", "write", "close", "open", "pipe2", "pwrite", "fork", "dup2", "execlp", "setsid", "setenv", "xcb_*", "waitpid", "kill", "flock", "unlink", "lseek", "ftruncate", "malloc_trim", "_exit", "yomibento_x_error", "yomibento_shell_*"]
+        symbols: ["X*", "FT_*", "socket", "connect", "bind", "listen", "accept4", "setsockopt", "poll", "read", "write", "close", "open", "pipe2", "pwrite", "fork", "dup2", "execlp", "setsid", "setenv", "xcb_*", "waitpid", "kill", "flock", "unlink", "lseek", "ftruncate", "malloc_trim", "_exit", "ukiwa_x_error", "ukiwa_shell_*"]
         // link/ holds linker scripts, so that building doesn't need the development packages of these libraries.
         linux: Link { libs: ["X11", "Xext", "X11-xcb", "xcb", "Xrandr", "freetype"], lib_dirs: ["link"] }
         windows: Link { c_sources: ["native/shell_win.c"], c_flags: ["-O2"], libs: ["user32", "gdi32", "shell32", "advapi32"], ld_flags: ["-Wl,/SUBSYSTEM:WINDOWS"] }

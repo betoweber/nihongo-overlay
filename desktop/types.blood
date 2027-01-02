@@ -1,4 +1,4 @@
-namespace yomibento.desktop
+namespace ukiwa.desktop
 
 /// Positions and sizes are in desktop units. `capture` answers real pixels, `scale` times as many.
 pub struct Monitor { pub name: str, pub x: i32, pub y: i32, pub width: i32, pub height: i32, pub scale: f64, pub primary: bool }

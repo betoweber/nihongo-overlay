@@ -255,7 +255,7 @@ class _Engine:
         self._data = fn(51, ctypes.c_void_p, ctypes.c_void_p, ctypes.POINTER(ctypes.c_void_p))
 
         self.env = ctypes.c_void_p()
-        self._check(create_env(3, b"yomibento-tts", ctypes.byref(self.env)))
+        self._check(create_env(3, b"ukiwa-tts", ctypes.byref(self.env)))
         opts = ctypes.c_void_p()
         self._check(create_opts(ctypes.byref(opts)))
         try:
@@ -425,7 +425,7 @@ def say(text):
         kind, audio = speak_audio(text)
     if not audio:
         return
-    with tempfile.TemporaryDirectory(prefix="yomibento-") as folder:
+    with tempfile.TemporaryDirectory(prefix="ukiwa-") as folder:
         path = Path(folder) / ("word.mp3" if kind == "audio/mpeg" else "word.wav")
         path.write_bytes(audio)
         _play(path)

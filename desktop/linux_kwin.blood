@@ -1,4 +1,4 @@
-namespace yomibento.desktop
+namespace ukiwa.desktop
 
 priv const KWIN: str = "org.kde.KWin"
 
@@ -40,11 +40,11 @@ priv fn kwin_report(what: str) -> Desk needs { Desktop } fails { Unavailable } {
     let c = connect()?
     defer disconnect(c)
     let dir = runtime_dir()?
-    let plugin = "yomibento-${Posix.getpid()}-${std.sys.Clock.now()}"
+    let plugin = "ukiwa-${Posix.getpid()}-${std.sys.Clock.now()}"
     let path = "$dir/$plugin.js"
     let name = if DBus.own_name(c) is .Some(n) { n.to_str() ?? "" } else { "" }
     let script = what.clone()
-    script.push("callDBus(\"$name\", \"/yomibento\", \"yomibento.Desktop\", \"report\", out.join(\"\\n\"));\n")
+    script.push("callDBus(\"$name\", \"/ukiwa\", \"ukiwa.Desktop\", \"report\", out.join(\"\\n\"));\n")
     try { std.sys.write_text(path, script)? } catch { std.sys.IoError { .. } => fail unavailable("Nothing can be written in XDG_RUNTIME_DIR.") }
     let text = ""
     provide { std.mem.Arena } {

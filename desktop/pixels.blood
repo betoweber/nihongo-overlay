@@ -1,4 +1,4 @@
-namespace yomibento.desktop
+namespace ukiwa.desktop
 
 /// How a source keeps each four-byte pixel.
 @derive(Copy, Eq, Show)

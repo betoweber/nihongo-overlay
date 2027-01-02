@@ -1,4 +1,4 @@
-namespace yomibento.desktop
+namespace ukiwa.desktop
 
 /// Why a window's process is left running.
 @derive(Copy, Eq, Show)

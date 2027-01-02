@@ -72,7 +72,7 @@ static void *session(Engine *e, const uint8_t *model, size_t size, int threads, 
     return made;
 }
 
-void yomibento_reader_ocr_close(uint64_t engine) {
+void ukiwa_reader_ocr_close(uint64_t engine) {
     Engine *e = (Engine *)(uintptr_t)engine;
     if (!e) return;
     FREE(e->api, ReleaseSession, e->det);
@@ -85,7 +85,7 @@ void yomibento_reader_ocr_close(uint64_t engine) {
 }
 
 /* `library` ends in a NUL byte. Answers 0 after a failure. */
-uint64_t yomibento_reader_ocr_open(const uint8_t *library, size_t library_size, const uint8_t *det, size_t det_size,
+uint64_t ukiwa_reader_ocr_open(const uint8_t *library, size_t library_size, const uint8_t *det, size_t det_size,
                                  const uint8_t *rec, size_t rec_size, const uint8_t *large, size_t large_size, const uint8_t *comic, size_t comic_size, int32_t threads, uint8_t *text, size_t text_size) {
     Message m = {(char *)text, text_size};
     (void)library_size;
@@ -97,14 +97,14 @@ uint64_t yomibento_reader_ocr_open(const uint8_t *library, size_t library_size, 
     Engine *e = calloc(1, sizeof *e);
     if (!e) { say(m, "out of memory"); return 0; }
     e->api = api;
-    if (failed(api, CALL(api, CreateEnv, (int, const char *, void **), LOG_ERROR, "yomibento", &e->env), m) ||
+    if (failed(api, CALL(api, CreateEnv, (int, const char *, void **), LOG_ERROR, "ukiwa", &e->env), m) ||
         failed(api, CALL(api, DisableTelemetryEvents, (void *), e->env), m) ||
         failed(api, CALL(api, CreateCpuMemoryInfo, (int, int, void **), 0, 0, &e->memory), m) ||
         !(e->det = session(e, det, det_size, threads, m)) ||
         !(e->rec = session(e, rec, rec_size, 4, m)) ||
         (large_size && !(e->large = session(e, large, large_size, threads, m))) ||
         (comic_size && !(e->comic = session(e, comic, comic_size, 4, m)))) {
-        yomibento_reader_ocr_close((uint64_t)(uintptr_t)e);
+        ukiwa_reader_ocr_close((uint64_t)(uintptr_t)e);
         return 0;
     }
     return (uint64_t)(uintptr_t)e;
@@ -185,7 +185,7 @@ static int64_t start_of(int64_t i, int64_t n, int64_t full, int64_t tile) {
 /* Fills `map`, `th` rows of `tw`, with how likely each point belongs to a line. The detector's
  * memory grows with what it sees at once, so it sees the page in overlapping tiles, and each point
  * comes from the tile whose middle is nearest. Answers 1, or 0 after a failure. */
-int32_t yomibento_reader_ocr_detect(uint64_t engine, const uint8_t *rgba, size_t rgba_size, int64_t width, int64_t height,
+int32_t ukiwa_reader_ocr_detect(uint64_t engine, const uint8_t *rgba, size_t rgba_size, int64_t width, int64_t height,
                                   int32_t large, int64_t tw, int64_t th, float *map, size_t map_size, uint8_t *text, size_t text_size) {
     Engine *e = (Engine *)(uintptr_t)engine;
     Message m = {(char *)text, text_size};
@@ -228,7 +228,7 @@ int32_t yomibento_reader_ocr_detect(uint64_t engine, const uint8_t *rgba, size_t
 
 /* Reads the line in the box: `drawn` columns of it, padded to `padded`. For each step of the
  * recognizer, the likeliest class and its probability. Answers the steps, or -1 after a failure. */
-int64_t yomibento_reader_ocr_read(uint64_t engine, const uint8_t *rgba, size_t rgba_size, int64_t width,
+int64_t ukiwa_reader_ocr_read(uint64_t engine, const uint8_t *rgba, size_t rgba_size, int64_t width,
                                 int64_t left, int64_t top, int64_t right, int64_t bottom, int32_t turned, int32_t comic, int64_t drawn, int64_t padded,
                                 int64_t *labels, size_t labels_size, float *sure, size_t sure_size, uint8_t *text, size_t text_size) {
     Engine *e = (Engine *)(uintptr_t)engine;

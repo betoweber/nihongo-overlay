@@ -32,7 +32,7 @@ jobs:
         with:
           path: |
             ~/.cache/blood
-            ~/.cache/yomibento-build
+            ~/.cache/ukiwa-build
           key: blood-${{ runner.os }}-${{ hashFiles('overlay/get_tools.sh') }}-${{ hashFiles('**/*.blood', '**/*.c', '**/*.m', '**/*.cpp', 'package.lock') }}
           restore-keys: blood-${{ runner.os }}-${{ hashFiles('overlay/get_tools.sh') }}-
       - name: Tests
@@ -49,19 +49,19 @@ jobs:
         run: |
           for /f "usebackq delims=" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -property installationPath`) do call "%%i\VC\Auxiliary\Build\vcvars64.bat"
           "C:\Program Files\Git\bin\bash.exe" -ec "blood pkg fetch; overlay/build.sh; for p in reader translate overlay; do blood test $p; done"
-      - run: du -sh ~/.cache/blood ~/.cache/yomibento-build && blood cache prune --max-gb 1 && sh overlay/pack.sh
+      - run: du -sh ~/.cache/blood ~/.cache/ukiwa-build && blood cache prune --max-gb 1 && sh overlay/pack.sh
       - name: Package
         run: |
           ${{ matrix.system == 'windows' && 'choco install nsis -y --no-progress >/dev/null' || '' }}
           python packaging/bundle.py
       - uses: actions/upload-artifact@v7
-        with: { name: "yomibento-${{ matrix.system }}", path: "dist/*.sha256\ndist/*.zip\ndist/*.tar.gz\ndist/*.AppImage\ndist/*.exe\n!dist/python.tar.gz\n!dist/yomibento.exe" }
+        with: { name: "ukiwa-${{ matrix.system }}", path: "dist/*.sha256\ndist/*.zip\ndist/*.tar.gz\ndist/*.AppImage\ndist/*.exe\n!dist/python.tar.gz\n!dist/ukiwa.exe" }
       - uses: actions/cache@v6
         with:
           path: |
             ${{ matrix.data }}/models
             ${{ matrix.data }}/dictionary.sqlite
-          key: overlay-${{ runner.os }}-${{ hashFiles('models.py', 'yomibento/dictionary.py') }}
+          key: overlay-${{ runner.os }}-${{ hashFiles('models.py', 'ukiwa/dictionary.py') }}
       - name: From 0.2.3, when it had another name, to this one
         if: matrix.system != 'macos'
         run: python tests/package.py --from 0.2.3

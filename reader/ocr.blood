@@ -1,12 +1,12 @@
 /// Text recognition with PP-OCRv6, through `ocr.c`. The steps follow RapidOCR's defaults, with lines
 /// as upright boxes, since text in a game is rarely tilted.
-namespace yomibento.reader
+namespace ukiwa.reader
 
 pub shareable extern service Ocr {
-    fn open(library: [u8], det: [u8], rec: [u8], large: [u8], comic: [u8], threads: i32, mut why: [u8]) -> u64 = "yomibento_reader_ocr_open"
-    fn close(engine: u64) = "yomibento_reader_ocr_close"
-    fn detect(engine: u64, rgba: [u8], width: i64, height: i64, large: i32, tw: i64, th: i64, mut map: [f32], mut why: [u8]) -> i32 = "yomibento_reader_ocr_detect"
-    fn read(engine: u64, rgba: [u8], width: i64, left: i64, top: i64, right: i64, bottom: i64, turned: i32, comic: i32, drawn: i64, padded: i64, mut labels: [i64], mut sure: [f32], mut why: [u8]) -> i64 = "yomibento_reader_ocr_read"
+    fn open(library: [u8], det: [u8], rec: [u8], large: [u8], comic: [u8], threads: i32, mut why: [u8]) -> u64 = "ukiwa_reader_ocr_open"
+    fn close(engine: u64) = "ukiwa_reader_ocr_close"
+    fn detect(engine: u64, rgba: [u8], width: i64, height: i64, large: i32, tw: i64, th: i64, mut map: [f32], mut why: [u8]) -> i32 = "ukiwa_reader_ocr_detect"
+    fn read(engine: u64, rgba: [u8], width: i64, left: i64, top: i64, right: i64, bottom: i64, turned: i32, comic: i32, drawn: i64, padded: i64, mut labels: [i64], mut sure: [f32], mut why: [u8]) -> i64 = "ukiwa_reader_ocr_read"
 }
 
 /// The two loaded models and the characters that the recognizer's classes stand for. Call `close`

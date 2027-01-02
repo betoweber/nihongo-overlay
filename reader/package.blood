@@ -1,12 +1,12 @@
 /// The worker process: a picture goes in, words with readings and meanings come out.
 Package {
-    name: "yomibento.reader"
+    name: "ukiwa.reader"
     src: "."
     deps: [
-        Dep { name: "jisho" }, Dep { name: "yomibento.translate", allow_ffi: true }, Dep { name: "bsqlite", source: .Blood, caps: [.Random, .Clock, .Fs, .Stdio] }
+        Dep { name: "jisho" }, Dep { name: "ukiwa.translate", allow_ffi: true }, Dep { name: "bsqlite", source: .Blood, caps: [.Random, .Clock, .Fs, .Stdio] }
     ]
     ffi: Ffi {
-        symbols: ["yomibento_reader_*"]
+        symbols: ["ukiwa_reader_*"]
         common: Link { c_sources: ["trim.c", "ocr.c"], c_flags: ["-O2"] }
         linux: Link { libs: ["dl"] }
     }

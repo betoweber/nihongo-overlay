@@ -27,7 +27,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import models  # noqa: E402  (standard library only)
-from yomibento import config, startup  # noqa: E402  (this too)
+from ukiwa import config, startup  # noqa: E402  (this too)
 
 DATA = config.DATA
 VENV = DATA / "venv"
@@ -37,21 +37,21 @@ WINDOWED = BIN / "pythonw.exe" if os.name == "nt" else PYTHON
 VERSION = "3.6.2+20261228215504"
 DICTIONARY = "https://github.com/scriptin/jmdict-simplified/releases/download/" + urllib.parse.quote(VERSION) + "/"
 
-COMMAND = Path.home() / ".local/bin/yomibento-study"
-OVERLAY_LINK = Path.home() / ".local/bin/yomibento"
+COMMAND = Path.home() / ".local/bin/ukiwa-study"
+OVERLAY_LINK = Path.home() / ".local/bin/ukiwa"
 OVERLAY = config.OVERLAY
 MAC_APP = Path.home() / "Applications/Ukiwa.app"
 BEFORE = "Yomibento"  # the name until 0.3.0. The files, folders and keys nobody reads still have it
 MAC_APP_BEFORE = MAC_APP.with_name(f"{BEFORE}.app")
 # The name of the release's file, and what is in it.
 PACKED, OVERLAY_PARTS = {
-    "win32": ("yomibento-windows-x86_64.zip", ["yomibento.exe", "yomibento_ct2.dll"]),
-    "darwin": ("yomibento-macos-arm64.tar.gz", ["Ukiwa.app"]),
-}.get(sys.platform, ("yomibento-linux-x86_64.tar.gz", ["yomibento", "libyomibento_ct2.so"]))
-RELEASE = "https://github.com/betoweber/yomibento/releases/latest/download/" + PACKED
+    "win32": ("ukiwa-windows-x86_64.zip", ["ukiwa.exe", "ukiwa_ct2.dll"]),
+    "darwin": ("ukiwa-macos-arm64.tar.gz", ["Ukiwa.app"]),
+}.get(sys.platform, ("ukiwa-linux-x86_64.tar.gz", ["ukiwa", "libukiwa_ct2.so"]))
+RELEASE = "https://github.com/betoweber/ukiwa/releases/latest/download/" + PACKED
 APPS = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local/share") / "applications"
 # Its name was icon.svg until 0.3.0. That one came out wrong in KDE, which may still have it in memory.
-ICON = HERE / "yomibento/web/ukiwa.svg"
+ICON = HERE / "ukiwa/web/ukiwa.svg"
 ENTRIES = ["yomibento-study", "yomibento", "yomibento-read", "yomibento-toggle"]
 KEY, KEY_BEFORE = "Shift+F8", "Ctrl+Alt+J"  # the second until 0.3.0: whoever has it keeps it, and the overlay offers the new one once
 SHORTCUTS = [("toggle", "Ukiwa: capture text or close", KEY)]
@@ -79,14 +79,14 @@ def packages():
         venv.create(VENV, clear=VENV.exists(), symlinks=os.name != "nt", with_pip=not BUNDLED, system_site_packages=BUNDLED)
     if not BUNDLED:
         subprocess.run([PYTHON, "-m", "pip", "install", "-q", "--disable-pip-version-check", "-r", str(HERE / "requirements.txt")], check=True)
-    # So that `python -m yomibento` works from any folder: the overlay has Study say words that way.
+    # So that `python -m ukiwa` works from any folder: the overlay has Study say words that way.
     places = subprocess.run([PYTHON, "-c", "import sysconfig; print(sysconfig.get_path('purelib'))"], check=True, capture_output=True, text=True).stdout.strip()
-    (Path(places) / "yomibento.pth").write_text(f"{HERE}\n", "utf-8")
+    (Path(places) / "ukiwa.pth").write_text(f"{HERE}\n", "utf-8")
 
 
 def data():
     """Runs with the installed Python."""
-    from yomibento import dictionary
+    from ukiwa import dictionary
     if config.DICTIONARY.exists() and dictionary.is_current():
         return
     made = []
@@ -115,12 +115,12 @@ def our_entry(path):
         text = path.read_text("utf-8")
     except (OSError, ValueError):
         return False
-    return "X-Yomibento=1" in text or f"Exec={COMMAND} " in text
+    return "X-Ukiwa=1" in text or f"Exec={COMMAND} " in text
 
 
 def our_command():
     try:
-        return "-m yomibento " in COMMAND.read_text("utf-8")
+        return "-m ukiwa " in COMMAND.read_text("utf-8")
     except (OSError, ValueError):
         return False
 
@@ -309,13 +309,13 @@ def launchers():
     if sys.platform == "win32":
         script = ("$s=(New-Object -ComObject WScript.Shell).CreateShortcut($env:N_LINK);$s.TargetPath=$env:N_PROGRAM;"
                   "$s.Arguments=$env:N_ARGUMENTS;$s.WorkingDirectory=$env:N_HERE;$s.IconLocation=$env:N_ICON;$s.Save()")
-        links = [("Ukiwa Study", WINDOWED, "-m yomibento study")] + [("Ukiwa", OVERLAY, "")] * OVERLAY.is_file()
+        links = [("Ukiwa Study", WINDOWED, "-m ukiwa study")] + [("Ukiwa", OVERLAY, "")] * OVERLAY.is_file()
         for name, program, arguments in links:
             subprocess.run(["powershell", "-NoProfile", "-Command", script], check=True, env=os.environ | {
                 "N_LINK": str(windows_menu() / f"{name}.lnk"), "N_PROGRAM": str(program), "N_ARGUMENTS": arguments, "N_HERE": str(HERE),
                 "N_ICON": str(HERE / "overlay/native/icon.ico")})
         return "Open " + " or ".join(f"\"{name}\"" for name, _, _ in links) + " from the Start menu."
-    starter = f'#!/bin/sh\ncd "{HERE}" && exec "{PYTHON}" -m yomibento "$@"\n'
+    starter = f'#!/bin/sh\ncd "{HERE}" && exec "{PYTHON}" -m ukiwa "$@"\n'
     if sys.platform == "darwin":
         app = mac_app("Ukiwa Study") / "Contents"
         for folder in ("MacOS", "Resources"):
@@ -324,8 +324,8 @@ def launchers():
         (app / "Info.plist").write_text(
             '<?xml version="1.0" encoding="UTF-8"?>\n<plist version="1.0"><dict><key>CFBundleName</key><string>Ukiwa Study</string>'
             f"<key>CFBundleIdentifier</key><string>{BUNDLE}-study</string>"
-            "<key>CFBundleExecutable</key><string>yomibento-study</string><key>CFBundleIconFile</key><string>icon</string><key>CFBundlePackageType</key><string>APPL</string></dict></plist>\n", "utf-8")
-        run = app / "MacOS/yomibento-study"
+            "<key>CFBundleExecutable</key><string>ukiwa-study</string><key>CFBundleIconFile</key><string>icon</string><key>CFBundlePackageType</key><string>APPL</string></dict></plist>\n", "utf-8")
+        run = app / "MacOS/ukiwa-study"
         run.write_text(starter, "utf-8")
         run.chmod(0o755)
         return ("Open \"Ukiwa Study\" or \"Ukiwa\" in the Applications folder of your home. The overlay asks once to record "
@@ -352,14 +352,14 @@ def launchers():
                         for verb, title, keys in shortcuts]
         message = "Open \"Ukiwa Study\" or \"Ukiwa\" from the application menu."
         if (config.gnome() and not gnome_shortcuts(True)) or (os.environ.get("WAYLAND_DISPLAY") and not config.gnome() and not config.plasma()):
-            message += "\nGive two keys to these commands in your desktop's keyboard settings: \"yomibento read\" and \"yomibento toggle\"."
+            message += "\nGive two keys to these commands in your desktop's keyboard settings: \"ukiwa read\" and \"ukiwa toggle\"."
     for name, title, run, more in entries:
         entry = APPS / f"{name}.desktop"
         if os.path.lexists(entry):  # still there after remove_launchers: not ours
             print("Left alone, it is not ours:", entry)
             continue
         entry.write_text(f"[Desktop Entry]\nType=Application\nName={title}\nExec={run}\nIcon={ICON}\n"
-                         f"X-Yomibento=1\n{more}", "utf-8")
+                         f"X-Ukiwa=1\n{more}", "utf-8")
     refresh_menu()
     return message
 

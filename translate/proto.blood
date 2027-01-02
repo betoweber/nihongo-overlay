@@ -1,5 +1,5 @@
 /// As much of protobuf's wire format as a SentencePiece model needs.
-namespace yomibento.translate
+namespace ukiwa.translate
 
 /// A field: its bytes are `start..end`, and `value` holds it when it is a number.
 @derive(Copy)

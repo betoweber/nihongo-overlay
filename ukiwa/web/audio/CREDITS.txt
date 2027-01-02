@@ -7,5 +7,5 @@ Each file is "LL-Q5287 (jpn)-Fukujinzuke-KANA.wav" there; the title inside each 
 Licence: Creative Commons Attribution 4.0 International (CC BY 4.0)
 https://creativecommons.org/licenses/by/4.0/
 
-Changes made for Yomibento: the silence at both ends was cut, the volume was made even, and the files were
-saved as MP3 under other names. Fukujinzuke has no part in Yomibento and does not endorse it.
+Changes made for Ukiwa: the silence at both ends was cut, the volume was made even, and the files were
+saved as MP3 under other names. Fukujinzuke has no part in Ukiwa and does not endorse it.

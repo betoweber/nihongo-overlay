@@ -1,6 +1,6 @@
 /// What the settings page changes outside of our own files: the desktop's shortcut, and starting
 /// with the computer.
-namespace yomibento.overlay
+namespace ukiwa.overlay
 
 /// The desktops that keep the shortcut for us.
 @derive(Copy, Eq)
@@ -23,7 +23,7 @@ priv fn ran(argv: Vec<str>) -> Option<str> needs { Host } {
 pub fn Keeper.key(k: Keeper) -> Option<str> needs { Host } {
     if !(std.os.target() is .Linux) { return .None }
     match k {
-        .Kde => if yomibento.desktop.kde_key() is .Some(n) { .Some(from_qt_key(n)) } else { .None }
+        .Kde => if ukiwa.desktop.kde_key() is .Some(n) { .Some(from_qt_key(n)) } else { .None }
         .Gnome => {
             let .Some(text) = ran(["gsettings", "get", GNOME_KEY.clone(), "binding"]) else { return .None }
             .Some(from_gtk_key(text.replace("'", "")))
@@ -38,7 +38,7 @@ pub fn Keeper.change(k: Keeper, keys: str) -> bool needs { Host } {
     match k {
         .Kde => {
             let n = qt_key(keys)
-            n != 0 && yomibento.desktop.set_kde_key(n)
+            n != 0 && ukiwa.desktop.set_kde_key(n)
         }
         .Gnome => ran(["gsettings", "set", GNOME_KEY.clone(), "binding", gtk_key(keys)]).is_some()
         .None => false
@@ -71,7 +71,7 @@ pub fn start_by_itself(on: bool) -> bool needs { Host } {
     try {
         let me = std.sys.Process.self_path()?
         std.sys.Fs.make_dir_all(autostart_dir())?
-        let text = "[Desktop Entry]\nType=Application\nName=Ukiwa\nExec=\"$me\" background\nX-Yomibento=1\n"
+        let text = "[Desktop Entry]\nType=Application\nName=Ukiwa\nExec=\"$me\" background\nX-Ukiwa=1\n"
         std.sys.Fs.write(file, std.bytes.of_str(text))?
         true
     } catch { _ => false }

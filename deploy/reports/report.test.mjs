@@ -30,7 +30,7 @@ beforeEach(() => {
 async function send(told, { address = "192.0.2.1", headers = {} } = {}) {
   const body = typeof told === "string" ? told : JSON.stringify(told);
   const request = new Request("https://example.org/report", { method: "POST", body,
-    headers: { "X-Yomibento": "1", "Content-Length": String(Buffer.byteLength(body)), "CF-Connecting-IP": address, ...headers } });
+    headers: { "X-Ukiwa": "1", "Content-Length": String(Buffer.byteLength(body)), "CF-Connecting-IP": address, ...headers } });
   return (await onRequestPost({ request, env })).status;
 }
 const told = { kind: "Wrong word", japanese: "猫だ。\nうん。", translation: "A cat.", more: "It says ```dog``` @somebody", picture: "/9j/AAAA", version: "0.2.1", system: "Linux" };
@@ -54,7 +54,7 @@ test("a report becomes an issue with its picture", async () => {
 });
 
 test("only what the page sends is taken", async () => {
-  assert.equal(await send(told, { headers: { "X-Yomibento": "" } }), 403);
+  assert.equal(await send(told, { headers: { "X-Ukiwa": "" } }), 403);
   assert.equal(await send(told, { headers: { "Content-Length": "9000000" } }), 413);
   assert.equal(await send("no"), 400);
   assert.equal(await send("null"), 400);

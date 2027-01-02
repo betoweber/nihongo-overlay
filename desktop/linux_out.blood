@@ -1,4 +1,4 @@
-namespace yomibento.desktop
+namespace ukiwa.desktop
 
 // Blood keeps a freed 8 MB buffer for later, and the overlay should wait in little memory: pictures
 // go to the file a few rows at a time.

@@ -146,7 +146,7 @@ export default function introduction(main, app, end) {
       el("div", { class: "trying", tabindex: -1 }, listening ? el("p", { class: "waiting", role: "status" }, t("Press the new keys… (Esc cancels)")) : unbound || !computer.overlay.key ? null : keycaps(fn + computer.overlay.key, "large"),
         listening ? null : el("div", { class: "press" }, el("h1", {}, ja("押してみよう")), el("p", { class: "in" }, t("Press it to read this line")))),
       el("div", { class: "gamebox" }, el("p", { class: "say", lang: "ja" }, TEXT)),
-      unbound ? note(t("In your system's keyboard settings, bind the command “yomibento toggle” to a key."))
+      unbound ? note(t("In your system's keyboard settings, bind the command “ukiwa toggle” to a key."))
         : said === "taken" ? note(t("Another program already uses this shortcut."), other(t("Another shortcut"), true))
           : said === "nothing" ? note(t("It did not find the line. Keep this window in front and press again."))
             : slow && !at ? note(fn ? t("Nothing happened? Another program may have this shortcut.") : t("Nothing happened? On a laptop, try Fn + {keys}.", { keys: computer.overlay.key.replaceAll("+", " + ") }), other(t("Another shortcut")))

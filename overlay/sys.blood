@@ -1,5 +1,5 @@
 /// The few libc calls the program needs: a socket, two pipes and one `poll` over all of them.
-namespace yomibento.overlay
+namespace ukiwa.overlay
 
 pub shareable extern service Sys {
     fn socket(domain: i32, kind: i32, proto: i32) -> i32 = "socket"

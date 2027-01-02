@@ -1,7 +1,7 @@
 /// A conjugated word taken apart one rule at a time, down to the dictionary form, with what it means
 /// at each step: 食べさせられた "was made to eat", 食べさせられる "be made to eat", 食べる "eat".
 /// The phrases are ported from Jisho Lens (MIT, elianiva): domain/DeinflectionPhrase.kt.
-namespace yomibento.reader
+namespace ukiwa.reader
 
 /// One form on the way. `ending` is the part of `form` that `rule` added to the form before it; the
 /// dictionary form has neither. `meaning` is built from the first meaning in the dictionary.

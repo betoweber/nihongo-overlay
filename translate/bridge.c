@@ -11,7 +11,7 @@ static void say(uint8_t *why, size_t size, const char *text) {
 
 #ifdef _WIN32
 #include <windows.h>
-#define SHIM "yomibento_ct2.dll"
+#define SHIM "ukiwa_ct2.dll"
 #define SLASH '\\'
 #define SYMBOL(handle, name) (void *)GetProcAddress((HMODULE)(handle), name)
 #define trim() ((void)0)
@@ -42,7 +42,7 @@ static size_t myself(char *path, size_t size) {
 /* The shim finds the library's functions among those of everything open. */
 #define load(path) dlopen(path, RTLD_NOW | RTLD_GLOBAL)
 #include <mach-o/dyld.h>
-#define SHIM "libyomibento_ct2.dylib"
+#define SHIM "libukiwa_ct2.dylib"
 #define trim() ((void)0)
 static size_t myself(char *path, size_t size) {
     uint32_t n = (uint32_t)size;
@@ -51,7 +51,7 @@ static size_t myself(char *path, size_t size) {
 #else
 #include <malloc.h>
 #define load(path) dlopen(path, RTLD_NOW | RTLD_LOCAL)
-#define SHIM "libyomibento_ct2.so"
+#define SHIM "libukiwa_ct2.so"
 #define trim() malloc_trim(0)
 static size_t myself(char *path, size_t size) {
     ssize_t n = readlink("/proc/self/exe", path, size - 1);
@@ -83,7 +83,7 @@ static void *shim(const char *library) {
 }
 
 /* `dir` and `library` end in a NUL byte. Answers 0 after a failure. */
-uint64_t yomibento_ct2_open(const uint8_t *dir, size_t dir_size, const uint8_t *library, size_t library_size,
+uint64_t ukiwa_ct2_open(const uint8_t *dir, size_t dir_size, const uint8_t *library, size_t library_size,
                           int32_t threads, uint8_t *why, size_t why_size) {
     (void)dir_size, (void)library_size;
     /* Threads that wait for work sleep and do not spin. Read by OpenMP when it loads. */
@@ -96,24 +96,24 @@ uint64_t yomibento_ct2_open(const uint8_t *dir, size_t dir_size, const uint8_t *
     if (!load((const char *)library)) { say(why, why_size, problem()); return 0; }
     void *h = shim((const char *)library);
     if (!h) { say(why, why_size, problem()); return 0; }
-    void *(*open)(const char *, int, char *, size_t) = (void *(*)(const char *, int, char *, size_t))SYMBOL(h, "yomibento_shim_open");
+    void *(*open)(const char *, int, char *, size_t) = (void *(*)(const char *, int, char *, size_t))SYMBOL(h, "ukiwa_shim_open");
     Handle *t = calloc(1, sizeof *t);
     if (!t || !open) { say(why, why_size, "the translation shim is not usable"); free(t); return 0; }
-    t->translate = (Translate)SYMBOL(h, "yomibento_shim_translate");
-    t->close = (void (*)(void *))SYMBOL(h, "yomibento_shim_close");
+    t->translate = (Translate)SYMBOL(h, "ukiwa_shim_translate");
+    t->close = (void (*)(void *))SYMBOL(h, "ukiwa_shim_close");
     if (!t->translate || !t->close) { say(why, why_size, "the translation shim is not usable"); free(t); return 0; }
     t->model = open((const char *)dir, threads, (char *)why, why_size);
     if (!t->model) { free(t); return 0; }
     return (uint64_t)(uintptr_t)t;
 }
 
-int64_t yomibento_ct2_translate(uint64_t handle, const uint8_t *in, size_t in_size, uint8_t *out, size_t out_size,
+int64_t ukiwa_ct2_translate(uint64_t handle, const uint8_t *in, size_t in_size, uint8_t *out, size_t out_size,
                               uint8_t *why, size_t why_size) {
     Handle *t = (Handle *)(uintptr_t)handle;
     return t->translate(t->model, (const char *)in, in_size, (char *)out, out_size, (char *)why, why_size);
 }
 
-void yomibento_ct2_close(uint64_t handle) {
+void ukiwa_ct2_close(uint64_t handle) {
     Handle *t = (Handle *)(uintptr_t)handle;
     t->close(t->model);
     free(t);

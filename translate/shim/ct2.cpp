@@ -23,7 +23,7 @@ static void say(char *why, size_t size, const char *text) {
   why[size - 1] = 0;
 }
 
-FACE void *yomibento_shim_open(const char *dir, int threads, char *why, size_t why_size) {
+FACE void *ukiwa_shim_open(const char *dir, int threads, char *why, size_t why_size) {
   try {
     ctranslate2::ReplicaPoolConfig config;
     config.num_threads_per_replica = threads;
@@ -38,7 +38,7 @@ FACE void *yomibento_shim_open(const char *dir, int threads, char *why, size_t w
 
 // `in` holds one line of tokens a line, separated by spaces. Writes the translations the same way and
 // answers their size, or -1 after a failure.
-FACE int64_t yomibento_shim_translate(void *translator, const char *in, size_t in_size, char *out, size_t out_size,
+FACE int64_t ukiwa_shim_translate(void *translator, const char *in, size_t in_size, char *out, size_t out_size,
                                        char *why, size_t why_size) {
   try {
     Batch batch;
@@ -68,6 +68,6 @@ FACE int64_t yomibento_shim_translate(void *translator, const char *in, size_t i
   return -1;
 }
 
-FACE void yomibento_shim_close(void *translator) {
+FACE void ukiwa_shim_close(void *translator) {
   delete static_cast<ctranslate2::Translator *>(translator);
 }

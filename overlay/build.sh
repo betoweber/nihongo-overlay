@@ -7,12 +7,12 @@ cd "$(dirname "$0")/.."
 mkdir -p dist
 ending=
 case "$(uname -s)" in Linux | Darwin) ;; *) ending=.exe ;; esac
-(cd overlay && blood build --release -o "../dist/yomibento$ending")
+(cd overlay && blood build --release -o "../dist/ukiwa$ending")
 translate/shim/build.sh dist
 if [ "$(uname -s)" = Darwin ]; then
     app="dist/Ukiwa.app"
     rm -rf "$app" && mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
-    mv dist/yomibento dist/libyomibento_ct2.dylib "$app/Contents/MacOS"
+    mv dist/ukiwa dist/libukiwa_ct2.dylib "$app/Contents/MacOS"
     cp overlay/native/Info.plist "$app/Contents"
     cp overlay/native/icon.icns "$app/Contents/Resources"
     # Without an Apple account. macOS ties the permission to see the screen to this exact build.

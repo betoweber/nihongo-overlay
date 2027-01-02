@@ -1,5 +1,5 @@
 /// A line of Japanese as learner-sized words with readings, meanings and grammar.
-namespace yomibento.reader
+namespace ukiwa.reader
 
 pub struct Part { pub text: str, pub note: str }
 

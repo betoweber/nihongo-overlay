@@ -1,5 +1,5 @@
 /// Premultiplied ARGB pixels, and the few shapes the strip is made of.
-namespace yomibento.overlay
+namespace ukiwa.overlay
 
 pub struct Canvas { pub width: u64, pub height: u64, pub pixels: Vec<u32> }
 

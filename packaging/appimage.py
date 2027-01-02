@@ -16,7 +16,7 @@ from pathlib import Path
 
 BUNDLE = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(BUNDLE))
-from yomibento import config  # noqa: E402
+from ukiwa import config  # noqa: E402
 
 APP = config.DATA / "app"
 PYTHON = APP / "python/bin/python3"
@@ -177,7 +177,7 @@ class Window:
     def show_ready(self, text="Ready. It is also in your application menu."):
         self.page()
         self.text(240, self.say(text), 15, self.SOFT)
-        self.button(40, 420, 284, "Open Study", lambda: self.open(STUDY, "-m", "yomibento", "study"), True)
+        self.button(40, 420, 284, "Open Study", lambda: self.open(STUDY, "-m", "ukiwa", "study"), True)
         self.button(40, 420, 344, "Open the overlay", lambda: self.open(config.OVERLAY))
         self.button(40, 420, 404, "Remove", self.ask)
 

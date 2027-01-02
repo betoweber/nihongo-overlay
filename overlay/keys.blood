@@ -1,5 +1,5 @@
 /// Shortcuts as written in the settings, and the rule that one press never acts twice.
-namespace yomibento.overlay
+namespace ukiwa.overlay
 
 /// `Ctrl+Shift+J` as modifier bits and the key's X name.
 pub fn parse_keys(text: str) -> Option<(u32, str)> {

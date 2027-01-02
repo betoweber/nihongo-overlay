@@ -151,8 +151,8 @@ priv fn Page.background(mut g: Page, v: View, mut fonts: Fonts) needs { Letters 
         g.slider(v, left, g.y + g.p(10), room)
         g.y += g.p(52)
     } else {
-        g.sample(mut fonts, left, g.y, right - left, g.p(48), v.prefs.ground)
-        g.y += g.p(48 + 8)
+        g.sample(mut fonts, left, g.y, right - left, g.p(52), v.prefs.ground)
+        g.y += g.p(52 + 8)
         g.slider(v, left, g.y, right - left)
         g.y += g.p(32)
     }
@@ -181,7 +181,8 @@ priv fn Page.slider(mut g: Page, v: View, left: i64, y: i64, w: i64) {
     if v.keyed {
         for out in [(4i64, g.c.primary), (2i64, g.c.panel)] { g.fill(x - g.p(out.0), y - g.p(out.0), wide + g.p(out.0) * 2, h + g.p(out.0) * 2, h, out.1) }
     }
-    g.fill(x, y, wide, h, h / 2, if v.held || v.stop.is_some() { g.c.line } else { g.c.card })
+    let track = if v.held || v.stop.is_some() { g.c.line } else { g.c.card }
+    g.fill(x, y, wide, h, h / 2, track)
     let first = x + h / 2
     let step = (wide - h).to_f64() / (all.len() - 1).to_f64()
     let marks = [first + (step * i.to_f64() + 0.5).to_i64() for i in 0..all.len()]
@@ -192,8 +193,8 @@ priv fn Page.slider(mut g: Page, v: View, left: i64, y: i64, w: i64) {
         let on = i < at
         let under = v.stop is .Some(s) && s == i && !v.held
         if i != at {
-            let d = g.p(if under { 8 } else { 4 })
-            let (back, ink) = if on { (g.c.primary, g.c.on_primary) } else { (g.c.card, g.c.soft) }
+            let d = if under { g.p(8) } else { std.num.max(g.p(4), 4) }
+            let (back, ink) = if on { (g.c.primary, g.c.on_primary) } else { (track, g.c.soft) }
             g.fill(marks[i] - d / 2, middle - d / 2, d, d, d, faint(back, ink, if under { 80 } else if on { 35 } else { 55 }))
         }
         // The ends reach over their signs.
@@ -214,15 +215,12 @@ priv fn Page.sample(mut g: Page, mut fonts: Fonts, x: i64, y: i64, w: i64, h: i6
     let (sx, sy, sw, sh) = (x + thin, y + thin, w - thin * 2, h - thin * 2)
     let round = r - thin
     let wall = faint(g.c.card, g.c.other, 72)
-    let low = sh * 74 / 100
+    let low = sh * 68 / 100
     // The walls and the counter, round where the frame is.
     g.fill(sx, sy, sw, sh, round, g.c.card)
     g.fill(sx, sy, sw, low - round, round, wall)
     g.fill(sx, sy + round, sw, low - round, 0, wall)
-    // A shelf with two bottles, the window with a cloud and a tree, and a pane of sun.
-    for shelf in [34i64, 68] { g.fill(sx, sy + low * shelf / 100, sw * 13 / 100, std.num.max(g.p(3), 2), 0, g.c.card) }
-    g.fill(sx + sw * 3 / 100, sy + low * 34 / 100 - g.p(6), g.p(4), g.p(6), g.p(1), g.c.good)
-    g.fill(sx + sw * 8 / 100, sy + low * 68 / 100 - g.p(7), g.p(4), g.p(7), g.p(1), g.c.verb)
+    // The window with a cloud and a tree, and a pane of sun.
     g.fill(sx + sw * 17 / 100, sy, sw * 44 / 100, low, 0, g.c.ink)
     g.fill(sx + sw * 21 / 100, sy + sh / 10, sw * 18 / 100, sh * 14 / 100, g.p(3), faint(g.c.ink, g.c.noun, 55))
     g.fill(sx + sw * 41 / 100, sy + sh * 28 / 100, sw * 18 / 100, low - sh * 28 / 100, g.p(6), g.c.good)
@@ -241,12 +239,12 @@ priv fn Page.sample(mut g: Page, mut fonts: Fonts, x: i64, y: i64, w: i64, h: i6
     let all: i64 = 0 - between
     for word in words { all += fonts.width(word.0, px) + between }
     let at = ix + (iw - all) / 2
-    let base = iy + ih - g.p(11)
+    let base = iy + ih - g.p(10)
     for word in words {
         let wide = fonts.width(word.0, px)
-        if !word.1.is_empty() { g.text(at + (wide - fonts.width(word.1, kana)) / 2, base - g.p(15), kana, g.c.kana, word.1) }
+        if !word.1.is_empty() { g.text(at + (wide - fonts.width(word.1, kana)) / 2, base - g.p(18), kana, g.c.kana, word.1) }
         g.text(at, base, px, g.c.ink, word.0)
-        g.fill(at, base + g.p(4), wide, std.num.max(g.p(2), 1), g.p(1), word.2)
+        g.fill(at, base + g.p(3), wide, std.num.max(g.p(2), 1), g.p(1), word.2)
         at += wide + between
     }
 }
@@ -307,11 +305,17 @@ priv fn Page.switch(mut g: Page, mut fonts: Fonts, left: i64, on: bool, label: s
     let text = g.say(label)
     let x = left + w + g.p(12)
     let y = g.y
-    g.wrapped(mut fonts, x, room - w - g.p(12), 32, 15, g.c.ink, text)
+    let short = fonts.width(text, g.size(15)) <= room - w - g.p(12)
+    if !short { g.y += g.p(4) }
+    g.wrapped(mut fonts, x, room - w - g.p(12), if short { 32 } else { 22 }, 15, g.c.ink, text)
     if also.is_empty() { return }
     let after = x + fonts.width(text, g.size(15)) + g.p(10)
     let more = g.say(also)
     if after + fonts.width(more, g.size(13)) + g.p(18) <= left + room { let _ = g.chip(mut fonts, after, y + g.p(5), more, g.c.card, g.c.soft) }
+    else {
+        let _ = g.chip(mut fonts, x, g.y + g.p(2), more, g.c.card, g.c.soft)
+        g.y += g.p(24)
+    }
 }
 
 /// What one has to know before saying yes, with the sign for that.
@@ -331,9 +335,9 @@ priv fn Page.keycaps(mut g: Page, mut fonts: Fonts, x: i64, keys: str) -> i64 ne
     for k in keys.split("+") {
         let text = fonts.width(k, px)
         let w = std.num.max(text + g.p(18), g.p(30))
-        let edge = std.num.max(g.p(3) / 2, 1)
-        g.fill(at, g.y + g.p(2), w, g.p(28), g.p(7), g.c.soft)
-        g.fill(at + edge, g.y + g.p(2) + edge, w - edge * 2, g.p(28) - edge * 2, g.p(7) - edge, g.c.panel)
+        let edge = std.num.max(g.p(1), 1)
+        g.fill(at, g.y + g.p(2), w, g.p(28), g.p(7), faint(g.c.card, g.c.soft, 40))
+        g.fill(at + edge, g.y + g.p(2) + edge, w - edge * 2, g.p(28) - edge * 2, g.p(7) - edge, g.c.card)
         g.text(at + (w - text) / 2, g.y + g.p(21), px, g.c.ink, k)
         at += w + g.p(6)
     }

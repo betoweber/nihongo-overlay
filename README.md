@@ -49,6 +49,7 @@ Until version 0.2.3 it was called Yomibento. It updates itself as before and kee
 - **As much help as you want.** Romaji, only kana, only on words you don't know yet, or none. The translation can wait until you ask.
 - **Hear it.** A natural Japanese voice says the word, without internet.
 - **One click saves a word**, together with the line it came from.
+- **With the mouse or the keyboard.** On Linux also in games that keep the mouse for themselves: it is the strip's while you use it, and goes back to the game.
 - **Light.** It weighs almost nothing until you press the shortcut. It can also pause an offline game while you read, if you say yes in that game.
 
 ### When you study

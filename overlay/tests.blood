@@ -1312,7 +1312,7 @@ test "both sheets are on one canvas, with nothing to click between them" {
         let (tall, high) = (text.height, c.height)
         let b = board(Sheet { scene: text.clone(), x: 300, y: 500, height: tall }, .Some(Sheet { scene: c.clone(), x: 300 + text.width + 12, y: 480, height: high }), .None)
         assert b.text.x == 0 && b.text.y == 20
-        let picture = b.paint(mut fonts, 24, true)
+        let picture = b.paint(mut fonts, 1.0, true, .None, theme_of("grape").colors)
         assert picture.width.to_i64() == text.width + 12 + c.width
         for y in 0..picture.height { assert picture.pixels[y * picture.width + gap.to_u64()] == 0 }
         assert b.hit(word_left(text) + 1, first_word(text) + 21) is .Some(a) && a == .Word(0)
@@ -1455,4 +1455,19 @@ test "the strip asks about a game with two answers, and the menu changes them" {
         let v = shown()
         assert v.act(.Pause(true)) is .Pause(yes) && yes
     }
+}
+
+test "keys that the desktop listens for give a game its mouse back, and our own shortcut does not" {
+    for k in ["Alt_L", "Super_L", "XF86AudioRaiseVolume", "Print"] { assert(stroke(0, k, "Shift+F8") == .Leave) }
+    assert(stroke(ALT, "Tab", "Shift+F8") == .Leave)
+    assert(stroke(SHIFT | NUM, "F8", "Shift+F8") == .Shortcut)
+    assert(stroke(0, "F8", "Shift+F8") == .Nothing)
+    assert(stroke(0, "Shift_L", "Shift+F8") == .Nothing)
+    // Alt is the first half of this one.
+    assert(stroke(0, "Alt_L", "Alt+J") == .Nothing)
+    assert(stroke(ALT, "j", "Alt+J") == .Shortcut)
+    assert(stroke(0, "Left", "Shift+F8") == .Back)
+    assert(stroke(SHIFT, "Tab", "Shift+F8") == .Last)
+    assert(stroke(CTRL, "s", "Shift+F8") == .Nothing)
+    assert(stroke(0, "s", "") == .Save)
 }

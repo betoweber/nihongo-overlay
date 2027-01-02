@@ -96,6 +96,15 @@ priv fn exact(english: str) -> str {
         "Open Study  勉強" => "Abrir o Study  勉強",
         "Always open here  ここに固定" => "Abrir sempre aqui  ここに固定",
         "Open by the text again  固定を外す" => "Voltar a abrir junto do texto  固定を外す",
+        "close" => "fechar"
+        "buttons" => "botões"
+        "trans." => "trad."
+        "card" => "cartão"
+        "word" => "palavra"
+        "Keys only  キーのみ" => "Só teclado  キーのみ"
+        "to close  閉じる" => "para fechar  閉じる"
+        "to use  操作" => "para usar  操作"
+        "Read only  閲覧中" => "Só leitura  閲覧中"
         "Quit Ukiwa  終了" => "Fechar o Ukiwa  終了",
         "Translating…" => "Traduzindo…",
         "The report could not be saved. Is the disk full?" => "Não foi possível salvar o relato. O disco está cheio?",

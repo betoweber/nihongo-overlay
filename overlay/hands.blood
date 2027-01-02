@@ -1,0 +1,198 @@
+/// A game that holds the mouse for itself: the strip takes the mouse and the keys while it is used, and gives both back.
+/// Nothing is done to the game itself. Where no game holds the mouse, nothing here happens.
+namespace yomibento.overlay
+
+/// Goes on with what was begun: gives back what is to go back, and once there is something to click finds out whether a
+/// game holds the mouse. Not while a key or a button is down, which the game has to hear being let go.
+pub fn App.mind(mut a: App) needs { Host } {
+    a.stage.settle()
+    if a.stage.turned_away() { a.leave(); return }
+    if !a.look { return }
+    if !a.stage.is_shown() { a.look = false; return }
+    if a.view.listening.is_some() || a.grip.is_some() { return }
+    if !a.stage.has_any() {
+        if a.stage.pressing() || a.stage.is_leaving() { return }
+        if !a.stage.out_of_reach() {
+            a.look = false
+            // It may still keep the mouse in its window, and is then not paused.
+            if a.view.pausing == .Nothing && a.playing.is_some() && a.view.phase == .Shown { a.pause_now(!a.stage.pointer_held()); a.draw() }
+            return
+        }
+        a.own_key = if a.listens == .Desktop { a.keeper.key() ?? "" } else { a.settings.read_key.clone() }
+    }
+    let got = a.stage.take_over()
+    if got == .Later { return }
+    a.look = false
+    a.view.hands = match got { .All => .Strip, .Keys => .Keys, _ => .Shut }
+    a.view.key = a.own_key.clone()
+    if a.view.phase == .Shown { a.pause_now(got == .All) }
+    a.draw()
+    // Without a mouse one sees at once where the keys are.
+    if got == .Keys && !a.view.settings && a.board is .Some(b) { a.word_step(b.acts(), true) }
+}
+
+/// The mouse came to a strip that was only to read: the game holds it no more. Not in the first moment, when the game may
+/// not have taken it again yet.
+pub fn App.free_again(mut a: App) needs { Host } {
+    if a.view.hands != .Game && a.view.hands != .Shut || std.sys.Clock.now() < a.given + 1_000_000_000 { return }
+    a.view.hands = .Free
+    a.draw()
+}
+
+/// The game has the mouse and the keys again, and the strip stays to be read. Not before the button is up, or with `keys`
+/// the keys too.
+pub fn App.to_game(mut a: App, keys: bool) needs { Host } {
+    a.stage.give_back(keys)
+    a.rest()
+}
+
+/// At once, for what the desktop does next.
+pub fn App.leave(mut a: App) needs { Host } {
+    a.stage.give_back_now()
+    a.rest()
+}
+
+priv fn App.rest(mut a: App) needs { Host } {
+    // The settings alone, with no text behind them, have nothing to be read.
+    if a.view.settings && (a.view.phase == .Notice || a.view.phase == .Failed) { a.close(); return }
+    a.stop_listening()
+    a.look = false
+    a.view.settings = false
+    a.grip = .None
+    a.dragged = false
+    a.game.resume()
+    a.view.menu = false
+    a.view.others = false
+    a.view.over = .None
+    a.view.near = .None
+    a.view.stop = .None
+    a.view.by_key = false
+    a.view.hands = .Game
+    a.given = std.sys.Clock.now()
+    if a.stage.is_shown() { a.draw() }
+}
+
+/// The shortcut was pressed for the mouse: the same text is still there, and the strip is as it was.
+pub fn App.come_back(mut a: App) needs { Host } {
+    let .Some(v) = std.mem.take(mut a.kept) else { return }
+    if !a.image.is_empty() { remove_file(a.image) }
+    a.image = ""
+    a.was = .None
+    a.waiting = false
+    a.view = move v
+    a.view.hands = .Free
+    a.view.prefs = a.settings.clone()
+    a.look = true
+    a.pause()
+    a.draw()
+}
+
+/// What a key does while the keys are the strip's.
+@derive(Copy, Eq, Show)
+pub enum Stroke { Nothing, Leave, Shortcut, Close, Back, On, Before, After, Press, Hear, Save, Translate, Next, Last, Up, Down }
+
+/// The keys that the desktop listens for give everything back at once, so that they work as always: those with Alt or the
+/// system's key, for the sound, for a picture of the screen. Not where they are part of our own shortcut.
+pub fn stroke(mods: u32, key: str, own: str) -> Stroke {
+    let (ours, name): (u32, str) = parse_keys(own) ?? (0, "")
+    let held = mods & (SHIFT | CTRL | ALT | SUPER)
+    if !name.is_empty() && held == ours && key == name { return .Shortcut }
+    let (alt, meta) = (key.starts_with("Alt_") || key.starts_with("Meta_") || key == "ISO_Level3_Shift", key.starts_with("Super_") || key.starts_with("Hyper_"))
+    if alt { return if ours & ALT != 0 { .Nothing } else { .Leave } }
+    if meta { return if ours & SUPER != 0 { .Nothing } else { .Leave } }
+    if held & (ALT | SUPER) != 0 || key.starts_with("XF86") || key == "Print" || key == "Sys_Req" { return .Leave }
+    if held & CTRL != 0 { return .Nothing }
+    match key {
+        "Escape" => .Close
+        "Left" => .Back
+        "Right" => .On
+        "Up" => .Before
+        "Down" => .After
+        "Return" | "KP_Enter" => .Press
+        "space" => .Hear
+        "s" => .Save
+        "t" => .Translate
+        "Tab" => if held & SHIFT != 0 { .Last } else { .Next }
+        "Prior" => .Up
+        "Next" => .Down
+        _ => .Nothing
+    }
+}
+
+pub fn App.key(mut a: App, mods: u32, name: str) needs { Host } {
+    let what = stroke(mods, name, a.own_key)
+    if a.view.keyed && what != .Nothing { a.stop_listening() }
+    let .Some(b) = a.board else { return }
+    let acts = b.acts()
+    // In a list or on a page of settings the arrows go from one thing to the next.
+    let listed = a.view.settings || a.view.menu || a.view.others
+    match what {
+        .Nothing => {}
+        .Leave => a.leave()
+        .Shortcut => { if !told_study(a.data) { a.command("toggle") } }
+        .Close => {
+            if a.view.menu { a.press(.Menu) }
+            else if a.view.others { a.press(.Others) }
+            else if a.view.settings { a.press(.Done) }
+            else { a.close() }
+        }
+        .Back | .On => {
+            if listed { a.step(acts, what == .On) } else { a.word_step(acts, what == .On) }
+        }
+        .Before | .After => {
+            if listed { a.step(acts, what == .After) }
+            else if acts.contains(.Up) { a.press(if what == .Before { .Up } else { .Down }) }
+        }
+        .Next | .Last => a.step(acts, what == .Next)
+        .Press => {
+            if a.view.over is .Some(i) { a.press(.Word(i)); a.choose(.Word(i)) }
+            else if a.view.near is .Some(act) { a.press(act) }
+            else if a.view.stop is .Some(i) { a.press(.Ground(i)) }
+        }
+        .Hear => { if acts.contains(.Say) { a.press(.Say) } else if acts.contains(.SayLine) { a.press(.SayLine) } }
+        .Save => { if acts.contains(.Save) { a.press(.Save) } }
+        .Translate => { if acts.contains(.Translate) { a.press(.Translate) } }
+        .Up | .Down => {
+            let far = (120.0 * a.scale).to_i64() * if what == .Up { -1 } else { 1 }
+            a.scroll_by(far, b.card.is_some())
+        }
+    }
+}
+
+/// The word before or after the one that is chosen; an open card goes along.
+priv fn App.word_step(mut a: App, acts: Vec<Act>, on: bool) needs { Host } {
+    let words: Vec<u64> = []
+    for act in acts { if act is .Word(i) && !words.contains(i) { words.push(i) } }
+    if words.is_empty() { return }
+    let now = a.view.over ?? a.view.picked ?? NO_WORD
+    let at: u64 = if on { 0 } else { words.len() - 1 }
+    for i in 0..words.len() { if words[i] == now { at = (i + if on { 1 } else { words.len() - 1 }) % words.len() } }
+    if a.view.picked.is_some() && a.view.picked != .Some(words[at]) { a.press(.Word(words[at])) }
+    a.choose(.Word(words[at]))
+}
+
+/// The next thing that can be pressed, or the last one. A line's words are one of them: the arrows are for these.
+priv fn App.step(mut a: App, acts: Vec<Act>, on: bool) needs { Host } {
+    let all: Vec<Act> = []
+    for act in acts { if !(act is .Word(_)) && !all.contains(act) { all.push(act) } }
+    if all.is_empty() { return }
+    let at: u64 = if on { 0 } else { all.len() - 1 }
+    let now: Option<Act> = if a.view.stop is .Some(i) { .Some(.Ground(i)) } else { a.view.near }
+    if now is .Some(n) { for i in 0..all.len() { if all[i] == n { at = (i + if on { 1 } else { all.len() - 1 }) % all.len() } } }
+    a.choose(all[at])
+}
+
+/// This is what Enter presses now.
+priv fn App.choose(mut a: App, act: Act) needs { Host } {
+    if !a.stage.is_shown() { return }
+    a.view.over = if act is .Word(i) { .Some(i) } else { .None }
+    a.view.stop = if act is .Ground(i) { .Some(i) } else { .None }
+    a.view.near = if act is .Word(_) || act is .Ground(_) { .None } else { .Some(act) }
+    a.view.by_key = true
+    if a.board is .Some(b) {
+        // Further down or up than what is shown.
+        if b.text.scene.place_of(act, b.text.scroll, b.text.height) is .Some(p) { if p.1 != 0 { a.scroll = b.text.scroll + p.1 } }
+        else if b.card is .Some(c) && c.scene.place_of(act, c.scroll, c.height) is .Some(p) { a.card_scroll = c.scroll + p.1 }
+    }
+    a.draw()
+}

@@ -41,6 +41,10 @@ pub shareable extern service Xlib {
     fn ungrab_pointer(d: Display, time: u64) -> i32 = "XUngrabPointer"
     fn grab_keyboard(d: Display, w: u64, owner: i32, pointer: i32, keyboard: i32, time: u64) -> i32 = "XGrabKeyboard"
     fn ungrab_keyboard(d: Display, time: u64) -> i32 = "XUngrabKeyboard"
+    fn change_grab(d: Display, events: u32, cursor: u64, time: u64) -> i32 = "XChangeActivePointerGrab"
+    fn select_input(d: Display, w: u64, events: i64) -> i32 = "XSelectInput"
+    fn query_keymap(d: Display, @ptr mut keys: [u8]) -> i32 = "XQueryKeymap"
+    fn query_pointer(d: Display, w: u64, mut root: u64, mut child: u64, mut across: i32, mut down: i32, mut x: i32, mut y: i32, mut mask: u32) -> i32 = "XQueryPointer"
     fn code_to_keysym(d: Display, code: u8, group: i32, level: i32) -> u64 = "XkbKeycodeToKeysym"
     fn keysym_to_string(sym: u64) -> Option<std.ffi.CStr> = "XKeysymToString"
     fn get_property(d: Display, w: u64, prop: u64, offset: i64, length: i64, delete: i32, req: u64, mut kind: u64, mut format: i32, mut items: u64, mut after: u64, mut data: u64) -> i32 = "XGetWindowProperty"
@@ -79,6 +83,7 @@ pub const BUTTON_RELEASE: u8 = 5
 pub const MOTION: u8 = 6
 pub const LEAVE: u8 = 8
 pub const EXPOSE: u8 = 12
+pub const PROPERTY: u8 = 28
 pub const SELECTION_REQUEST: u8 = 30
 
 pub const SHIFT: u32 = 1
@@ -130,6 +135,7 @@ pub struct Event { priv raw: Vec<u8> }
 
 pub fn Event.new() -> Event { Event { raw: Vec.filled<u8>(192, 0) } }
 pub fn Event.kind(e: Event) -> u8 { e.raw[0] }
+pub fn Event.window(e: Event) -> u64 { std.bytes.load_u64_le(e.raw.view_of(), 32) }
 pub fn Event.x(e: Event) -> i32 { std.bytes.load_i32_le(e.raw.view_of(), 64) }
 pub fn Event.y(e: Event) -> i32 { std.bytes.load_i32_le(e.raw.view_of(), 68) }
 /// The same place counted from the desktop's corner.
@@ -223,11 +229,62 @@ pub fn Conn.destroy(c: Conn, w: Win) needs { Xlib } {
     let _ = Xlib.sync(c.d, 0)
 }
 
-/// A hand over what can be clicked, the usual arrow elsewhere.
-pub fn Conn.pointing(c: Conn, mut w: Win, hand: bool) needs { Xlib } {
+/// A hand over what can be clicked, the usual arrow elsewhere. While the mouse is all ours (`taken`) it is the grab that
+/// says which.
+pub fn Conn.pointing(c: Conn, mut w: Win, hand: bool, taken: bool) needs { Xlib } {
     if w.hand == hand { return }
     w.hand = hand
-    let _ = Xlib.define_cursor(c.d, w.id, if hand { c.hand } else { c.arrow })
+    let cursor = if hand { c.hand } else { c.arrow }
+    let _ = Xlib.define_cursor(c.d, w.id, cursor)
+    if taken { let _ = Xlib.change_grab(c.d, MOUSE, cursor, 0) }
+}
+
+/// Button press and release, and motion.
+priv const MOUSE: u32 = 0x4 | 0x8 | 0x40
+
+/// Whether a key or a button of the mouse is down.
+pub fn Conn.pressing(c: Conn, keys: bool) -> bool needs { Xlib } {
+    let (root, child): (u64, u64) = (0, 0)
+    let (across, down, x, y): (i32, i32, i32, i32) = (0, 0, 0, 0)
+    let mask: u32 = 0
+    let _ = Xlib.query_pointer(c.d, c.root, mut root, mut child, mut across, mut down, mut x, mut y, mut mask)
+    if mask & 0x1F00 != 0 { return true }
+    if !keys { return false }
+    let all = Vec.filled<u8>(32, 0)
+    let _ = Xlib.query_keymap(c.d, mut all.items.slice_mut(0, 32))
+    for b in all { if b != 0 { return true } }
+    false
+}
+
+/// Every key comes to us, whoever has the keyboard, until `give_back`: a program that keeps the mouse for itself lets go
+/// of it when it hears that. On the whole screen and not on a window of ours, which a Wayland desktop would take for a
+/// wish to have its own shortcuts too. False when another program holds the keyboard.
+pub fn Conn.take_board(c: Conn) -> bool needs { Xlib } {
+    if Xlib.grab_keyboard(c.d, c.root, 0, 1, 1, 0) != 0 { return false }
+    // Says when another window comes to the front.
+    let _ = Xlib.select_input(c.d, c.root, 0x400000)
+    true
+}
+
+/// The same for the mouse, with an arrow that is seen: a hidden one stays locked in its place in a Wayland session. What
+/// is over our windows comes as always, and the rest as of the whole screen. False while the other program still has it.
+pub fn Conn.take_mouse(c: Conn) -> bool needs { Xlib } { Xlib.grab_pointer(c.d, c.root, 1, MOUSE, 1, 1, 0, c.arrow, 0) == 0 }
+
+pub fn Conn.give_back(c: Conn) needs { Xlib } {
+    let _ = Xlib.select_input(c.d, c.root, 0)
+    let _ = Xlib.ungrab_pointer(c.d, 0)
+    let _ = Xlib.ungrab_keyboard(c.d, 0)
+    let _ = Xlib.sync(c.d, 0)
+}
+
+/// The window in front, as the desktop says it, or 0.
+pub fn Conn.in_front(c: Conn) -> u64 needs { Xlib, std.Unsafe } {
+    let (kind, items, after, data): (u64, u64, u64, u64) = (0, 0, 0, 0)
+    let format: i32 = 0
+    if Xlib.get_property(c.d, c.root, atom(c.d, "_NET_ACTIVE_WINDOW"), 0, 1, 0, 0, mut kind, mut format, mut items, mut after, mut data) != 0 || data == 0 { return 0 }
+    let found = if format == 32 && items > 0 { std.ffi.Ptr.from_raw<u64>(data).read_at(0) } else { 0 }
+    let _ = Xlib.free_bytes(std.ffi.Ptr.from_raw<u8>(data))
+    found
 }
 
 /// Whether another program has grabbed the mouse, found out by grabbing it for an instant.

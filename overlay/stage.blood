@@ -21,7 +21,22 @@ pub struct Stage {
     priv keeper: Option<Win>
     priv shown: bool
     priv aimed: Area
+    /// Where the strip's window is.
+    priv at: (i32, i32)
+    /// What was taken from a game that holds the mouse, when it was, and the window that was in front.
+    priv taken: Taken = .Nothing
+    priv since: u64 = 0
+    priv front: u64 = 0
+    /// When the desktop last said which window is in front, or 0.
+    priv turned: u64 = 0
+    /// It goes back as soon as the buttons are up, and with `all` the keys too. From when on that is, or 0.
+    priv leaving: u64 = 0
+    priv all: bool = false
 }
+
+/// What the strip has of a game that holds the mouse. `Later`: it is not known yet.
+@derive(Copy, Eq, Show)
+pub enum Taken { Nothing, Later, Keys, All }
 
 /// Why there is no stage: another copy was faster, or there is no screen.
 @derive(Show)
@@ -33,7 +48,7 @@ pub fn Stage.open(server: i32) -> Stage needs { Host } fails { Absent } {
         conn = Conn.open()
         if conn is .None { fail Absent.NoDisplay }
     } else if Native.open() == 0 { fail Absent.Running }
-    Stage { conn, window: .None, marker: .None, server, grabbed: [], typing: false, typist: .None, canvas: .None, shape: [], copied: "", keeper: .None, shown: false, aimed: Area { x: 0, y: 0, w: 1280, h: 720 } }
+    Stage { conn, window: .None, marker: .None, server, grabbed: [], typing: false, typist: .None, canvas: .None, shape: [], copied: "", keeper: .None, shown: false, aimed: Area { x: 0, y: 0, w: 1280, h: 720 }, at: (0, 0) }
 }
 
 /// Every monitor. Never empty.
@@ -67,6 +82,7 @@ pub fn Stage.is_shown(s: Stage) -> bool { s.shown }
 /// Shows these pixels at a place on the desktop.
 pub fn Stage.show(mut s: Stage, x: i32, y: i32, move canvas: Canvas) needs { Host } {
     s.shown = true
+    s.at = (x, y)
     if !(std.os.target() is .Linux) {
         Native.show(x - s.aimed.x, y - s.aimed.y, canvas.width.to_i32(), canvas.height.to_i32(), canvas.pixels.view_of())
         return
@@ -88,7 +104,8 @@ pub fn Stage.show(mut s: Stage, x: i32, y: i32, move canvas: Canvas) needs { Hos
 }
 
 /// Moves the strip as it is.
-pub fn Stage.move_to(s: Stage, x: i32, y: i32) needs { Host } {
+pub fn Stage.move_to(mut s: Stage, x: i32, y: i32) needs { Host } {
+    s.at = (x, y)
     if !(std.os.target() is .Linux) { Native.shift(x - s.aimed.x, y - s.aimed.y) }
     else if s.conn is .Some(c) && s.window is .Some(w) { c.move_to(w, x, y) }
 }
@@ -129,7 +146,7 @@ pub fn Stage.pointing(mut s: Stage, hand: bool) needs { Host } {
     if std.os.target() is .Linux {
         if s.conn is .Some(c) && s.window is .Some(w) {
             let next = w
-            c.pointing(mut next, hand)
+            c.pointing(mut next, hand, s.taken == .All)
             s.window = .Some(next)
         }
     } else { Native.pointing(if hand { 1 } else { 0 }) }
@@ -160,6 +177,11 @@ pub fn Stage.ungrab(mut s: Stage) needs { Host } {
 /// A Wayland desktop gives keys only to the window in front (`ask`): one that nobody sees, behind the
 /// strip at (`x`, `y`), steps there.
 pub fn Stage.take_keys(mut s: Stage, ask: bool, x: i32, y: i32) -> bool needs { Host } {
+    // They come already.
+    if s.taken != .Nothing && s.leaving == 0 {
+        s.typing = true
+        return true
+    }
     if std.os.target() is .Linux {
         if ask {
             if s.conn is .Some(c) && s.typist.is_none() {
@@ -179,6 +201,7 @@ pub fn Stage.take_keys(mut s: Stage, ask: bool, x: i32, y: i32) -> bool needs { 
 pub fn Stage.ignore_keys(mut s: Stage) needs { Host } {
     if !s.typing { return }
     s.typing = false
+    if s.taken != .Nothing && s.typist.is_none() { return }
     if std.os.target() is .Linux { if s.conn is .Some(c) { if std.mem.take(mut s.typist) is .Some(w) { c.destroy(w) } else { c.ignore_keys() } } } else { Native.ignore_keys() }
 }
 
@@ -199,6 +222,89 @@ pub fn Stage.give(mut s: Stage, text: str) -> bool needs { Host } {
 
 pub fn Stage.pointer_held(s: Stage) -> bool needs { Host } {
     if std.os.target() is .Linux { if s.conn is .Some(c) { c.pointer_held() } else { false } } else { Native.pointer_held() != 0 }
+}
+
+/// Whether the mouse cannot come to the strip at all. Only Linux has a way to it so far.
+pub fn Stage.out_of_reach(s: Stage) -> bool needs { Host } { std.os.target() is .Linux && s.pointer_held() }
+
+/// Whether a key or a button of the mouse is down. Whoever had them then is who has to hear that they are let go.
+pub fn Stage.pressing(s: Stage) -> bool needs { Host } {
+    if !(std.os.target() is .Linux) { return false }
+    s.conn is .Some(c) && c.pressing(true)
+}
+
+/// How long a program may take to let go of the mouse, and how long a key may stay down before the rest goes back.
+priv const LETS_GO: u64 = 300_000_000
+priv const STAYS_DOWN: u64 = 2_000_000_000
+
+/// Takes keys and mouse from a game that holds the mouse: nothing is done to the game, which gets them again with
+/// `give_back`, or by itself when this program ends. To be asked again while it answers `Later`.
+pub fn Stage.take_over(mut s: Stage) -> Taken needs { Host } {
+    if !(std.os.target() is .Linux) { return .Nothing }
+    if s.leaving != 0 { return .Later }
+    let .Some(c) = s.conn else { return .Nothing }
+    if s.taken == .Nothing {
+        if c.pressing(true) { return .Later }
+        if !c.take_board() { return .Nothing }
+        // One that went down in between is the game's.
+        if c.pressing(true) { c.give_back(); return .Later }
+        s.taken = .Keys
+        s.since = std.sys.Clock.now()
+        s.front = c.in_front()
+        s.pointing(false)
+    }
+    if s.taken == .Keys && c.take_mouse() { s.taken = .All }
+    if s.taken == .Keys && std.sys.Clock.now() < s.since + LETS_GO { return .Later }
+    s.taken
+}
+
+/// Gives them back once the buttons are up, so that the click that asked for it is not one in the game, and with `all`
+/// the keys too. Until then nobody hears them.
+pub fn Stage.give_back(mut s: Stage, all: bool) needs { Host } {
+    if s.taken == .Nothing || s.leaving != 0 { return }
+    s.leaving = std.num.max(std.sys.Clock.now(), 1)
+    s.all = all
+    s.settle()
+}
+
+/// At once: a shortcut of the desktop is on its way.
+pub fn Stage.give_back_now(mut s: Stage) needs { Host } {
+    if !(std.os.target() is .Linux) { return }
+    if s.taken == .Nothing { return }
+    s.taken = .Nothing
+    s.leaving = 0
+    s.turned = 0
+    s.typing = false
+    if s.conn is .Some(c) { c.give_back() }
+}
+
+/// Whether anything of a game's is taken, be it on its way back.
+pub fn Stage.has_any(s: Stage) -> bool { s.taken != .Nothing && s.leaving == 0 }
+
+/// Whether it is still to be seen which window is in front.
+pub fn Stage.is_turning(s: Stage) -> bool { s.turned != 0 }
+
+/// Whether another window came to the front since the mouse was taken. Some desktops say for a moment that none is,
+/// only because the keys went elsewhere.
+pub fn Stage.turned_away(mut s: Stage) -> bool needs { Host } {
+    if !(std.os.target() is .Linux) { return false }
+    if s.turned == 0 || std.sys.Clock.now() < s.turned + 150_000_000 { return false }
+    s.turned = 0
+    let .Some(c) = s.conn else { return false }
+    let now = c.in_front()
+    // Or they waited with the game's own window until the mouse was free.
+    if s.front == 0 { s.front = now }
+    s.taken != .Nothing && now != s.front
+}
+
+pub fn Stage.is_leaving(s: Stage) -> bool { s.leaving != 0 }
+
+/// Looks whether what was asked to go back can.
+pub fn Stage.settle(mut s: Stage) needs { Host } {
+    if !(std.os.target() is .Linux) { return }
+    if s.leaving == 0 { return }
+    if std.sys.Clock.now() < s.leaving + STAYS_DOWN && s.conn is .Some(c) && c.pressing(s.all) { return }
+    s.give_back_now()
 }
 
 /// Waits up to `ms` (-1: until something happens) for what comes next.
@@ -224,19 +330,33 @@ pub fn Stage.wait(mut s: Stage, worker: Option<i32>, ms: i32) -> Vec<Happening> 
     move out
 }
 
-priv fn Stage.told(s: Stage, ev: Event) -> Option<Happening> needs { Host } {
+priv fn Stage.told(mut s: Stage, ev: Event) -> Option<Happening> needs { Host } {
     let .Some(c) = s.conn else { return .None }
-    match ev.kind() {
-        KEY_PRESS if s.typing => .Some(.Typed { mods: ev.mods(), key: c.key_name(ev.detail()) })
+    let kind = ev.kind()
+    if s.leaving != 0 && (kind == KEY_PRESS || kind == BUTTON_PRESS || kind == BUTTON_RELEASE || kind == MOTION) { return .None }
+    // Of the mouse over anything else, which is ours meanwhile, the place is counted from the strip's corner too.
+    let far = s.taken == .All && !(s.window is .Some(w) && w.id == ev.window())
+    let x = if far { ev.across() - s.at.0 } else { ev.x() }
+    let y = if far { ev.down() - s.at.1 } else { ev.y() }
+    match kind {
+        KEY_PRESS if s.typing || s.taken != .Nothing => .Some(.Typed { mods: ev.mods(), key: c.key_name(ev.detail()) })
         KEY_PRESS => {
             let found: Option<Happening> = .None
             for g in s.grabbed { if g.0.matches(ev.detail(), ev.mods()) { found = .Some(.Shortcut(g.1)) } }
+            // The shortcut's keys would be ours until they are up, and the game would go on with Ctrl held down.
+            if found.is_some() { c.ignore_keys() }
             move found
         }
-        BUTTON_PRESS => .Some(.Pressed { button: ev.detail(), x: ev.x().to_i64(), y: ev.y().to_i64(), across: ev.across().to_i64(), down: ev.down().to_i64() })
+        // The wheel and the side buttons do nothing out there.
+        BUTTON_PRESS if far => if ev.detail() <= 3 { .Some(.Outside) } else { .None }
+        BUTTON_PRESS => .Some(.Pressed { button: ev.detail(), x: x.to_i64(), y: y.to_i64(), across: ev.across().to_i64(), down: ev.down().to_i64() })
         BUTTON_RELEASE if ev.detail() == 1 => .Some(.Released)
-        MOTION => .Some(.Moved { x: ev.x().to_i64(), y: ev.y().to_i64(), across: ev.across().to_i64(), down: ev.down().to_i64() })
+        MOTION => .Some(.Moved { x: x.to_i64(), y: y.to_i64(), across: ev.across().to_i64(), down: ev.down().to_i64() })
         LEAVE => .Some(.Left)
+        PROPERTY if s.taken != .Nothing => {
+            s.turned = std.num.max(std.sys.Clock.now(), 1)
+            .None
+        }
         SELECTION_REQUEST => {
             c.paste(ev, s.copied)
             .None

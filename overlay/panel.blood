@@ -330,18 +330,25 @@ priv fn Page.careful(mut g: Page, mut fonts: Fonts, left: i64, text: str) needs 
 
 /// A shortcut as the keys to press; answers how wide they are.
 priv fn Page.keycaps(mut g: Page, mut fonts: Fonts, x: i64, keys: str) -> i64 needs { Letters } {
-    let px = g.size(14)
     let at = x
-    for k in keys.split("+") {
-        let text = fonts.width(k, px)
-        let w = std.num.max(text + g.p(18), g.p(30))
-        let edge = std.num.max(g.p(1), 1)
-        g.fill(at, g.y + g.p(2), w, g.p(28), g.p(7), faint(g.c.card, g.c.soft, 40))
-        g.fill(at + edge, g.y + g.p(2) + edge, w - edge * 2, g.p(28) - edge * 2, g.p(7) - edge, g.c.card)
-        g.text(at + (w - text) / 2, g.y + g.p(21), px, g.c.ink, k)
-        at += w + g.p(6)
-    }
+    for k in keys.split("+") { at += g.keycap(mut fonts, at, g.y + g.p(2), k, 28) + g.p(6) }
     at - x
+}
+
+pub fn Page.keycap_width(g: Page, mut fonts: Fonts, key: str, tall: i64) -> i64 needs { Letters } {
+    std.num.max(fonts.width(key, g.size(if tall < 28 { 13 } else { 14 })) + g.p(if tall < 28 { 14 } else { 18 }), g.p(tall + 2))
+}
+
+/// One key as it looks on a keyboard, `tall` at the usual size; answers how wide it is.
+pub fn Page.keycap(mut g: Page, mut fonts: Fonts, x: i64, y: i64, key: str, tall: i64) -> i64 needs { Letters } {
+    let px = g.size(if tall < 28 { 13 } else { 14 })
+    let text = fonts.width(key, px)
+    let w = g.keycap_width(mut fonts, key, tall)
+    let edge = std.num.max(g.p(1), 1)
+    g.fill(x, y, w, g.p(tall), g.p(7), faint(g.c.card, g.c.soft, 40))
+    g.fill(x + edge, y + edge, w - edge * 2, g.p(tall) - edge * 2, g.p(7) - edge, g.c.card)
+    g.text(x + (w - text) / 2, y + g.p(tall / 2 + 5), px, g.c.ink, key)
+    w
 }
 
 priv fn Page.shortcut(mut g: Page, v: View, mut fonts: Fonts, left: i64, which: u64, keys: str) needs { Letters } {

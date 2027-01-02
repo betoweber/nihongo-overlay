@@ -55,6 +55,16 @@ pub struct App {
     /// What the strip said when the shortcut was pressed again, until the screen is known to say something
     /// else: the same text closes it. Nothing is shown meanwhile, unless it takes long.
     pub was: Option<str>
+    /// The strip as it was then, if a game had its mouse back: with the same text it comes back with the mouse.
+    pub kept: Option<View>
+    pub keep: bool = false
+    /// Whether it is still to be found out if a game holds the mouse, and the shortcut that is heard while the keys are ours.
+    pub look: bool = false
+    pub own_key: str = ""
+    /// Since when a game has its mouse again.
+    pub given: u64 = 0
+    /// Where the mouse was when the keyboard chose something: that stays chosen until the mouse really moves.
+    pub mouse: Option<(i64, i64)>
     /// When a passing notice goes away, or 0.
     pub until: u64 = 0
     /// The lines of this reading that Study has been given, and the last one before it.
@@ -83,7 +93,7 @@ pub struct App {
     pub said_at: u64 = 0
 }
 
-priv const AT_WORDS: i64 = -1
+pub const AT_WORDS: i64 = -1
 priv const SECOND: u64 = 1_000_000_000
 priv const SAME_KEYS: str = "This is already the shortcut."
 priv const ANIM_NS: u64 = 160_000_000
@@ -236,7 +246,7 @@ pub fn App.draw(mut a: App) needs { Host } {
         open = .Some(Sheet { height: p.height, scene: move p, x: at.x.to_i64(), y: at.y.to_i64() })
     }
     let whole = board(Sheet { scene: move scene, x: a.x.to_i64(), y: a.y.to_i64(), height, scroll }, move picked, move open)
-    let canvas = whole.paint(mut a.fonts, (24.0 * a.scale).to_i64(), a.stage.see_through())
+    let canvas = whole.paint(mut a.fonts, a.scale, a.stage.see_through(), a.view.chosen(), theme_of(a.view.prefs.theme).colors)
     a.board = .Some(move whole)
     // Only where the edge that stays has moved: a strip that grows away from it does not.
     let dy = before + if up ?? true { old } else { 0 } - if up ?? true { a.y + height.to_i32() } else { a.y }
@@ -280,7 +290,7 @@ priv fn App.put(mut a: App, y: i32, move canvas: Canvas) needs { Host } {
     a.stage.show(a.x - dx, y - dy, move canvas)
 }
 
-priv fn App.slide(a: App, y: i32) needs { Host } {
+priv fn App.slide(mut a: App, y: i32) needs { Host } {
     let (dx, dy) = a.inset()
     a.stage.move_to(a.x - dx, y - dy)
 }
@@ -420,6 +430,9 @@ priv fn App.put_back(mut a: App) needs { Host } {
 
 /// Takes the strip off the screen and gives its memory back.
 pub fn App.hide(mut a: App) needs { Host } {
+    a.look = false
+    a.stage.give_back(true)
+    a.view.hands = .Free
     a.anim_start = 0
     a.anim_canvas = .None
     a.stage.hide()
@@ -474,7 +487,9 @@ pub fn App.close(mut a: App) needs { Host } {
     a.until = 0
     a.hide()
     let (voice, translates) = (a.view.voice, a.view.translates)
-    a.view = View.new()
+    let old = std.mem.replace(mut a.view, View.new())
+    a.kept = if a.keep { .Some(move old) } else { .None }
+    a.keep = false
     a.view.voice = voice
     a.view.translates = translates
     a.view.prefs = a.settings.clone()
@@ -510,6 +525,7 @@ priv fn App.read_after(mut a: App, again: bool, was: Option<str>) needs { Host }
     let shown = a.stage.is_shown()
     // Another picture of the same is no answer to the question.
     if again && was.is_none() && a.view.pausing == .Ask { a.view.pausing = .Nothing }
+    a.keep = was.is_some() && a.view.hands == .Game && a.view.phase == .Shown && !a.waiting && !a.view.settings
     a.close()
     a.was = was.clone()
     if a.logged.len() > 1 { a.logged = [a.logged[a.logged.len() - 1].clone()] }
@@ -524,7 +540,7 @@ priv fn App.read_after(mut a: App, again: bool, was: Option<str>) needs { Host }
         a.draw()
         return
     }
-    let held = a.was.is_none() && a.pause()
+    if a.was.is_none() { a.pause() }
     a.id += 1
     // A name of its own, so a reading still under way cannot take this one's picture.
     a.image = "${runtime_dir()}/yomibento-${a.id}.rgba"
@@ -549,37 +565,35 @@ priv fn App.read_after(mut a: App, again: bool, was: Option<str>) needs { Host }
     a.view.start()
     a.view.partly = window.is_some()
     let part: Vec<i64> = if window is .Some(w) { pixels_of(w.view_of(), size.0, size.1) } else { [0, 0, 0, 0] }
-    if held { a.view.note = HELD }
     a.scroll = AT_WORDS
     if a.was.is_none() { a.draw() }
     a.request = std.json.encode(ReadRequest { id: a.id, image: a.image.clone(), width: size.0, height: size.1, left: part[0], top: part[1], wide: part[2], tall: part[3], only: only_text(read_or_empty("${a.data}/intro.wait"), std.sys.Clock.wall().ns / 1_000_000), translate: a.settings.translation != "off" })
     a.ask()
 }
 
-priv const HELD: str = "The game holds the mouse, so it was not paused."
+pub const HELD: str = "The game holds the mouse, so it was not paused."
 
 /// Stops the game, if the settings say so and the person said yes to this one: a game that is played online would lose
-/// its connection. True when it was left alone: a game holding the pointer would keep the strip from being clicked once
-/// stopped.
-priv fn App.pause(mut a: App) -> bool needs { Host } {
+/// its connection. One that holds the mouse would keep the strip from being clicked once stopped: that one only after the
+/// strip has the mouse (`pause_now`).
+pub fn App.pause(mut a: App) needs { Host } {
     a.view.pausing = .Nothing
     a.playing = if a.settings.freeze { game_in_front() } else { .None }
-    let .Some(id) = a.playing.clone() else { return false }
-    let held = a.stage.pointer_held()
+    if a.playing.is_none() || a.stage.pointer_held() { return }
+    a.pause_now(true)
+}
+
+/// The same once it is known whether the strip can be used: `can` the mouse, so that the game may stop.
+pub fn App.pause_now(mut a: App, can: bool) needs { Host } {
+    let .Some(id) = a.playing.clone() else { return }
     match may_pause(a.data, id) {
-        .None => {
-            // Nobody could click the answer.
-            if !held { a.view.pausing = .Ask }
-            return false
+        .None => a.view.pausing = if can { .Ask } else { .Nothing }
+        .Some(false) => a.view.pausing = .No
+        .Some(true) => {
+            a.view.pausing = .Yes
+            if can { a.game.freeze(id) } else { a.view.note = HELD }
         }
-        .Some(false) => {
-            a.view.pausing = .No
-            return false
-        }
-        .Some(true) => a.view.pausing = .Yes
     }
-    if !held { a.game.freeze(id) }
-    held
 }
 
 /// The answer to whether this game is paused, which counts from now on.
@@ -591,7 +605,7 @@ priv fn App.decide(mut a: App, yes: bool) needs { Host } {
     }
     a.view.pausing = if yes { .Yes } else { .No }
     if !yes { a.game.resume() }
-    else if a.stage.pointer_held() { a.view.note = HELD }
+    else if a.view.hands != .Strip && a.stage.pointer_held() { a.view.note = HELD }
     else { a.game.freeze(id) }
 }
 
@@ -634,15 +648,21 @@ pub fn App.hear(mut a: App) needs { Host } {
         if !a.waiting || reply.id != a.id { continue }
         a.heard = std.sys.Clock.now()
         if reply.event == "blocks" && a.was is .Some(was) {
-            if same_text(was, if reply.blocks.is_empty() { "" } else { reply.blocks[0] }) { a.close(); return }
+            let same = same_text(was, if reply.blocks.is_empty() { "" } else { reply.blocks[0] })
+            if same && a.kept.is_some() { a.come_back(); return }
+            if same { a.close(); return }
             a.was = .None
-            if a.pause() { a.view.note = HELD }
+            a.kept = .None
+            a.pause()
         }
         changed = true
         let before = a.view.phase
         let over = a.view.apply(reply)
         if a.view.phase != before {
-            if a.view.phase == .Shown { let _ = tell_introduction(a.data, "line") }
+            if a.view.phase == .Shown {
+                let _ = tell_introduction(a.data, "line")
+                a.look = a.view.hands == .Free
+            }
             if a.view.phase == .Failed { let _ = tell_introduction(a.data, "nothing") }
         }
         if over {
@@ -703,6 +723,12 @@ priv fn App.click(mut a: App, x: i64, y: i64) needs { Host } {
         if a.view.menu { a.view.menu = false; a.draw() }
         return
     }
+    a.press(act)
+}
+
+/// Does what this button or word does, however it was pressed.
+pub fn App.press(mut a: App, act: Act) needs { Host } {
+    let .Some(b) = a.board else { return }
     if act is .Word(_) || act is .Page(_) { a.card_scroll = 0 }
     // They open at the end of what scrolls.
     if act == .Kanji && !a.view.kanji { a.card_scroll = 1_000_000 }
@@ -810,6 +836,7 @@ priv fn App.open_settings(mut a: App) needs { Host } {
     a.view.starts = starts_by_itself()
     a.view.problem = ""
     a.view.settings = true
+    a.look = a.look || a.view.hands == .Free
     a.draw()
 }
 
@@ -834,7 +861,7 @@ priv fn App.keep_settings(mut a: App) needs { Host } {
     a.grab_keys()
 }
 
-priv fn App.stop_listening(mut a: App) needs { Host } {
+pub fn App.stop_listening(mut a: App) needs { Host } {
     a.view.listening = .None
     a.view.keyed = false
     if a.listen_until == 0 { return }
@@ -874,6 +901,8 @@ priv fn App.let_go(mut a: App) needs { Host } {
     }
     a.draw()
 }
+
+priv fn is_arrow(key: str) -> bool { key == "Left" || key == "Right" || key == "Up" || key == "Down" || key == "Home" || key == "End" }
 
 /// A key while the knob has the keyboard. Any but the arrows gives it back to the game.
 priv fn App.arrow(mut a: App, key: str) needs { Host } {
@@ -998,20 +1027,22 @@ priv fn study_program() -> Option<str> needs { Host } {
 
 pub fn App.happened(mut a: App, what: Happening) needs { Host } {
     match what {
-        .Typed { mods, key } => { if a.view.listening.is_some() { a.new_shortcut(mods, key) } else { a.arrow(key) } }
+        .Typed { mods, key } => {
+            if a.view.listening.is_some() { a.new_shortcut(mods, key) }
+            else if a.view.keyed && (a.view.hands == .Free || is_arrow(key)) { a.arrow(key) }
+            else { a.key(mods, key) }
+        }
+        .Outside => a.to_game(false)
         .Shortcut(_) => { if !told_study(a.data) { a.command("toggle") } }
         .Command(word) => a.command(word)
         .Worker => a.hear()
         .Pressed { button, x, y, .. } => {
+            a.free_again()
             // Buttons 4 and 5 are the wheel.
             if button == 4 || button == 5 {
                 let .Some(b) = a.board else { return }
-                let step = (48.0 * a.scale).to_i64() * if button == 4 { -1 } else { 1 }
                 // What is under the mouse, or the card when the text has nothing more to show.
-                let before = (a.scroll, a.card_scroll)
-                if b.card is .Some(c) && (b.on_card(x, y) || b.text.over() == 0) { a.card_scroll = std.num.clamp(a.card_scroll + step, 0, c.over()) }
-                else { a.scroll = std.num.clamp(b.text.scroll + step, 0, b.text.over()) }
-                if before.0 != a.scroll || before.1 != a.card_scroll { a.draw() }
+                a.scroll_by((48.0 * a.scale).to_i64() * if button == 4 { -1 } else { 1 }, b.on_card(x, y) || b.text.over() == 0)
             } else if button == 1 {
                 if a.board is .Some(b) && b.hit(x, y) is .Some(act) && act is .Ground(_) {
                     a.view.held = true
@@ -1031,6 +1062,12 @@ pub fn App.happened(mut a: App, what: Happening) needs { Host } {
             }
         }
         .Moved { x, y, across, down } => {
+            a.free_again()
+            if a.view.by_key {
+                let .Some(m) = a.mouse else { a.mouse = .Some((across, down)); return }
+                if std.num.max(across - m.0, m.0 - across) < 4 && std.num.max(down - m.1, m.1 - down) < 4 { return }
+            }
+            a.mouse = .Some((across, down))
             if a.view.held { a.slide_to(x) }
             else if a.grip.is_some() { a.drag(across, down) }
             else if a.board is .Some(b) {
@@ -1039,8 +1076,16 @@ pub fn App.happened(mut a: App, what: Happening) needs { Host } {
                 a.hover(under)
             }
         }
-        .Left => { if a.grip.is_none() && !a.view.held { a.hover(.None) } }
+        .Left => { if !a.view.by_key && a.grip.is_none() && !a.view.held { a.hover(.None) } }
     }
+}
+
+pub fn App.scroll_by(mut a: App, step: i64, card: bool) needs { Host } {
+    let .Some(b) = a.board else { return }
+    let before = (a.scroll, a.card_scroll)
+    if card && b.card is .Some(c) { a.card_scroll = std.num.clamp(a.card_scroll + step, 0, c.over()) }
+    else { a.scroll = std.num.clamp(b.text.scroll + step, 0, b.text.over()) }
+    if before.0 != a.scroll || before.1 != a.card_scroll { a.draw() }
 }
 
 /// What is under the mouse stands out: a word, a mark of the background's bar or a button. Not while the strip still
@@ -1051,12 +1096,13 @@ priv fn App.hover(mut a: App, under: Option<Act>) needs { Host } {
     a.view.over = if under is .Some(act) && act is .Word(i) { .Some(i) } else { .None }
     a.view.stop = if under is .Some(act) && act is .Ground(i) { .Some(i) } else { .None }
     a.view.near = if a.view.over.is_some() || a.view.stop.is_some() { .None } else { under }
+    a.view.by_key = false
     let same = if near is .Some(x) { a.view.near is .Some(y) && x == y } else { a.view.near.is_none() }
     if same && word == (a.view.over ?? NO_WORD) && stop == (a.view.stop ?? NO_WORD) { return }
     if a.stage.is_shown() { a.draw() }
 }
 
-priv const NO_WORD: u64 = 1_000_000
+pub const NO_WORD: u64 = 1_000_000
 
 /// How long the loop may sleep: forever, unless something is timed or animating.
 pub fn App.patience(a: App) -> i32 needs { Host } {
@@ -1070,6 +1116,7 @@ pub fn App.patience(a: App) -> i32 needs { Host } {
         let past = std.sys.Clock.now() - a.copied_at
         return if past < TICK_NS || past >= TICK_STAYS { 16 } else { std.num.min((TICK_STAYS - past) / 1_000_000 + 1, 1000).to_i64().to_i32() }
     }
+    if a.look || a.stage.is_leaving() || a.stage.is_turning() { return 16 }
     if a.was.is_some() && !a.stage.is_shown() { return 200 }
     if a.until == 0 && a.listen_until == 0 && !a.waiting && !a.game.frozen() { return -1 }
     1000
@@ -1147,6 +1194,7 @@ priv fn App.step_tick(mut a: App, now: u64) needs { Host } {
 
 pub fn App.tick(mut a: App) needs { Host } {
     let now = std.sys.Clock.now()
+    a.mind()
     if a.said_at != 0 && a.anim_start == 0 { a.step_waves(now) }
     if a.copied_at != 0 && a.anim_start == 0 { a.step_tick(now) }
     if a.anim_start != 0 { a.step_anim(now) }

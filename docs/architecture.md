@@ -179,6 +179,19 @@ with Steam's number, the prefix and the `.exe` under Wine, or what Java, Python 
 known guard against cheating beside its files. Whether a game is played online is not guessed. The game always resumes:
 when the strip closes, when the overlay ends or crashes (a small guard process resumes it), and after 5 minutes at most.
 
+## Games that hold the mouse
+
+A game may keep the mouse for itself (an active X grab, which Wine makes of `ClipCursor`), and then no click comes to the strip. Only then, and only on Linux
+so far, the strip takes mouse and keyboard with grabs of its own on the root window (`Stage.take_over`, `hands.blood`). Wine lets go of the mouse when it hears
+that the keyboard went elsewhere, and takes it again by itself once it is given back. Nothing is sent to the game.
+
+- Not before there is something to click, and not while a key or a button is down: the game has to hear it let go. Going back waits for the same, so that the
+  click or the Esc that asked for it is not heard by the game.
+- A click beside the strip gives both back, and the strip stays to be read. The shortcut brings the same strip back. Another window in front, Alt, the system's key
+  and the keys of the desktop (`stroke`) give them back at once. If the overlay ends, the X server does.
+- A game that does not let go of the mouse leaves the strip with the keys alone; one that keeps the keyboard too, with the shortcut, which closes it.
+- `overlay/testdata/game.py bottom hold|grab|both` is a game of each kind.
+
 ## Rules
 
 - No picture of the screen leaves the computer or stays on disk.

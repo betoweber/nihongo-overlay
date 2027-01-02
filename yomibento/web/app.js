@@ -107,6 +107,13 @@ function toReport() {
   else location.hash = "report";
 }
 
+// The overlay opened Study for a page, its own settings.
+function goTo(page) {
+  if (introducing || !page) return false;
+  if (location.hash === "#" + page) show(); else location.hash = page;
+  return true;
+}
+
 function listen() {
   live = new EventSource("/api/events");
   live.addEventListener("sync", () => app.refresh().catch(() => {}));
@@ -117,6 +124,7 @@ function listen() {
     if (current === "settings" && chosen() !== before) await view?.redraw?.()?.catch(() => {});
   });
   live.addEventListener("report", toReport);
+  live.addEventListener("place", e => goTo(JSON.parse(e.data)));
   live.addEventListener("update", e => {
     const facts = JSON.parse(e.data);
     if (app.state.update !== facts.latest) {
@@ -130,6 +138,7 @@ function listen() {
     const now = await api("state").catch(() => null);
     if (now && now.version !== app.state.version) location.reload();
     else if (now?.report && current !== "report") toReport();
+    else if (now?.place && location.hash !== "#" + now.place) goTo(now.place);
   });
   // Something changed, here or in the overlay. Pages update in place.
   live.addEventListener("study", async () => {
@@ -185,6 +194,7 @@ async function start() {
   if (!live) listen();
   if (!app.state.level) return welcome();
   if (app.state.report && !location.hash.startsWith("#report")) return toReport();
+  if (app.state.place && location.hash !== "#" + app.state.place) return goTo(app.state.place);
   show();
 }
 

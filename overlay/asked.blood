@@ -1,0 +1,139 @@
+/// The strip's settings for Study, whose page shows them: short processes that answer in JSON and change one thing. The files
+/// stay the only copy, and the running overlay is told to read them again.
+namespace yomibento.overlay
+
+/// Who listens for the shortcut: the desktop (KDE, GNOME), which we can ask for another, nobody until
+/// the user binds the command (other Wayland desktops), or this program.
+@derive(Copy, Eq)
+pub enum Keys { Desktop, Unbound, Ours }
+
+/// What the strip is set to. `listens`: who has the shortcut, `desktop`, `ours` or `unbound`, and `key` which one it is.
+/// `startup`: whether the overlay starts with the computer.
+@derive(std.Json)
+priv struct Facts {
+    pub listens: str
+    pub key: str
+    pub startup: bool
+    pub reading: str
+    pub translation: str
+    pub size: str
+    pub ground: str
+}
+
+/// `at`: `chosen`, `open` or `late`. `lock`: why it is never paused, `guard` or `other`, or empty.
+@derive(std.Json)
+priv struct ProgramFacts { pub id: str, pub name: str, pub at: str, pub off: bool, pub pause: bool, pub lock: str }
+
+pub fn who_listens(k: Keeper) -> Keys needs { Host } {
+    if k != .None { return .Desktop }
+    let session = yomibento.desktop.current_session()
+    if (std.os.target() is .Linux) && (session == .KdeWayland || session == .OtherWayland) { .Unbound } else { .Ours }
+}
+
+/// The settings with one of them changed, or nothing when there is no such setting or value.
+pub fn with_setting(s: Settings, name: str, value: str) -> Option<Settings> {
+    let known: Vec<str> = match name {
+        "reading" => ["romaji", "kana", "unknown", "none"]
+        "translation" => ["show", "tap", "off"]
+        "size" => ["small", "normal", "large"]
+        "ground" => grounds()
+        _ => []
+    }
+    if !known.contains(value) { return .None }
+    let next = s.clone()
+    match name {
+        "reading" => next.reading = value.clone()
+        "translation" => next.translation = value.clone()
+        "size" => next.size = value.clone()
+        _ => next.ground = value.clone()
+    }
+    .Some(move next)
+}
+
+/// `yomibento setting [NAME VALUE]` and `yomibento program [ID open|never|pause|run]`: what is so now, one line of JSON. 1 when the
+/// change was refused.
+pub fn ask_or_change(words: Vec<str>) -> u8 needs { Host, std.sys.Stdio } {
+    let changes = words.len() == 3
+    let (done, answer) = if words[0] == "program" { (!changes || change_program(words[1], words[2]), programs_told()) }
+        else { (!changes || change_setting(words[1], words[2]), settings_told()) }
+    try { std.sys.Stdio.write_out(std.bytes.of_str("$answer\n").view_of())? } catch { _ => return 1 }
+    if done { 0 } else { 1 }
+}
+
+priv fn tell_running() -> bool needs { Host } { send_command("${runtime_dir()}/yomibento.sock", "reload") }
+
+priv fn change_setting(name: str, value: str) -> bool needs { Host } {
+    if name == "startup" {
+        let done = (value == "on" || value == "off") && start_by_itself(value == "on")
+        let _ = tell_running()
+        return done
+    }
+    let s = load_settings(data_dir())
+    if name == "key" { return change_key(s, value) }
+    let .Some(next) = with_setting(s, name, value) else { return false }
+    let done = save_settings(data_dir(), s, next, 0)
+    let _ = tell_running()
+    done
+}
+
+priv fn change_key(s: Settings, to: str) -> bool needs { Host } {
+    let whole = if parse_keys(to) is .Some((mods, key)) { shortcut_text(mods, key) } else { "" }
+    let k = keeper(std.sys.Env.var("XDG_CURRENT_DESKTOP") ?? "")
+    let listens = who_listens(k)
+    if whole.is_empty() || listens == .Unbound { return false }
+    let next = s.clone()
+    next.offered = true
+    if listens == .Desktop {
+        let done = k.change(whole)
+        if done { let _ = save_settings(data_dir(), s, next, 0) }
+        let _ = tell_running()
+        return done
+    }
+    next.read_key = whole.clone()
+    if !save_settings(data_dir(), s, next, 0) { return false }
+    // The running overlay takes the key, or puts the old one back.
+    if tell_running() { std.sys.Clock.sleep(std.time.millis(400)) }
+    load_settings(data_dir()).read_key == whole
+}
+
+priv fn settings_told() -> str needs { Host } {
+    let s = load_settings(data_dir())
+    let k = keeper(std.sys.Env.var("XDG_CURRENT_DESKTOP") ?? "")
+    let listens = who_listens(k)
+    let (who, key) = match listens {
+        .Desktop => ("desktop", k.key() ?? "")
+        .Unbound => ("unbound", "")
+        .Ours => ("ours", s.read_key.clone())
+    }
+    std.json.encode(Facts { listens: who.clone(), key: move key, startup: starts_by_itself(), reading: s.reading.clone(), translation: s.translation.clone(), size: s.size.clone(), ground: s.ground.clone() })
+}
+
+/// Study's own window is none of them, nor are the parts of the desktop.
+priv fn programs_now() -> Vec<Listed> needs { Host } { grouped(programs_seen(data_dir()), open_programs()) }
+
+priv fn change_program(id: str, to: str) -> bool needs { Host } {
+    for p in programs_now() {
+        if p.id != id { continue }
+        let what: Change = match to {
+            "open" => .Off(false)
+            "never" => .Off(true)
+            "run" => .Pause(false)
+            "pause" if p.lock == .Nothing => .Pause(true)
+            _ => return false
+        }
+        let done = decide(data_dir(), p.id, p.name, what)
+        let _ = tell_running()
+        return done
+    }
+    false
+}
+
+priv fn programs_told() -> str needs { Host } {
+    let all: Vec<ProgramFacts> = []
+    for p in programs_now() {
+        let at = match p.at { .Chosen => "chosen", .Open => "open", .Late => "late" }
+        let lock = match p.lock { .Nothing => "", .Guard => "guard", .NoGame => "other" }
+        all.push(ProgramFacts { id: p.id.clone(), name: p.name.clone(), at: at.clone(), off: p.off, pause: p.pause, lock: lock.clone() })
+    }
+    std.json.encode(all)
+}

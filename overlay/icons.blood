@@ -2,7 +2,7 @@
 /// button does next to, or instead of, a word.
 namespace yomibento.overlay
 
-pub enum Icon { Settings, Report, Pin, Unpin, Whole, Pause, Lock, Never, Quit, Study, Done, Edit, Undo, Back, Close }
+pub enum Icon { Settings, Report, Pin, Unpin, Whole, Never, Quit, Study, Undo, Close }
 
 /// Lines through these points, which are on a square of `of`, drawn `size` wide at (`x`, `y`).
 pub fn Page.drawn(mut g: Page, x: i64, y: i64, size: i64, of: i64, color: u32, points: [(i64, i64)]) {
@@ -48,14 +48,6 @@ pub fn Page.icon(mut g: Page, x: i64, y: i64, size: i64, icon: Icon, color: u32,
             g.drawn(x, y, size, 24, color, [(20, 15), (20, 20), (15, 20)])
             g.drawn(x, y, size, 24, color, [(9, 20), (4, 20), (4, 15)])
         }
-        .Pause => {
-            g.drawn(x, y, size, 24, color, [(9, 6), (9, 18)])
-            g.drawn(x, y, size, 24, color, [(15, 6), (15, 18)])
-        }
-        .Lock => {
-            g.fill(x + size * 4 / 24, y + size * 11 / 24, size * 16 / 24, size * 10 / 24, size * 2 / 24, color)
-            g.drawn(x, y, size, 24, color, [(8, 11), (8, 8), (9, 5), (12, 4), (15, 5), (16, 8), (16, 11)])
-        }
         .Never => {
             g.ring(x, y, size, 12, 12, 8, color, under)
             g.drawn(x, y, size, 24, color, [(7, 7), (17, 17)])
@@ -69,18 +61,9 @@ pub fn Page.icon(mut g: Page, x: i64, y: i64, size: i64, icon: Icon, color: u32,
             g.drawn(x, y, size, 24, color, [(12, 19), (9, 17), (3, 17), (3, 5), (9, 5), (12, 7), (15, 5), (21, 5), (21, 17), (15, 17), (12, 19)])
             g.drawn(x, y, size, 24, color, [(12, 7), (12, 19)])
         }
-        .Done => g.drawn(x, y, size, 24, color, [(5, 12), (10, 17), (19, 7)])
-        .Edit => {
-            g.drawn(x, y, size, 24, color, [(4, 20), (5, 14), (15, 4), (20, 9), (10, 19), (4, 20)])
-            g.drawn(x, y, size, 24, color, [(13, 6), (18, 11)])
-        }
         .Undo => {
             g.drawn(x, y, size, 24, color, [(8, 5), (4, 9), (8, 13)])
             g.drawn(x, y, size, 24, color, [(4, 9), (15, 9), (18, 10), (20, 13), (20, 16), (18, 19), (15, 20), (9, 20)])
-        }
-        .Back => {
-            g.drawn(x, y, size, 24, color, [(10, 6), (4, 12), (10, 18)])
-            g.drawn(x, y, size, 24, color, [(4, 12), (20, 12)])
         }
         .Close => {
             g.drawn(x, y, size, 24, color, [(5, 5), (19, 19)])

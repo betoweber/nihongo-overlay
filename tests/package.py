@@ -159,7 +159,9 @@ def menu():
 
 def since(version):
     """Somebody who has used an older version lets it update itself: nothing of theirs is lost."""
-    name = bundle.NAMES_BEFORE[bundle.SYSTEM[sys.platform][4]]
+    name, study = bundle.SYSTEM[sys.platform][4], "Ukiwa Study"
+    if version < "0.3.0":  # it had another name
+        name, study = bundle.NAMES_BEFORE[name], "Yomibento Study"
     installer = DIST / "before" / name
     models.fetch(f"https://github.com/betoweber/yomibento/releases/download/v{version}/{name}", installer)
     installer.chmod(0o755)
@@ -174,16 +176,20 @@ def since(version):
         api("settings", {"theme": "tako", "level": "intermediate"}, "PATCH")
         assert api("computer", {"study": True, "overlay": True}, "PATCH")["done"]
         had.update({path: api(path) for path in ("words", "settings", "computer")})
-        assert had["words"]["total"] == 2 and "Yomibento Study" in menu(), menu()
+        assert had["words"]["total"] == 2 and study in menu(), menu()
 
     def look():
         assert api("update")["version"] == bundle.VERSION
-        for path, was in had.items():
+        for path in ("words", "settings"):
             now = api(path)
-            assert {k: now[k] for k in was} == was, (path, was, now)
+            assert {k: now[k] for k in had[path]} == had[path], (path, had[path], now)
+        # Until 0.3.1 the overlay's start and shortcut stood beside Study's, and now with the rest of the overlay.
+        now, was = api("computer"), had["computer"]
+        assert (now["study"], now["overlay"]["startup"], now["overlay"]["key"]) == (was["study"], was["overlay"], was["key"]), (was, now)
         assert {"Ukiwa", "Ukiwa Study"} <= menu() and not any("Yomibento" in name for name in menu()), menu()
         # As it was found, for the steps after this one.
-        api("computer", {"study": False, "overlay": False}, "PATCH")
+        for name in ("study", "startup"):
+            api("computer", {name: False}, "PATCH")
         api("settings", {"theme": "grape", "level": ""}, "PATCH")
 
     update(VENV / ("Scripts/python.exe" if os.name == "nt" else "bin/python"), use, look)

@@ -159,3 +159,18 @@ pub fn Debounce.accept(mut d: Debounce, command: str, now: u64) -> bool {
     d.at = now
     !again
 }
+
+/// A pressed key as the settings write it, or empty while it is not a whole shortcut: a letter or
+/// digit with Ctrl, Alt or Meta, or a function key.
+pub fn shortcut_text(mods: u32, key: str) -> str {
+    let function = key.len() >= 2 && key.byte(0) == 'F' && key.byte(1) >= '1' && key.byte(1) <= '9'
+    let plain = key == "space"
+    let name = key.clone()
+    if key.len() == 1 {
+        let b = key.byte(0)
+        plain = b >= 'a' && b <= 'z' || b >= 'A' && b <= 'Z' || b >= '0' && b <= '9'
+        if b >= 'a' && b <= 'z' { name = char_text((b - 32).to_u32()) }
+    }
+    if !function && !(plain && mods & (CTRL | ALT | SUPER) != 0) { return "" }
+    written(mods, name)
+}

@@ -37,6 +37,11 @@ pub enum Pausing { Nothing, Ask, Yes, No }
 /// the keys of a new shortcut.
 pub enum Effect { Redraw, Close, Recapture, Study, Off, Settings, Keep, Listen, Startup, Analyze(str), Save { entry: i64, word: str }, Say(str), Copy(str), Report, Switch, Whole, Pause(bool), Pin(bool) }
 
+/// Who has the mouse, where a game holds it for itself: the strip with the keys, the strip the keys alone, the game again
+/// or, where neither can be taken, still. `Free`: no game holds it.
+@derive(Copy, Eq, Show)
+pub enum Hands { Free, Strip, Keys, Game, Shut }
+
 pub struct View {
     pub phase: Phase = .Notice
     pub message: str = ""
@@ -77,6 +82,9 @@ pub struct View {
     pub over: Option<u64>
     /// The button under the mouse.
     pub near: Option<Act>
+    /// Whether the keyboard chose these and not the mouse.
+    pub by_key: bool = false
+    pub hands: Hands = .Free
     pub picked: Option<u64>
     /// Which of the dictionary's words the card shows, where the picked one may be several.
     pub page: u64 = 0
@@ -126,6 +134,7 @@ pub fn View.start(mut v: View) {
     v.more = false
     v.turned = .None
     v.over = .None
+    v.near = .None
     v.others = false
     v.menu = false
     v.translating = false
@@ -322,6 +331,17 @@ pub fn View.can_translate(v: View) -> bool {
 
 /// Whether it is open.
 pub fn View.is_translated(v: View) -> bool { v.turned ?? (v.prefs.translation == "show") }
+
+/// Whether the strip is only to read: a game has the mouse.
+pub fn View.is_idle(v: View) -> bool { v.phase == .Shown && !v.settings && (v.hands == .Game || v.hands == .Shut) }
+
+/// What the keyboard has chosen.
+pub fn View.chosen(v: View) -> Option<Act> {
+    if !v.by_key { return .None }
+    if v.over is .Some(i) { return .Some(.Word(i)) }
+    if v.stop is .Some(i) { return .Some(.Ground(i)) }
+    v.near
+}
 
 /// Whether the mouse is over this button.
 pub fn View.is_near(v: View, act: Act) -> bool { v.near is .Some(a) && a == act }

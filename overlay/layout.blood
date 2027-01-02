@@ -4,7 +4,7 @@ namespace yomibento.overlay
 /// Where the next thing goes, at the monitor's scale.
 pub struct Page { pub scene: Scene, pub scale: f64, pub y: i64, pub pad: i64, pub inner: i64, pub c: Colors, pub lang: str }
 
-priv fn scaled(scale: f64, n: i64) -> i64 { (n.to_f64() * scale + 0.5).to_i64() }
+pub fn scaled(scale: f64, n: i64) -> i64 { (n.to_f64() * scale + 0.5).to_i64() }
 pub fn Page.p(g: Page, n: i64) -> i64 { scaled(g.scale, n) }
 pub fn Page.size(g: Page, n: i64) -> u32 { g.p(n).to_u64().to_u32() }
 /// A text of the program in the chosen language.
@@ -79,16 +79,18 @@ pub fn Page.button(mut g: Page, mut fonts: Fonts, x: i64, y: i64, label: str, fi
 }
 
 /// The button that keeps a word, a disk and 保存, or a tick and 保存済み once it is kept, ending at `right`. It is as wide
-/// in both, so that nothing moves.
-priv fn Page.save_button(mut g: Page, mut fonts: Fonts, right: i64, y: i64, saved: bool) needs { Letters } {
+/// in both, so that nothing moves. `idle`: it cannot be pressed now, and a strong colour that fades would look dirty.
+priv fn Page.save_button(mut g: Page, mut fonts: Fonts, right: i64, y: i64, saved: bool, idle: bool) needs { Letters } {
     let px = g.size(17)
     let size = g.p(18)
     let gap = g.p(6)
     let w = g.save_width(mut fonts)
     let h = g.p(32)
     let x = right - w
-    let (fill, ink) = if saved { (g.c.good, g.c.on_mark) } else { (g.c.primary, g.c.on_primary) }
-    g.fill(x, y, w, h, h / 2, fill)
+    let (fill, ink) = if idle { (g.c.card, if saved { g.c.good } else { g.c.soft }) } else if saved { (g.c.good, g.c.on_mark) } else { (g.c.primary, g.c.on_primary) }
+    g.fill(x, y, w, h, h / 2, if idle { g.c.line } else { fill })
+    let rim = std.num.max(g.p(1), 1)
+    if idle { g.fill(x + rim, y + rim, w - rim * 2, h - rim * 2, h / 2 - rim, fill) }
     let text = if saved { "保存済み" } else { "保存" }
     let at = x + (w - size - gap - fonts.width(text, px)) / 2
     let top = y + (h - size) / 2
@@ -173,8 +175,17 @@ priv fn strip(v: View, c: Colors, mut fonts: Fonts, scale: f64, max_width: i64, 
     let widest = std.num.min(scaled(scale, 1000), max_width)
     let side = if v.can_translate() { scaled(scale, TURN + BESIDE) } else { 0 }
     let buttons = dock_wide(v, mut fonts, scale, true, true)
+    if v.hands == .Keys {
+        let p = probe(v, scale)
+        buttons = std.num.max(buttons, p.hints(mut fonts, 0, 0))
+    }
+    // As wide with the mouse as without, so that nothing moves when it goes back to the game.
+    if v.hands == .Strip || v.is_idle() {
+        let p = probe(v, scale)
+        buttons = std.num.max(buttons, p.aside(v, mut fonts))
+    }
     let width = std.num.clamp(std.num.max(natural_width(v, mut fonts, scale) + side, buttons) + sides, std.num.min(scaled(scale, 420), widest), widest)
-    let g = Page { scene: Scene { width, height: 0, fill: c.panel, ground: ground_of(v.prefs.ground, false), rim: c.rim }, scale, y: scaled(scale, ROOM_OVER), pad, inner: width - sides, c, lang: v.prefs.language.clone() }
+    let g = Page { scene: Scene { width, height: 0, fill: c.panel, ground: ground_of(v.prefs.ground, false), rim: if v.is_idle() { c.line } else { c.rim } }, scale, y: scaled(scale, ROOM_OVER), pad, inner: width - sides, c, lang: v.prefs.language.clone() }
     if !up { g.bar(v, mut fonts, false); g.y += g.p(BETWEEN) }
     let from = g.y
     let item = g.scene.items.len()
@@ -192,8 +203,9 @@ priv fn strip(v: View, c: Colors, mut fonts: Fonts, scale: f64, max_width: i64, 
     g.scene.part = Scrolled { from, to: g.y, item, items: g.scene.items.len() - item, hit, hits: g.scene.hits.len() - hit }
     if up { g.y += g.p(BETWEEN); g.bar(v, mut fonts, true) }
     if side > 0 { g.turn(v, mut fonts, width - g.p(16 + TURN), turn - g.p(TURN_HIGH) / 2) }
-    g.grip()
-    g.scene.height = g.y + g.p(ROOM_UNDER)
+    if v.hands == .Free || v.hands == .Strip { g.grip() }
+    // The ring of the keyboard needs more room in the round corner.
+    g.scene.height = g.y + g.p(ROOM_UNDER + if v.hands == .Keys && !up { 4 } else { 0 })
     move g.scene
 }
 
@@ -382,7 +394,16 @@ priv fn Page.bar(mut g: Page, v: View, mut fonts: Fonts, up: bool) needs { Lette
     let hits = std.mem.take(mut g.scene.hits)
     let wide = dock_wide(v, mut fonts, g.scale, true, true)
     let row = g.p(DOCK + 6)
-    if wide <= g.inner { let _ = g.dock(v, mut fonts, (g.scene.width - wide) / 2, g.y, true, true) }
+    let nobody = probe(v, g.scale)
+    let keys = if v.hands == .Keys { nobody.hints(mut fonts, 0, g.inner) } else { 0 }
+    if keys > 0 && !up { let _ = g.hints(mut fonts, (g.scene.width - keys) / 2, g.inner); g.y += g.p(HINTS + 6) }
+    if v.is_idle() {
+        // As high as the buttons it takes the place of, so that nothing else moves.
+        let rows = if wide <= g.inner { 0 } else { row }
+        g.y += rows / 2
+        let _ = g.aside(v, mut fonts)
+        g.y += rows - rows / 2
+    } else if wide <= g.inner { let _ = g.dock(v, mut fonts, (g.scene.width - wide) / 2, g.y, true, true) }
     else {
         let first = dock_wide(v, mut fonts, g.scale, true, false)
         let second = dock_wide(v, mut fonts, g.scale, false, true)
@@ -391,11 +412,89 @@ priv fn Page.bar(mut g: Page, v: View, mut fonts: Fonts, up: bool) needs { Lette
         g.y += row
     }
     g.y += g.p(DOCK)
+    if keys > 0 && up { g.y += g.p(6); let _ = g.hints(mut fonts, (g.scene.width - keys) / 2, g.inner); g.y += g.p(HINTS) }
     g.scene.bar = std.mem.take(mut g.scene.items)
     g.scene.bar_hits = std.mem.take(mut g.scene.hits)
     g.scene.low = up
     g.scene.items = move items
     g.scene.hits = move hits
+}
+
+/// In the place of the buttons while a game has the mouse: that the strip is only to read, and the keys that give it back.
+priv fn Page.aside(mut g: Page, v: View, mut fonts: Fonts) -> i64 needs { Letters } {
+    let (px, small) = (g.size(15), g.size(14))
+    let (name, other) = halves(g.say("Read only  閲覧中"))
+    let (what, told) = halves(g.say(if v.hands == .Shut { "to close  閉じる" } else { "to use  操作" }))
+    let (named, whole) = (fonts.width(name, px), fonts.width(name, px) + g.p(6) + fonts.width(other, small))
+    let keys: i64 = 0
+    // Measured first where nobody sees it.
+    if !v.key.is_empty() {
+        let p = probe(v, g.scale)
+        for k in v.key.split("+") { keys += p.keycap(mut fonts, 0, 0, k, 22) + g.p(4) }
+        keys += g.p(12 + 1 + 12 + 4) + fonts.width(what, px) + g.p(6) + fonts.width(told, small)
+    }
+    let wide = whole + keys + g.p(32)
+    let x = (g.scene.width - wide) / 2
+    let h = g.p(DOCK)
+    let thin = std.num.max(g.p(1), 1)
+    g.fill(x, g.y, wide, h, h / 2, g.c.line)
+    g.fill(x + thin, g.y + thin, wide - thin * 2, h - thin * 2, h / 2 - thin, g.c.card)
+    let base = g.y + g.p(23)
+    let at = x + g.p(16)
+    g.text(at, base, px, g.c.ink, name)
+    g.text(at + named + g.p(6), base, small, g.c.soft, other)
+    if v.key.is_empty() { return wide }
+    at += whole + g.p(12)
+    g.fill(at, g.y + g.p(10), thin, g.p(16), 0, faint(g.c.card, g.c.soft, 30))
+    at += g.p(1 + 12)
+    for k in v.key.split("+") { at += g.keycap(mut fonts, at, g.y + g.p(7), k, 22) + g.p(4) }
+    at += g.p(4)
+    g.text(at, base, px, g.c.ink, what)
+    g.text(at + fonts.width(what, px) + g.p(6), base, small, g.c.soft, told)
+    wide
+}
+
+priv const HINTS: i64 = 22
+
+/// The keys, where the strip has nothing else: as many as there is room for, the most needed ones always.
+priv fn Page.hints(mut g: Page, mut fonts: Fonts, x: i64, room: i64) -> i64 needs { Letters } {
+    let small = g.size(13)
+    let (name, other) = halves(g.say("Keys only  キーのみ"))
+    let all: Vec<(str, str)> = [("← →", g.say("word")), ("Enter", g.say("card")), ("T", g.say("trans.")), ("Tab", g.say("buttons")), ("Esc", g.say("close"))]
+    let wide = fonts.width(name, small) + fonts.width(other, small) + g.p(5 + 8 + 1 + 8)
+    let each = [g.keycap_width(mut fonts, k.0, HINTS) + g.p(5) + fonts.width(k.1, small) for k in all]
+    for i in 0..all.len() { wide += each[i] + g.p(if i > 0 { 12 } else { 0 }) }
+    // The buttons are the first to go, and then the translation.
+    let gone: Vec<u64> = []
+    for i in [3u64, 2] { if wide > room { gone.push(i); wide -= each[i] + g.p(12) } }
+    let at = x
+    g.text(at, g.y + g.p(16), small, g.c.ink, name)
+    at += fonts.width(name, small) + g.p(5)
+    g.text(at, g.y + g.p(16), small, g.c.soft, other)
+    at += fonts.width(other, small) + g.p(8)
+    g.fill(at, g.y + g.p(5), std.num.max(g.p(1), 1), g.p(12), 0, faint(g.c.panel, g.c.soft, 30))
+    at += g.p(1 + 8)
+    for i in 0..all.len() {
+        if gone.contains(i) { continue }
+        let k = all[i]
+        if i > 0 { at += g.p(12) }
+        at += g.keycap(mut fonts, at, g.y, k.0, HINTS) + g.p(5)
+        g.text(at, g.y + g.p(16), small, g.c.soft, k.1)
+        at += fonts.width(k.1, small)
+    }
+    wide
+}
+
+/// Fades what cannot be pressed now, where nothing may be clicked in vain. From this hit on.
+priv fn Page.veil(mut g: Page, v: View, from: u64) {
+    if !v.is_idle() { return }
+    for i in from..g.scene.hits.len() {
+        let h = g.scene.hits[i]
+        if h.act is .Word(_) { continue }
+        // A step's own button is at its end.
+        let x = if h.act is .SayRung(_) { h.x + h.w - g.p(26) } else { h.x }
+        g.scene.items.push(.Box { x, y: h.y, w: h.x + h.w - x, h: h.h, r: g.p(14), color: g.c.panel, alpha: 165 })
+    }
 }
 
 /// The colour `percent` of the way from one to another.
@@ -636,7 +735,8 @@ priv fn Page.sound(mut g: Page, x: i64, y: i64, size: i64, ink: u32, waves: u64)
 priv fn Page.turn(mut g: Page, v: View, mut fonts: Fonts, x: i64, y: i64) needs { Letters } {
     let items = std.mem.take(mut g.scene.items)
     let (w, h, r) = (g.p(TURN), g.p(TURN_HIGH), g.p(14))
-    let on = v.is_translated()
+    // Nor does it shine where it cannot be pressed.
+    let on = v.is_translated() && !v.is_idle()
     let able = v.line.is_none() || v.translating || v.line is .Some(line) && !line.translation.is_empty()
     let near = able && v.is_near(.Translate)
     let ink = if on { g.c.on_primary } else if near { g.c.ink } else { g.c.soft }
@@ -654,6 +754,7 @@ priv fn Page.turn(mut g: Page, v: View, mut fonts: Fonts, x: i64, y: i64) needs 
     } else { g.drawn(x, y, h, 56, g.c.line, [(14, 28), (26, 28)]) }
     for i in std.mem.take(mut g.scene.items) { g.scene.bar.push(i.clone()) }
     g.scene.items = move items
+    if v.is_idle() { g.scene.bar.push(.Box { x, y, w, h, r, color: g.c.panel, alpha: 165 }) }
     if able { g.scene.bar_hits.push(Hit { x, y, w, h, act: .Translate }) }
 }
 
@@ -839,20 +940,22 @@ pub fn card(v: View, mut fonts: Fonts, scale: f64, max_width: i64, up: bool) -> 
     let c = theme_of(v.prefs.theme).colors
     let width = std.num.min(scaled(scale, CARD), max_width)
     let pad = scaled(scale, 16)
-    let g = Page { scene: Scene { width, height: 0, fill: c.panel, ground: ground_of(v.prefs.ground, true), rim: c.rim }, scale, y: pad, pad, inner: width - pad * 2, c, lang: v.prefs.language.clone() }
+    let g = Page { scene: Scene { width, height: 0, fill: c.panel, ground: ground_of(v.prefs.ground, true), rim: if v.is_idle() { c.line } else { c.rim } }, scale, y: pad, pad, inner: width - pad * 2, c, lang: v.prefs.language.clone() }
     let said = g.heading(v, mut fonts, w)
+    g.veil(v, 0)
     let more = !w.kanji.is_empty() || w.entries.len() > 1 || v.page < w.entries.len() && w.entries[v.page].senses.len() > 1
-    if more && !up { g.y += g.p(10); g.folds(v, mut fonts, w); g.y += g.p(4) }
+    if more && !up { g.y += g.p(10); let n = g.scene.hits.len(); g.folds(v, mut fonts, w); g.veil(v, n); g.y += g.p(4) }
     let start = g.y
     let item = g.scene.items.len()
     let hit = g.scene.hits.len()
     g.meanings(v, mut fonts, w, said)
     if v.kanji && !w.kanji.is_empty() { g.hairline(12, 12); g.kanji(mut fonts, w, pad, g.inner) }
+    g.veil(v, hit)
     g.scene.part = Scrolled { from: start, to: g.y, item, items: g.scene.items.len() - item, hit, hits: g.scene.hits.len() - hit }
     // Under the part that scrolls, so that a long page does not push them out of sight.
     // With room between them for the arrow that says there is more.
     g.scene.part.apart = g.p(7)
-    if more && up { g.y += g.p(16); g.folds(v, mut fonts, w) }
+    if more && up { g.y += g.p(16); let n = g.scene.hits.len(); g.folds(v, mut fonts, w); g.veil(v, n) }
     g.scene.height = g.y + pad
     .Some(move g.scene)
 }
@@ -911,7 +1014,7 @@ priv fn Page.sentence(mut g: Page, v: View, mut fonts: Fonts) needs { Letters } 
                     g.fill(x, top, c.width, tall, g.p(13), kind(g.c, word.r#type).0)
                     g.fill(x + b, top + b, c.width - b * 2, tall - b * 2, g.p(13) - b, g.c.line)
                 } else if v.over is .Some(o) && o == c.word { g.fill(x, top, c.width, tall, g.p(13), g.c.card) }
-                g.scene.hits.push(Hit { x, y: g.y, w: c.width, h: height, act: .Word(c.word) })
+                g.scene.hits.push(Hit { x, y: g.y, w: c.width, h: height, act: .Word(c.word), bare: if c.above.is_empty() && has_above { above - g.p(6) } else { 0 } })
             }
             let middle = x + c.width / 2
             if !c.above.is_empty() { g.text(middle - fonts.width(c.above, small) / 2, g.y + g.p(18), small, g.c.kana, c.above) }
@@ -1235,7 +1338,7 @@ priv fn Page.heading(mut g: Page, v: View, mut fonts: Fonts, w: Word) -> str nee
         reading = ""
     }
     // Every card has them at the same place.
-    if entry is .Some(e) { g.save_button(mut fonts, end, g.y, v.saved.contains(e.id)) }
+    if entry is .Some(e) { g.save_button(mut fonts, end, g.y, v.saved.contains(e.id), v.is_idle()) }
     if v.voice {
         let near = v.is_near(.Say)
         g.speaker(end - save - size, g.y, size, if near { g.c.line } else { g.c.card }, g.c.ink, .Say, v.waves_of(.Say))

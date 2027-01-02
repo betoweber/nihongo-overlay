@@ -10,6 +10,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 - **How much of the game shows through the strip** is yours to choose, in the strip's settings (背景): a bar from solid to a little see-through, with a sample beside it. Letters, lines and buttons are always solid.
 - **Keep the strip where you want it:** ここに固定 in its ⋯ menu. From then on it opens there, and the same menu sets it free again.
+- **The strip works in games that hold the mouse (Linux).** Some games, often those played with the mouse or through Proton, keep the mouse for themselves, and the strip could be read but not clicked. Now, in those games only:
+  - While the strip is open, the mouse and the keyboard are the strip's. The game hears neither, so you do not shoot or move by accident.
+  - A click beside the strip gives both back to the game. The strip stays to be read, and the shortcut brings you back to it. **Esc** closes it.
+  - Changing windows gives everything back, and so do Alt + Tab and the keys for the sound or a picture of the screen, which work as always.
+  - Everything in the strip has a key: **← →** for the words, **Enter** for the card, **Space** to hear it, **S** to save, **T** for the translation, **Tab** for the buttons. Where a game does not let go of the mouse, the strip shows these keys.
+  - Nothing is done to the game itself. This was tried with test programs under Proton, in KDE and in an X11 desktop. On Windows and macOS nothing changes yet.
 
 ### Changed
 

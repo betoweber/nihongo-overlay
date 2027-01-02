@@ -13,6 +13,8 @@ priv fn not_shown() -> Vec<str> {
         "use: yomibento shrink SOURCE TARGET",
         "yomibento: {}",
         "Ukiwa: the text",
+        // X names of keys.
+        "XF86", "Prior", "Next", "← →", "Enter", "Esc",
         "{}/Library/Application Support",
         "reader: no translation: {}",
         "reader: could not delete {}",

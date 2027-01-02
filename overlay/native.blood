@@ -66,7 +66,7 @@ pub fn until_nul(buffer: [u8]) -> str {
 pub enum Happening {
     /// A shortcut of ours, by its number.
     Shortcut(u64)
-    /// A key pressed while a new shortcut is awaited: modifiers and its X name.
+    /// A key pressed while a new shortcut is awaited, or while the strip has the keyboard of a game: modifiers and its X name.
     Typed { mods: u32, key: str }
     /// `x` and `y` count from the strip's corner, `across` and `down` from the desktop's.
     Pressed { button: u32, x: i64, y: i64, across: i64, down: i64 }
@@ -74,6 +74,8 @@ pub enum Happening {
     Released
     /// The mouse is no longer over the strip.
     Left
+    /// A click beside the strip, while it has the mouse of a game that holds it.
+    Outside
     Command(str)
     Worker
 }

@@ -98,6 +98,7 @@ static NSPoint corner(NSScreen *s) {
     [cursor set];
     tell([NSString stringWithFormat:@"move %d %d %d %d", (int)p.x, (int)p.y, (int)d.x, (int)d.y]);
 }
+- (void)mouseExited:(NSEvent *)e { tell(@"left"); }
 - (void)scrollWheel:(NSEvent *)e {
     static CGFloat rest;
     rest += e.hasPreciseScrollingDeltas ? e.scrollingDeltaY / 24 : e.scrollingDeltaY;
@@ -107,11 +108,12 @@ static NSPoint corner(NSScreen *s) {
 - (void)updateTrackingAreas {
     [super updateTrackingAreas];
     for (NSTrackingArea *a in self.trackingAreas.copy) [self removeTrackingArea:a];
-    [self addTrackingArea:[[NSTrackingArea alloc] initWithRect:self.bounds options:NSTrackingMouseMoved | NSTrackingActiveAlways | NSTrackingInVisibleRect owner:self userInfo:nil]];
+    [self addTrackingArea:[[NSTrackingArea alloc] initWithRect:self.bounds options:NSTrackingMouseMoved | NSTrackingMouseEnteredAndExited | NSTrackingActiveAlways | NSTrackingInVisibleRect owner:self userInfo:nil]];
 }
 - (void)keyDown:(NSEvent *)e {
     static const struct { unsigned short code; const char *name; } known[] = {
-        {kVK_Space, "space"}, {kVK_Escape, "Escape"}, {kVK_F1, "F1"}, {kVK_F2, "F2"}, {kVK_F3, "F3"}, {kVK_F4, "F4"}, {kVK_F5, "F5"},
+        {kVK_Space, "space"}, {kVK_Escape, "Escape"}, {kVK_LeftArrow, "Left"}, {kVK_RightArrow, "Right"}, {kVK_UpArrow, "Up"},
+        {kVK_DownArrow, "Down"}, {kVK_Home, "Home"}, {kVK_End, "End"}, {kVK_F1, "F1"}, {kVK_F2, "F2"}, {kVK_F3, "F3"}, {kVK_F4, "F4"}, {kVK_F5, "F5"},
         {kVK_F6, "F6"}, {kVK_F7, "F7"}, {kVK_F8, "F8"}, {kVK_F9, "F9"}, {kVK_F10, "F10"}, {kVK_F11, "F11"}, {kVK_F12, "F12"}};
     NSString *name = nil;
     for (size_t i = 0; i < sizeof known / sizeof *known; i++) if (known[i].code == e.keyCode) name = @(known[i].name);

@@ -22,6 +22,8 @@ priv fn not_shown() -> Vec<str> {
         "[Desktop Entry]\nType=Application\nName=Ukiwa\nExec=\"{}\" background\nX-Yomibento=1\n",
         "\" background\nX-Yomibento=1\n",
         "ok\n",
+        // Cut from a label that is translated already.
+        "{} verb", "verbo {}", "godan", "ichidan", "irregular",
         // How the dictionary's labels start, which brief() turns into shorter ones.
         "Godan verb", "Kuru verb", "noun (", "noun or participle which takes", "nouns which may take", "noun or verb acting",
         "adjectival nouns", "pre-noun adjectival", "adverb (", "adverbial noun", "expressions (", "word usually written using kana",

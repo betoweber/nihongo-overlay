@@ -6,6 +6,19 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Added
+
+- **How much of the game shows through the strip** is yours to choose, in the strip's settings (背景): a bar from solid to a little see-through, with a sample beside it. Letters, lines and buttons are always solid.
+- **Keep the strip where you want it:** ここに固定 in its ⋯ menu. From then on it opens there, and the same menu sets it free again.
+
+### Changed
+
+- **A lighter strip.** Words have no boxes any more, only their coloured line, and the one you point at or choose stands out. The buttons are together under the text, and the menu and the list of texts open beside the strip and not over it.
+- **The translation has a button of its own, あ→A,** always in the same place, which shows whether it is on. Opening the translation moves nothing of what is already there.
+- **A shorter card.** The steps of a verb are in squares, one for each letter, so that you see what changes from one to the next. A verb with more than three steps shows them one at a time. The kanji one by one (漢字), the other meanings (意味) and the other words it may be (別の語) have a button each and are closed until you want them.
+- **The strip opens by the text it reads, every time.** Moving it by hand counts for that reading only. If yours was stuck somewhere because you moved it once, it is free again after the update.
+- **In the middle of the text on a monitor that stands upright too.** The card goes beside the strip if it fits, and over or under it if not, without moving the strip or covering the game's text.
+
 ## [0.3.0] - 2027-01-01
 
 ### Added

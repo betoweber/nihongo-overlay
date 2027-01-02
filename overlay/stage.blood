@@ -236,6 +236,7 @@ priv fn Stage.told(s: Stage, ev: Event) -> Option<Happening> needs { Host } {
         BUTTON_PRESS => .Some(.Pressed { button: ev.detail(), x: ev.x().to_i64(), y: ev.y().to_i64(), across: ev.across().to_i64(), down: ev.down().to_i64() })
         BUTTON_RELEASE if ev.detail() == 1 => .Some(.Released)
         MOTION => .Some(.Moved { x: ev.x().to_i64(), y: ev.y().to_i64(), across: ev.across().to_i64(), down: ev.down().to_i64() })
+        LEAVE => .Some(.Left)
         SELECTION_REQUEST => {
             c.paste(ev, s.copied)
             .None

@@ -50,12 +50,33 @@ pub fn Canvas.round(mut c: Canvas, x: i64, y: i64, w: i64, h: i64, radius: i64, 
     }
 }
 
-/// What the strip lies on: `fill` inside a rim `thick` wide, with round corners. As wide as the canvas.
+/// A small sheet over what is there: `alpha` of 255 of `fill` inside a solid rim.
+pub fn Canvas.glass(mut c: Canvas, x: i64, y: i64, w: i64, h: i64, radius: i64, thick: i64, fill: u32, alpha: u32, rim: u32) {
+    let r = std.num.min(radius, std.num.min(w, h) / 2)
+    for row in 0..h {
+        let down = std.num.min(row, h - 1 - row)
+        for col in 0..w {
+            let along = std.num.min(col, w - 1 - col)
+            // How far in from the outer edge the middle of this pixel is.
+            let depth = if down < r && along < r {
+                let dx = (r - along).to_f64() - 0.5
+                let dy = (r - down).to_f64() - 0.5
+                r.to_f64() - std.f64.sqrt(dx * dx + dy * dy)
+            } else { std.num.min(down, along).to_f64() + 0.5 }
+            let inner = share(depth, thick)
+            if inner > 0 { c.dot(x + col, y + row, fill, alpha * inner / 255) }
+            let edge = share(depth, 0) - inner
+            if edge > 0 { c.dot(x + col, y + row, rim, edge) }
+        }
+    }
+}
+
+/// What the strip lies on: `fill`, `alpha` of 255 of it, inside a solid rim `thick` wide, with round corners. As wide as the canvas.
 pub fn Canvas.sheet(mut c: Canvas, y: i64, h: i64, radius: i64, thick: i64, fill: u32, rim: u32, alpha: u32) {
     let w = c.width.to_i64()
     let r = std.num.max(std.num.min(radius, std.num.min(w, h) / 2), 0)
     let inside = over(0, fill, alpha)
-    let border = over(0, rim, alpha)
+    let border = over(0, rim, 255)
     for row in std.num.max(y, 0)..std.num.min(y + h, c.height.to_i64()) {
         let edge = std.num.min(row - y, y + h - 1 - row)
         let base = row.to_u64() * c.width
@@ -69,8 +90,7 @@ pub fn Canvas.sheet(mut c: Canvas, y: i64, h: i64, radius: i64, thick: i64, fill
             let far = std.f64.sqrt(dx * dx + dy * dy)
             let outer = std.num.clamp(r.to_f64() - far + 0.5, 0.0, 1.0)
             let inner = std.num.clamp((r - thick).to_f64() - far + 0.5, 0.0, 1.0)
-            let color = over(0xFF000000 | rim, fill, (inner * 255.0).to_u64().to_u32()) & 0xFFFFFF
-            let pixel = over(0, color, (outer * alpha.to_f64()).to_u64().to_u32())
+            let pixel = between(0, between(border, inside, (inner * 255.0).to_u64().to_u32()), (outer * 255.0).to_u64().to_u32())
             c.pixels[base + k.to_u64()] = pixel
             c.pixels[base + (w - 1 - k).to_u64()] = pixel
         }
@@ -98,14 +118,24 @@ pub fn Canvas.copy_rows(mut c: Canvas, other: Canvas, at: i64) {
     for i in 0..other.pixels.len() { if start + i < c.pixels.len() { c.pixels[start + i] = other.pixels[i] } }
 }
 
-/// Puts another picture on this one, in place of what was there.
+/// Lays another picture over this one, which shows where that lets through.
+@overflow(wrap)
 pub fn Canvas.lay(mut c: Canvas, other: Canvas, x: i64, y: i64) {
     let left = x.to_u64()
     let top = y.to_u64()
     for row in 0..other.height {
         let from = row * other.width
         let to = (top + row) * c.width + left
-        for i in 0..other.width { c.pixels[to + i] = other.pixels[from + i] }
+        for i in 0..other.width {
+            let p = other.pixels[from + i]
+            let under = c.pixels[to + i]
+            if p == 0 { continue }
+            let keep = 255 - (p >> 24)
+            if under == 0 || keep == 0 { c.pixels[to + i] = p; continue }
+            let rb = (under & 0xFF00FF) * keep + 0x800080
+            let ag = (under >> 8 & 0xFF00FF) * keep + 0x800080
+            c.pixels[to + i] = p + (((rb + (rb >> 8 & 0xFF00FF)) >> 8 & 0xFF00FF) | (ag + (ag >> 8 & 0xFF00FF)) & 0xFF00FF00)
+        }
     }
 }
 

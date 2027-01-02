@@ -1,0 +1,60 @@
+/// The small drawings on the buttons, each of lines on a square of its own measure. They are solid and say what the
+/// button does next to, or instead of, a word.
+namespace yomibento.overlay
+
+pub enum Icon { Settings, Report, Pin, Unpin, Whole, Pause, Resume, Quit }
+
+/// Lines through these points, which are on a square of `of`, drawn `size` wide at (`x`, `y`).
+pub fn Page.drawn(mut g: Page, x: i64, y: i64, size: i64, of: i64, color: u32, points: [(i64, i64)]) {
+    let thick = std.num.max(g.p(2), 2)
+    let half = of / 2
+    for i in 1..points.len {
+        let (a, b) = (points[i - 1], points[i])
+        g.scene.items.push(.Stroke { x0: x + (size * a.0 + half) / of, y0: y + (size * a.1 + half) / of, x1: x + (size * b.0 + half) / of, y1: y + (size * b.1 + half) / of, width: thick, color })
+    }
+}
+
+/// A circle about the same kind of point, on something coloured `under`.
+priv fn Page.ring(mut g: Page, x: i64, y: i64, r: i64, color: u32, under: u32) {
+    let thick = std.num.max(g.p(2), 2)
+    g.fill(x - r, y - r, r * 2 + 1, r * 2 + 1, r + 1, color)
+    g.fill(x - r + thick, y - r + thick, (r - thick) * 2 + 1, (r - thick) * 2 + 1, r, under)
+}
+
+/// An icon of the menu, 24 wide.
+pub fn Page.icon(mut g: Page, x: i64, y: i64, icon: Icon, color: u32, under: u32) {
+    let size = g.p(24)
+    match icon {
+        .Settings => {
+            g.drawn(x, y, size, 24, color, [(3, 8), (21, 8)])
+            g.drawn(x, y, size, 24, color, [(3, 16), (21, 16)])
+            g.ring(x + g.p(9), y + g.p(8), g.p(3), color, under)
+            g.ring(x + g.p(15), y + g.p(16), g.p(3), color, under)
+        }
+        .Report => g.drawn(x, y, size, 24, color, [(6, 20), (6, 5), (18, 5), (15, 9), (18, 13), (6, 13)])
+        .Pin | .Unpin => {
+            g.drawn(x, y, size, 24, color, [(8, 4), (16, 4)])
+            g.drawn(x, y, size, 24, color, [(10, 4), (9, 12)])
+            g.drawn(x, y, size, 24, color, [(14, 4), (15, 12)])
+            g.drawn(x, y, size, 24, color, [(6, 13), (18, 13)])
+            g.drawn(x, y, size, 24, color, [(12, 13), (12, 20)])
+            if icon is .Unpin { g.drawn(x, y, size, 24, color, [(4, 5), (20, 19)]) }
+        }
+        .Whole => {
+            g.drawn(x, y, size, 24, color, [(4, 9), (4, 4), (9, 4)])
+            g.drawn(x, y, size, 24, color, [(15, 4), (20, 4), (20, 9)])
+            g.drawn(x, y, size, 24, color, [(20, 15), (20, 20), (15, 20)])
+            g.drawn(x, y, size, 24, color, [(9, 20), (4, 20), (4, 15)])
+        }
+        .Pause => {
+            g.drawn(x, y, size, 24, color, [(9, 6), (9, 18)])
+            g.drawn(x, y, size, 24, color, [(15, 6), (15, 18)])
+        }
+        .Resume => g.drawn(x, y, size, 24, color, [(8, 5), (19, 12), (8, 19), (8, 5)])
+        .Quit => {
+            g.ring(x + g.p(12), y + g.p(13), g.p(7), color, under)
+            g.fill(x + g.p(9), y + g.p(4), g.p(7), g.p(7), 0, under)
+            g.drawn(x, y, size, 24, color, [(12, 4), (12, 11)])
+        }
+    }
+}

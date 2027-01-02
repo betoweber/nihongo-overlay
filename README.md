@@ -114,8 +114,9 @@ less) and `--remove` (removes the programs and keeps your data). On an Intel Mac
 Next time, **Ukiwa** in the menu is the overlay alone. It stays in the background and weighs almost nothing. Another shortcut is one click away
 in its settings; if you had Yomibento, yours stays as it was.
 
-In the strip, click a word for its meaning, a loudspeaker to hear the line or the word, the two sheets to copy the line and **保存 Save** to keep it. Drag the strip anywhere, also
-to another monitor; **⋯ → Reset position** sends it back.
+In the strip, click a word for its meaning, a loudspeaker to hear the line or the word, the two sheets to copy the line and **保存 Save** to keep it. **あ→A** shows
+and hides the translation. Drag the strip anywhere, also to another monitor: the next line opens by its text again. To have it always open in one
+place, choose **⋯ → ここに固定 Always open here**.
 
 Study keeps the text that was open when you closed the strip, and every other one in which you clicked a word, listened or opened the translation.
 Texts you only step past are not kept.

@@ -28,6 +28,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - **The three choices of how much help you get are the same size**, with the word at the same height in all three.
 - **A whole word in かな practice says that it is a word**, where the letters あいうえお stood above it whatever the word was.
 - **The logo is clearer at small sizes**, in the tab of the browser and in the task bar of Windows and macOS.
+- **Ukiwa speaks of any Japanese on your screen,** and not only of games. Manga, sites, videos and other programs could always be read; now the app and its installers say so.
 
 ### Fixed
 

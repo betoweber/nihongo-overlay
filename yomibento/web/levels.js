@@ -5,7 +5,7 @@ import { el, ja, msg, t } from "./common.js";
 const LEVELS = [
   ["beginner", "はじめて", msg("I’m starting out"), msg("You learn the letters first"), true, true],
   ["intermediate", "かなは読める", msg("I can read kana"), msg("Only kanji get a reading"), true, false],
-  ["advanced", "クリックだけ", msg("Only when I click"), msg("The game stays clean"), false, false],
+  ["advanced", "クリックだけ", msg("Only when I click"), msg("The screen stays clean"), false, false],
 ];
 
 export function levelChoice(current, pick) {

@@ -794,7 +794,7 @@ pub fn App.press(mut a: App, act: Act) needs { Host } {
             if a.stage.take_keys(a.listens == .Desktop && (std.sys.Env.var("WAYLAND_DISPLAY") ?? "").len() > 0, a.x, a.y) { a.listen_until = std.sys.Clock.now() + 15 * SECOND }
             else {
                 a.view.listening = .None
-                a.view.problem = "Another program holds the keyboard. Try again with the game closed."
+                a.view.problem = "Another program holds the keyboard. Try again with it closed."
             }
             a.draw()
         }

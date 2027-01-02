@@ -98,7 +98,7 @@ def appimage(folder, out):
                                    'exec "$here/yomibento/python/bin/python3" -B "$here/yomibento/packaging/appimage.py" "$@"\n')
     (folder / "AppRun").chmod(0o755)
     (folder / "yomibento.desktop").write_text("[Desktop Entry]\nType=Application\nName=Ukiwa\nExec=yomibento\nIcon=yomibento\n"
-                                              "Comment=Read Japanese in games\nCategories=Education;\n")
+                                              "Comment=Read the Japanese on your screen\nCategories=Education;\n")
     shutil.copyfile(HERE / "icon.png", folder / "yomibento.png")
     (folder / ".DirIcon").symlink_to("yomibento.png")
     runtime, squash = DIST / "runtime", DIST / "app.squashfs"

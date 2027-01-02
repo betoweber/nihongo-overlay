@@ -14,7 +14,7 @@ const PAGES = [["practice", "練習", msg("Practice"), practice], ["words", "言
   ["kana", "かな", msg("Kana"), kana], ["lines", "台詞", msg("Lines"), lines], ["settings", "設定", msg("Settings"), settings]];
 // Opened by the overlay, or from a line; not in the menu.
 const REPORT = ["report", "報告", msg("Report a problem"), report];
-const NAME = "Ukiwa Study", KANA = "うきわ", TAGLINE = msg("Read your games. Keep the words.");
+const NAME = "Ukiwa Study", KANA = "うきわ", TAGLINE = msg("Read anything in Japanese. Keep the words.");
 // The product's logo, where it presents itself.
 const logo = () => el("img", { class: "logo", src: "ukiwa.svg", alt: "" });
 const main = $("#main"), nav = $("#nav");

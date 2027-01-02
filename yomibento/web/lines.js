@@ -166,8 +166,8 @@ export default async function lines(box, app) {
     count.textContent = total ? plural(total, "{n} line", "{n} lines") + " · " + t("the translations are automatic") : "";
     reconcile(list, loaded, row);
     if (!total) list.replaceChildren(el("li", { class: "empty nothing" }, art("lines-empty"), el("p", {}, kept ? t("No lines match.")
-      : app.state.hosted ? t("Lines you read in games on your computer show up here.")
-        : app.state.overlay ? t("Lines you read in a game with the overlay show up here.") : t("This page keeps the lines read with Ukiwa, which is not installed on this computer."))));
+      : app.state.hosted ? t("Lines you read on your computer show up here.")
+        : app.state.overlay ? t("Lines you read with the overlay show up here.") : t("This page keeps the lines read with Ukiwa, which is not installed on this computer."))));
   }
   async function load(fresh) {
     if (loading && !fresh) return;

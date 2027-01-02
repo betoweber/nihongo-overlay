@@ -201,7 +201,7 @@ priv fn exact(english: str) -> str {
         "The reader could not be started." => "Não foi possível iniciar o leitor.",
         "The reader stopped unexpectedly. Press the shortcut to try again." => "O leitor parou de repente. Use o atalho para tentar de novo.",
         "The reader took too long. Press the shortcut to try again." => "O leitor demorou demais. Use o atalho para tentar de novo.",
-        "Another program holds the keyboard. Try again with the game closed." => "Outro programa está prendendo o teclado. Tente de novo com o jogo fechado.",
+        "Another program holds the keyboard. Try again with it closed." => "Outro programa está prendendo o teclado. Feche-o e tente de novo.",
         "The text could not be copied." => "Não foi possível copiar o texto.",
         "Could not save: the line was not added to the inbox. Is the disk full?" => "Não foi possível salvar: a frase não foi para a caixa de entrada. O disco está cheio?",
         "Could not save: the word was not added to the inbox. Is the disk full?" => "Não foi possível salvar: a palavra não foi para a caixa de entrada. O disco está cheio?",

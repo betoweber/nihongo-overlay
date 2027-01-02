@@ -1,0 +1,204 @@
+/// Running text, as web pages, books and long messages have it: read a sentence at a time and not a line at a time, so that
+/// a piece starts with a whole word and is small enough for the strip. The lines of a game's box stay as they are.
+namespace yomibento.reader
+
+/// How much is running text, in letters: as much as no box of up to three lines holds, less in more lines, and less still
+/// in lines longer than those of a game.
+priv const MUCH: u64 = 90
+priv const LONG: u64 = 60
+priv const SOME: u64 = 45
+priv const WIDE: u64 = 33
+/// The most letters of a piece, which are about two rows of the strip, and the fewest.
+priv const PIECE: u64 = 42
+priv const TINY: u64 = 8
+
+/// A letter of the text, and where it is: its line, and from where to where in it, in half letters.
+@derive(Copy)
+priv struct Spot { line: u64, from: u64, to: u64 }
+
+/// One sentence or so, and the part of each line that it takes.
+pub struct Sentence { pub text: str, pub parts: Vec<Rect> }
+
+/// How long a line is, in half letters: Latin ones are half as wide.
+priv fn halves(line: str) -> u64 {
+    let n: u64 = 0
+    for c: u32 in line.chars() { n += if c < 0x2E80 { 1 } else { 2 } }
+    n
+}
+
+priv fn closes(c: u32) -> bool { c == '」' || c == '』' || c == '）' || c == ')' || c == '"' || c == '”' || c == '】' }
+priv fn stops(c: u32) -> bool { c == '。' || c == '！' || c == '？' || c == '!' || c == '?' || c == '…' || c == '．' }
+priv fn latin(c: u32) -> bool { (c >= '0' && c <= '9') || (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') }
+
+/// Where a line starts and ends the way it is written, and how thick it is.
+priv fn ends_of(r: Rect, down: bool) -> (i64, i64, i64) { if down { (r.top, r.bottom, r.right - r.left) } else { (r.left, r.right, r.bottom - r.top) } }
+
+/// Whether the line goes on to where the others do, so that the next one goes on with it. Two letters may
+/// be missing, for a comma or a small letter cannot start a line.
+priv fn full(r: Rect, most: i64, down: bool) -> bool {
+    let (_, to, thick) = ends_of(r, down)
+    (most - to) * 2 < thick * 5
+}
+
+priv fn farthest(places: [Rect], down: bool) -> i64 {
+    let most = ends_of(places[0], down).1
+    for p in places { most = std.num.max(most, ends_of(p, down).1) }
+    most
+}
+
+/// Where each paragraph begins: further in, or after a line that had room left, as a heading has.
+priv fn paragraphs(lines: [str], places: [Rect], down: bool) -> Vec<u64> {
+    let most = farthest(places, down)
+    let least = ends_of(places[0], down).0
+    for p in places { least = std.num.min(least, ends_of(p, down).0) }
+    let out: Vec<u64> = [0]
+    for i in 1..lines.len {
+        let (from, _, thick) = ends_of(places[i], down)
+        let left = most - ends_of(places[i - 1], down).1
+        if (from - least) * 3 > thick * 2 || left > thick * 6 || ends(lines[i - 1]) && left > thick * 2 { out.push(i) }
+    }
+    move out
+}
+
+/// Whether there is running text in these lines: much of it, and broken where the room ends.
+pub fn is_running(lines: [str], places: [Rect]) -> bool {
+    let down = upright(places[0])
+    let most = farthest(places, down)
+    let starts = paragraphs(lines, places, down)
+    if runs(lines, places, 0, lines.len, most, down) { return true }
+    for k in 0..starts.len() { if runs(lines, places, starts[k], if k + 1 < starts.len() { starts[k + 1] } else { lines.len }, most, down) { return true } }
+    false
+}
+
+priv fn runs(lines: [str], places: [Rect], from: u64, to: u64, most: i64, down: bool) -> bool {
+    let (all, longest): (u64, u64) = (0, 0)
+    for i in from..to { all += halves(lines[i]); longest = std.num.max(longest, halves(lines[i])) }
+    if all <= (if longest > WIDE * 2 { SOME } else if to - from <= AT_ONCE { MUCH } else { LONG }) * 2 { return false }
+    if to - from == 1 { return true }
+    let (broken, whole): (u64, u64) = (0, 0)
+    for i in from..to - 1 {
+        if full(places[i], most, down) { broken += 1 } else if !ends(lines[i]) { whole += 1 }
+    }
+    broken > whole * 3
+}
+
+/// The pieces of running text, in the order they are read.
+pub fn sentences(lines: [str], places: [Rect]) -> Vec<Sentence> {
+    let down = upright(places[0])
+    let starts = paragraphs(lines, places, down)
+    let out: Vec<Sentence> = []
+    let letters: Vec<u32> = []
+    let spots: Vec<Spot> = []
+    for i in 0..lines.len {
+        if i > 0 && starts.contains(i) {
+            add_pieces(mut out, letters, spots, lines, places, down)
+            letters = []
+            spots = []
+        }
+        let at: u64 = 0
+        for c: u32 in lines[i].chars() {
+            let wide: u64 = if c < 0x2E80 { 1 } else { 2 }
+            if at == 0 && !letters.is_empty() && latin(c) && latin(letters[letters.len() - 1]) { letters.push(0x20); spots.push(spots[spots.len() - 1]) }
+            letters.push(c)
+            spots.push(Spot { line: i, from: at, to: at + wide })
+            at += wide
+        }
+    }
+    add_pieces(mut out, letters, spots, lines, places, down)
+    move out
+}
+
+priv fn kind_changes(a: u32, b: u32) -> bool {
+    soft(a) && !soft(b) && !closes(b) && b != '、' && b != '。' && b != 'ー' && !stops(b)
+}
+
+/// Cuts one paragraph.
+priv fn add_pieces(mut out: Vec<Sentence>, letters: Vec<u32>, spots: Vec<Spot>, lines: [str], places: [Rect], down: bool) {
+    if letters.is_empty() { return }
+    // After each sentence. One in quotes is part of the sentence around it.
+    let cuts: Vec<u64> = []
+    let deep: i64 = 0
+    for i in 0..letters.len() {
+        let c = letters[i]
+        if c == '「' || c == '『' || c == '（' || c == '(' { deep += 1 }
+        if c == '」' || c == '』' || c == '）' || c == ')' { deep = std.num.max(deep - 1, 0) }
+        let more = i + 1 < letters.len() && (stops(letters[i + 1]) || closes(letters[i + 1]))
+        if stops(c) && deep == 0 && !more || closes(c) && deep == 0 && i > 0 && stops(letters[i - 1]) && !(i + 1 < letters.len() && soft(letters[i + 1])) { cuts.push(i + 1) }
+    }
+    if cuts.is_empty() || cuts[cuts.len() - 1] != letters.len() { cuts.push(letters.len()) }
+    // One that is too long after a comma, and else before a word that starts with a kanji.
+    let all: Vec<u64> = []
+    let from: u64 = 0
+    for cut in cuts {
+        while cut - from > PIECE {
+            let at = best_cut(letters, from, cut)
+            if at == from { break }
+            all.push(at)
+            from = at
+        }
+        all.push(cut)
+        from = cut
+    }
+    // Tiny ones stay with the next, or the last with the one before it.
+    from = 0
+    let start: u64 = 0
+    for i in 0..all.len() {
+        let next = if i + 1 < all.len() { all[i + 1] } else { all[i] }
+        let tiny = all[i] - start < TINY || next - all[i] < TINY
+        if i + 1 < all.len() && tiny && next - start <= PIECE { continue }
+        out.push(piece(letters, spots, start, all[i], lines, places, down))
+        start = all[i]
+    }
+}
+
+/// A hiragana. After a quote one goes on with the sentence: 「はい。」と言った.
+priv fn soft(c: u32) -> bool { c >= 0x3041 && c <= 0x309F }
+
+/// What a word of its own follows: 村を｜出発し, 者を｜救助する.
+priv fn joins(c: u32) -> bool { c == 'を' || c == 'は' || c == 'が' || c == 'に' || c == 'で' || c == 'と' || c == 'も' || c == 'へ' || c == 'て' }
+
+priv fn best_cut(letters: Vec<u32>, from: u64, to: u64) -> u64 {
+    // Rather near the middle of what is left, when two pieces are enough.
+    let want = if to - from <= PIECE * 2 { (to - from) / 2 } else { PIECE * 3 / 4 }
+    let (best, worst) = (from, PIECE * 9)
+    let deep: i64 = 0
+    for i in from + 1..std.num.min(from + PIECE + 1, to - TINY) {
+        let c = letters[i - 1]
+        if c == '「' || c == '『' || c == '（' || c == '(' { deep += 1 }
+        if (c == '」' || c == '』' || c == '）' || c == ')') && deep > 0 { deep -= 1 }
+        if i < from + TINY || deep > 0 { continue }
+        let comma = c == '、' || c == '，'
+        if !comma && !kind_changes(c, letters[i]) { continue }
+        let away = (if i - from > want { i - from - want } else { want - (i - from) }) + if comma { 0 } else if joins(c) { PIECE } else { PIECE * 2 }
+        if away < worst { worst = away; best = i }
+    }
+    best
+}
+
+priv fn piece(letters: Vec<u32>, spots: Vec<Spot>, from: u64, to: u64, lines: [str], places: [Rect], down: bool) -> Sentence {
+    let text = ""
+    for i in from..to { std.text.push_scalar(mut text, letters[i]) }
+    let parts: Vec<Rect> = []
+    let i = from
+    while i < to {
+        let last = i
+        while last + 1 < to && spots[last + 1].line == spots[i].line { last += 1 }
+        let p = places[spots[i].line]
+        let (start, end, _) = ends_of(p, down)
+        let all = std.num.max(halves(lines[spots[i].line]), 1).to_i64()
+        let a = start + (end - start) * spots[i].from.to_i64() / all
+        let b = start + (end - start) * spots[last].to.to_i64() / all
+        parts.push(if down { Rect { top: a, bottom: b, ..p } } else { Rect { left: a, right: b, ..p } })
+        i = last + 1
+    }
+    Sentence { text: text.trim().clone(), parts }
+}
+
+/// Whether the mouse is on one of these, or close enough to it.
+pub fn under(parts: [Rect], x: i64, y: i64) -> bool {
+    for p in parts {
+        let near = std.num.min(p.right - p.left, p.bottom - p.top) * 2 / 5
+        if x >= p.left - near && x < p.right + near && y >= p.top - near && y < p.bottom + near { return true }
+    }
+    false
+}

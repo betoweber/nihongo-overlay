@@ -321,8 +321,13 @@ int64_t yomibento_shell_front(char *out, size_t size) {
         }
         if (list) CFRelease(list);
         NSString *name = app.executableURL.path ?: @"";
-        return put(out, size, [NSString stringWithFormat:@"%d\t%@\t%d\t%@\t%d %d %d %d\t%@", app.processIdentifier, name_of(on), covers, name,
-                         (int)(at.origin.x * 10000), (int)(at.origin.y * 10000), (int)(at.size.width * 10000), (int)(at.size.height * 10000), app.localizedName ?: @""].UTF8String);
+        CGRect whole = CGDisplayBounds(display_of(on));
+        CGEventRef now = CGEventCreate(NULL);
+        CGPoint p = now ? CGEventGetLocation(now) : CGPointMake(whole.origin.x - 1, whole.origin.y - 1);
+        if (now) CFRelease(now);
+        return put(out, size, [NSString stringWithFormat:@"%d\t%@\t%d\t%@\t%d %d %d %d %d %d\t%@", app.processIdentifier, name_of(on), covers, name,
+                         (int)(at.origin.x * 10000), (int)(at.origin.y * 10000), (int)(at.size.width * 10000), (int)(at.size.height * 10000),
+                         (int)floor((p.x - whole.origin.x) / whole.size.width * 10000), (int)floor((p.y - whole.origin.y) / whole.size.height * 10000), app.localizedName ?: @""].UTF8String);
     }
 }
 

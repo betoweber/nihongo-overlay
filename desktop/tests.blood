@@ -86,9 +86,10 @@ test "the session kind" {
 }
 
 test "what KWin reports" {
-    let d = parse_report("screen\tDP-1\t-1920\t0\t1920\t1080\t1.5\t0\nscreen\teDP-1\t0\t0\t1280\t800\t1\t1\nwindow\t77\t1\t-1920\t0\t1920\t1080\t0\tsteam_app_1\tA Game\t0\t0")?
+    let d = parse_report("mouse\t-12\t400\nscreen\tDP-1\t-1920\t0\t1920\t1080\t1.5\t0\nscreen\teDP-1\t0\t0\t1280\t800\t1\t1\nwindow\t77\t1\t-1920\t0\t1920\t1080\t0\tsteam_app_1\tA Game\t0\t0")?
     assert d.monitors.len() == 2
     assert d.monitors[0].x == -1920
+    assert d.mouse is .Some(m) && m.0 == -12 && m.1 == 400
     assert d.window.is_some()
     if d.window is .Some(w) {
         assert w.pid == 77 && w.fullscreen && w.covers && !w.shell

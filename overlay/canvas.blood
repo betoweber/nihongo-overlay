@@ -207,6 +207,56 @@ pub fn marker(width: i64, height: i64, scale: f64, colors: Colors) -> Canvas {
     move c
 }
 
+/// What is read of running text, line by line: a light tint and a line under it, with a thin edge that is seen on dark pages
+/// and light ones. Nothing stands between two letters. `parts` are places on the canvas and `lead` the room between the
+/// lines; columns have the line on their right.
+pub fn underlines(width: i64, height: i64, parts: [Area], lead: i64, scale: f64, colors: Colors) -> Canvas {
+    let c = Canvas.new(std.num.max(width, 0).to_u64(), std.num.max(height, 0).to_u64())
+    let light = colors.on_mark == 0xFFFFFF
+    let tint: u32 = if light { 38 } else { 50 }
+    let edge: u32 = if light { 215 } else { 180 }
+    let (pad, air, bar, thin) = under_lines(lead, scale)
+    let r = std.num.max((3.0 * scale + 0.5).to_i64(), 2)
+    let upright = false
+    let longest: i32 = 0
+    for p in parts { if std.num.max(p.w, p.h) > longest { longest = std.num.max(p.w, p.h); upright = p.h > p.w } }
+    for p in parts {
+        let (x, y, w, h) = (p.x.to_i64(), p.y.to_i64(), p.w.to_i64(), p.h.to_i64())
+        if upright {
+            // Round only on the side away from the line.
+            c.round(x - pad, y, std.num.min(r * 2, pad + w + air), h, r, colors.mark, tint)
+            c.clear(x - pad + r, y, r, h)
+            c.round(x - pad + r, y, pad + w + air - r, h, 0, colors.mark, tint)
+            c.round(x + w + air, y, bar, h, 0, colors.mark, 255)
+            c.round(x + w + air + bar, y, thin, h, 0, colors.on_mark, edge)
+            continue
+        }
+        c.round(x, y - pad, w, std.num.min(r * 2, pad + h + air), r, colors.mark, tint)
+        c.clear(x, y - pad + r, w, r)
+        c.round(x, y - pad + r, w, pad + h + air - r, 0, colors.mark, tint)
+        c.round(x, y + h + air, w, bar, 0, colors.mark, 255)
+        c.round(x, y + h + air + bar, w, thin, 0, colors.on_mark, edge)
+    }
+    move c
+}
+
+/// How far the tint goes over the letters, how far under them the line is, and how thick it and its edge are: less where
+/// the lines stand close, so that none reaches the next one.
+pub fn under_lines(lead: i64, scale: f64) -> (i64, i64, i64, i64) {
+    let bar = std.num.max((2.0 * scale + 0.5).to_i64(), 2)
+    let thin = std.num.max((scale + 0.5).to_i64(), 1)
+    let free = std.num.max(lead - bar - thin, 0)
+    let air = std.num.min(bar, free)
+    (std.num.min(bar, (free - air) / 2), air, bar, thin)
+}
+
+/// Makes a part of it empty again.
+priv fn Canvas.clear(mut c: Canvas, x: i64, y: i64, w: i64, h: i64) {
+    for j in std.num.max(y, 0)..std.num.min(y + h, c.height.to_i64()) {
+        for i in std.num.max(x, 0)..std.num.min(x + w, c.width.to_i64()) { c.pixels[j.to_u64() * c.width + i.to_u64()] = 0 }
+    }
+}
+
 /// A straight stroke with round ends, for the small icons.
 pub fn Canvas.stroke(mut c: Canvas, x0: i64, y0: i64, x1: i64, y1: i64, width: i64, color: u32) {
     let pad = width

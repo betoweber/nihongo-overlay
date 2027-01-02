@@ -66,7 +66,7 @@ test "lines of one box of dialogue join, and dialogue comes before menus" {
     assert found[0].text == "きょうは　いい天気だから、\n散歩に行きましょう。"
     // The box around both lines of the dialogue, as x, y, width, height.
     assert blocks_event(1, found.view_of()).contains(r#""boxes":[[300,100,600,84]"#)
-    assert blocks_event(2, blocks([]).view_of()) == r#"{"id":2,"event":"blocks","blocks":[],"boxes":[],"lines":[]}"#
+    assert blocks_event(2, blocks([]).view_of()) == r#"{"id":2,"event":"blocks","blocks":[],"boxes":[],"lines":[],"next":[],"parts":[],"columns":[]}"#
 }
 
 test "every screen is seen as large as one of 1920x1080" {
@@ -392,4 +392,39 @@ test "only what is in the window to read is read" {
     let under = Rect { left: 500, top: 690, right: 900, bottom: 730 }
     assert is_in(inside, all.part()) && is_in(beside, all.part())
     assert is_in(inside, some.part()) && !is_in(beside, some.part()) && !is_in(under, some.part())
+}
+
+test "running text comes a sentence at a time, the one under the mouse first" {
+    let page: Vec<Seen> = [
+        Seen { text: "目次", at: at(40, 40, 50, 24) },
+        Seen { text: "浮き輪の危険性", at: at(300, 60, 170, 24) },
+        Seen { text: "子供用の浮き輪は、あくまでも玩具である。本来は浮き輪がなくても溺れない水深でのみ使う", at: at(300, 100, 1000, 24) },
+        Seen { text: "ものであるが、このルールを守らないことに起因する水の事故が発生し続けている。泳げない", at: at(300, 128, 1000, 24) },
+        Seen { text: "幼児だけで遊ばせることは、危険が高い。", at: at(300, 156, 460, 24) },
+    ]
+    // On the second line, near its middle.
+    let found = blocks_at(page.clone(), .Some((800, 140)))
+    assert found[0].text == "このルールを守らないことに起因する水の事故が発生し続けている。"
+    assert found[0].around.top == 128 && found[0].around.bottom == 152 && found[0].around.left > 400
+    let .Some(next) = found[0].next else { assert false; return }
+    assert found[next].text == "泳げない幼児だけで遊ばせることは、危険が高い。" && found[next].next.is_none()
+    // It goes over the end of a line.
+    assert found[next].lines.len() == 1 && found[next].around.top == 128 && found[next].around.bottom == 180
+    for f in found {
+        let letters: u64 = 0
+        for _: u32 in f.text.chars() { letters += 1 }
+        assert letters <= 42
+    }
+    // Without a mouse on it, it begins where it begins.
+    assert blocks(move page)[0].text == "浮き輪の危険性"
+}
+
+test "the box of a game is no running text" {
+    let box: Vec<Seen> = [
+        Seen { text: "勇者よ、よくぞここまで来てくれた。", at: at(300, 800, 700, 40) },
+        Seen { text: "この村を魔王の手から救ってくれないか。", at: at(300, 850, 760, 40) },
+        Seen { text: "礼なら いくらでもするぞ。", at: at(300, 900, 480, 40) },
+    ]
+    let found = blocks_at(move box, .Some((500, 870)))
+    assert found.len() == 1 && found[0].lines.len() == 3 && found[0].next.is_none()
 }

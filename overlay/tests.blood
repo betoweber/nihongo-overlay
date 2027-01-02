@@ -74,6 +74,9 @@ test "what stands with a word follows the reading setting" {
     assert a3.is_empty()
     let (a4, b4) = readings(v, word("を", "o"))
     assert a4.is_empty() && b4.is_empty()
+    // A kanji that nobody knows how to read is not its own romaji.
+    v.prefs.reading = "romaji"
+    assert readings(v, word("浮", "浮")).1.is_empty()
 }
 
 test "text wraps at spaces and between Japanese characters, never before a full stop" {
@@ -816,6 +819,48 @@ test "the marker is a frame in the theme's mark colour with a light tint, and no
     assert marker(0, -5, 1.0, theme_of("milk").colors).pixels.is_empty()
 }
 
+test "running text is underlined line by line, and nothing stands between two letters or on the next line" {
+    for t in themes() {
+        let (pad, air, bar, thin) = under_lines(10, 1.0)
+        assert pad == 2 && air == 2 && bar == 2 && thin == 1
+        let c = underlines(120, 60, [Area { x: 50, y: 5, w: 60, h: 16 }, Area { x: 5, y: 31, w: 40, h: 16 }], 10, 1.0, t.colors)
+        // The tint over the letters, with round corners above; the line and its edge; and then nothing.
+        assert c.pixels[12 * 120 + 80] >> 24 > 20 && c.pixels[12 * 120 + 80] >> 24 < 60 && c.pixels[3 * 120 + 50] >> 24 < c.pixels[3 * 120 + 80] >> 24
+        assert c.pixels[23 * 120 + 50] == 0xFF000000 | t.colors.mark && c.pixels[24 * 120 + 109] == 0xFF000000 | t.colors.mark && c.pixels[25 * 120 + 80] >> 24 > 150
+        assert c.pixels[26 * 120 + 80] == 0 && c.pixels[12 * 120 + 49] == 0 && c.pixels[23 * 120 + 110] == 0 && c.pixels[20 * 120 + 20] == 0
+        assert c.pixels[49 * 120 + 20] == 0xFF000000 | t.colors.mark && c.pixels[40 * 120 + 46] == 0
+    }
+    // Lines that stand close: as much as there is between them, down to the line alone.
+    let (pad, air, _, _) = under_lines(3, 1.0)
+    assert pad == 0 && air == 0
+    let a = Area { x: 0, y: 0, w: 100, h: 20 }
+    assert between_lines([a], [a, Area { x: 50, y: 26, w: 100, h: 20 }], 10) == 6
+    assert between_lines([a], [a, Area { x: 500, y: 21, w: 100, h: 20 }], 10) == 10
+}
+
+fn cell(text: str, opens: bool, clings: bool) -> Cell { Cell { word: 0, text: text.clone(), above: "", below: "", width: 10, gap: 0, tile: false, opens, clings } }
+
+test "over other writing nothing shows through the strip" {
+    let sheet = Area { x: 100, y: 100, w: 600, h: 150 }
+    let line = [Area { x: 50, y: 60 + 30 * i, w: 400, h: 20 } for i in 0i32..8]
+    assert on_writing(sheet, line.view_of()) && !on_writing(sheet, line.view_of()[0..3])
+    // Beside it, or only its first letter under it.
+    assert !on_writing(sheet, [Area { x: 690, y: 110 + 20 * i, w: 300, h: 16 } for i in 0i32..6].view_of())
+    let v = View.new()
+    assert v.sheet(false) == ground_of(v.prefs.ground, false)
+    v.solid = .Some(true)
+    assert v.sheet(false) == 255 && v.sheet(true) == 255
+    // Another picture is looked at anew.
+    if parse_reply(r#"{"id":1,"event":"blocks","blocks":["一。"],"boxes":[[10,100,300,20]]}"#) is .Some(r) { let _ = v.apply(r) }
+    assert v.solid.is_none()
+}
+
+test "a bracket stays with what is in it where the rows break" {
+    let all: Vec<Cell> = [cell("救命", false, false), cell("浮", false, false), cell("環", false, false), cell("(", true, false), cell("きゅう", false, false), cell(")", false, true), cell("。", false, true), cell("か", false, false)]
+    assert row_end(all, 0, 40) == 3 && row_end(all, 3, 40) == 7 && row_end(all, 3, 30) == 6
+    assert row_end(all, 0, 5) == 1 && row_end(all, 0, 400) == 8
+}
+
 fn crossed(a: Hit, b: Hit) -> bool { a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h }
 
 test "on a narrow portrait screen nothing to click lies on anything else" {
@@ -1116,6 +1161,36 @@ test "a line more or less of the text is read, down to what stands under it" {
     assert short.act(.Down) is .Analyze(second) && second == "三\n四"
 }
 
+test "running text grows by a sentence, wherever its lines break" {
+    let v = View.new()
+    v.start()
+    if parse_reply(r#"{"id":1,"event":"blocks","blocks":["二。","一。","見出し","三。"],"boxes":[[10,100,300,50],[10,100,300,20],[10,40,90,20],[10,130,90,20]],"lines":[[[10,100,300,50]],[[10,100,300,20]],[[10,40,90,20]],[[10,130,90,20]]],"next":[3,0,-1,-1],"parts":[[[10,100,300,20],[10,130,200,20]],[[10,100,300,20]],[],[[210,130,90,20]]],"columns":[[10,100,300,50],[10,100,300,50],[],[10,100,300,50]]}"#) is .Some(r) { let _ = v.apply(r) }
+    assert v.strokes().len() == 2 && v.column()[3] == 50
+    // The one under the mouse came first, and is the third on the screen.
+    assert v.text() == "二。" && v.place() == (2, 4) && v.flows(0) && v.reach().len() == 2
+    assert v.act(.More) is .Analyze(more) && more == "二。三。"
+    assert v.found()[3] == 50 && v.act(.More) is .Redraw
+    // Each line of it has its mark, and the counter names both parts.
+    assert v.strokes().len() == 3 && v.strokes()[2][0] == 210
+    provide { FreeType, Native, std.Unsafe } {
+        let fonts = Fonts.fake()
+        let named = false
+        for i in layout(v, mut fonts, 1.0, 1400, .Some(true)).bar { if i is .Text { text, .. } && text == "3–4/4" { named = true } }
+        assert named
+    }
+    assert v.act(.Less) is .Analyze(one) && one == "二。"
+    assert v.act(.Up) is .Analyze(before) && before == "一。"
+    assert v.reach().len() == 3
+    // A heading is no sentence of it.
+    assert v.act(.Up) is .Analyze(head) && head == "見出し"
+    assert !v.flows(2) && v.reach().len() == 1 && v.strokes().is_empty() && v.column().is_empty()
+    provide { FreeType, Native, std.Unsafe } {
+        let fonts = Fonts.fake()
+        v.block = 0
+        assert offers(layout(v, mut fonts, 1.0, 1400, .Some(true)).bar_hits, .More)
+    }
+}
+
 test "the name of who speaks is not covered either" {
     let v = View.new()
     if parse_reply(r#"{"id":1,"event":"blocks","blocks":["勇者よ、この村を\n救ってくれないか。","村長","目標"],"boxes":[[450,900,840,110],[470,816,90,34],[40,40,90,34]]}"#) is .Some(r) { let _ = v.apply(r) }
@@ -1353,6 +1428,10 @@ test "only the loudspeaker that was pressed moves its waves" {
 
 test "a window's part of the picture is what is inside its monitor" {
     let .Some(f) = front_from("4120\tDISPLAY1\t0\tx.exe\t2500 -100 5000 5100\tX") else { assert false; return }
+    assert f.mouse.is_none()
+    // The mouse comes with it, when it is on the same monitor.
+    assert front_from("4120\tDISPLAY1\t0\tx.exe\t0 0 10000 10000 5000 250\tX") is .Some(on) && on.part.len() == 4 && on.mouse is .Some(m) && m.0 == 5000 && m.1 == 250
+    assert front_from("4120\tDISPLAY1\t0\tx.exe\t0 0 10000 10000 -20 250\tX") is .Some(off) && off.mouse.is_none()
     let p = pixels_of(f.part.view_of(), 1920, 1080)
     assert p[0] == 480 && p[1] == 0 && p[2] == 960 && p[3] == 540
     // Nowhere, or not told: all of it.

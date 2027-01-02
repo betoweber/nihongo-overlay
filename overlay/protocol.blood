@@ -69,6 +69,12 @@ pub struct Reply {
     pub boxes: Vec<Vec<i64>> = []
     /// The same of each line of each block.
     pub lines: Vec<Vec<Vec<i64>>> = []
+    /// Of each sentence of running text, the number of the one after it; less than 0 for none.
+    pub next: Vec<i64> = []
+    /// What each of these takes of the lines on the screen, and where all of the text is that it belongs to; empty for
+    /// what is not running text.
+    pub parts: Vec<Vec<Vec<i64>>> = []
+    pub columns: Vec<Vec<i64>> = []
     pub line: Option<Line>
     pub text: str = ""
     pub message: str = ""
@@ -90,6 +96,9 @@ pub struct ReadRequest {
     pub top: i64 = 0
     pub wide: i64 = 0
     pub tall: i64 = 0
+    /// Where the mouse is on the picture, or less than 0.
+    pub mouse_x: i64 = -1
+    pub mouse_y: i64 = -1
     /// Read only this where it is on the picture.
     pub only: str = ""
     pub translate: bool

@@ -1,7 +1,7 @@
 namespace yomibento.desktop
 
-/// What the KWin script tells us, one tab-separated line a monitor, one a panel, one for the window and, when asked, one for each that is open.
-pub struct Desk { pub monitors: Vec<Monitor>, pub window: Option<Window>, pub bars: Vec<Area> = [], pub open: Vec<Open> = [] }
+/// What the KWin script tells us, one tab-separated line a monitor, one a panel, one for the mouse, one for the window and, when asked, one for each that is open.
+pub struct Desk { pub monitors: Vec<Monitor>, pub window: Option<Window>, pub bars: Vec<Area> = [], pub open: Vec<Open> = [], pub mouse: Option<(i32, i32)> = .None }
 
 pub fn parse_report(text: str) -> Desk fails { Unavailable } {
     let bad = "KWin answered something unexpected."
@@ -9,6 +9,7 @@ pub fn parse_report(text: str) -> Desk fails { Unavailable } {
     let window: Option<Window> = .None
     let bars: Vec<Area> = []
     let open: Vec<Open> = []
+    let mouse: Option<(i32, i32)> = .None
     try {
         for line in text.split("\n") {
             let f = line.split("\t")
@@ -19,6 +20,8 @@ pub fn parse_report(text: str) -> Desk fails { Unavailable } {
                 })
             } else if f.len() == 5 && f[0] == "bar" {
                 bars.push(Area { x: whole(f[1])?, y: whole(f[2])?, width: whole(f[3])?, height: whole(f[4])? })
+            } else if f.len() == 3 && f[0] == "mouse" {
+                mouse = .Some((whole(f[1])?, whole(f[2])?))
             } else if f.len() == 4 && f[0] == "open" {
                 open.push(Open { pid: std.num.max(whole(f[1])?, 0).to_u32(), class: f[2].clone(), title: f[3].clone() })
             } else if f.len() == 12 && f[0] == "window" {
@@ -38,7 +41,7 @@ pub fn parse_report(text: str) -> Desk fails { Unavailable } {
         std.Overflow { .. } => fail unavailable(bad)
     }
     if monitors.is_empty() { fail unavailable(bad) }
-    Desk { monitors: move monitors, window: move window, bars: move bars, open: move open }
+    Desk { monitors: move monitors, window: move window, bars: move bars, open: move open, mouse }
 }
 
 priv fn whole(s: str) -> i32 fails { std.Malformed, std.Overflow } {

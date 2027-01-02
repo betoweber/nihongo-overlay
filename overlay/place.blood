@@ -132,6 +132,54 @@ pub fn down_the_screen(boxes: [Vec<i64>]) -> Vec<u64> {
     move order
 }
 
+/// The same with the sentences of running text one after the other, where the first of them stands. `next` is as in `Reply`.
+pub fn in_reading_order(order: [u64], next: Vec<i64>) -> Vec<u64> {
+    if next.len() != order.len { return [i for i in order] }
+    let out: Vec<u64> = []
+    for i in order {
+        if next.contains(i.to_i64()) { continue }
+        let at = i.to_i64()
+        while at >= 0 && at < next.len().to_i64() && out.len() < next.len() {
+            out.push(at.to_u64())
+            at = next[at.to_u64()]
+        }
+    }
+    move out
+}
+
+/// Whether there is so much writing behind a sheet that its letters are in the way: three lines or more, of those that the
+/// reader found. One line or two are a name or a button, and what else is there is worth seeing.
+pub fn on_writing(sheet: Area, lines: [Area]) -> bool {
+    let n: u64 = 0
+    for l in lines {
+        let across = std.num.min(l.x + l.w, sheet.x + sheet.w) - std.num.max(l.x, sheet.x)
+        let down = std.num.min(l.y + l.h, sheet.y + sheet.h) - std.num.max(l.y, sheet.y)
+        if across > l.h * 2 && down * 2 > l.h { n += 1 }
+    }
+    n >= 3
+}
+
+/// How much room there is between the lines of running text, for a mark under them: from any of `parts` to the nearest of
+/// `others` above or below it; `usual` where there is none near.
+pub fn between_lines(parts: [Area], others: [Area], usual: i32) -> i32 {
+    let out = usual
+    for p in parts {
+        let upright = p.h > p.w * 3 / 2
+        for o in others {
+            if upright {
+                if o.y >= p.y + p.h || p.y >= o.y + o.h { continue }
+                if o.x >= p.x + p.w / 2 { out = std.num.min(out, std.num.max(o.x - p.x - p.w, 0)) }
+                if o.x + o.w <= p.x + p.w / 2 { out = std.num.min(out, std.num.max(p.x - o.x - o.w, 0)) }
+                continue
+            }
+            if o.x >= p.x + p.w || p.x >= o.x + o.w { continue }
+            if o.y >= p.y + p.h / 2 { out = std.num.min(out, std.num.max(o.y - p.y - p.h, 0)) }
+            if o.y + o.h <= p.y + p.h / 2 { out = std.num.min(out, std.num.max(p.y - o.y - o.h, 0)) }
+        }
+    }
+    out
+}
+
 /// The worker's `[x, y, width, height]`, in pixels of the picture, as a place on the monitor. The
 /// two differ in size when the desktop scales X programs itself.
 pub fn on_screen(found: [i64], width: u64, height: u64, monitor: Area) -> Option<Area> {

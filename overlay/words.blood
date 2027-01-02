@@ -205,6 +205,8 @@ priv fn exact(english: str) -> str {
         "Read again  読み直す" => "Ler de novo  読み直す",
         "Listen  読み上げ" => "Ouvir  読み上げ",
         "Copy  コピー" => "Copiar  コピー",
+        "A part less  短く" => "Um trecho a menos  短く",
+        "A part more  続きも" => "Um trecho a mais  続きも",
         "A line less  行を減らす" => "Uma linha a menos  行を減らす",
         "A line more  行を増やす" => "Uma linha a mais  行を増やす",
         "Text before  前の文" => "Texto anterior  前の文",

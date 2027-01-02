@@ -1,7 +1,7 @@
 #!/bin/sh
 # Installs Ukiwa on Linux, for you alone and without an administrator's password:
 #
-#   curl -fsSL https://betoweber.github.io/ukiwa/install.sh | sh
+#   curl -fsSL https://ukiwa.app/install.sh | sh
 #
 # Run it again to update. What comes after `sh -s --` changes what it does:
 #   --no-translation   leaves out the automatic translation (1 GB to download, 270 MB kept)
@@ -49,9 +49,9 @@ ask() {
 
 main() {
     set -eu
-    page=https://github.com/betoweber/yomibento
+    page=https://github.com/betoweber/ukiwa
     from=${UKIWA_FROM:-$page/releases/latest/download}
-    app=${YOMIBENTO_DATA:-${XDG_DATA_HOME:-$HOME/.local/share}/yomibento}/app
+    app=${UKIWA_DATA:-${YOMIBENTO_DATA:-${XDG_DATA_HOME:-$HOME/.local/share}/yomibento}}/app
     file=Ukiwa-x86_64.AppImage portuguese='' without=''
     case "${LC_ALL:-${LC_MESSAGES:-${LANG:-}}}" in pt*) portuguese=yes ;; esac
     suitable

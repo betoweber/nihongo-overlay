@@ -6,7 +6,7 @@ namespace ukiwa.desktop
 priv const PORTAL: str = "org.freedesktop.portal.Desktop"
 priv const PORTAL_PATH: str = "/org/freedesktop/portal/desktop"
 /// The name of our `.desktop` file, under which the desktop files our permission.
-priv const APP: str = "yomibento"
+priv const APP: str = "yomibento" // the menu entry's name: ukiwa/before.py
 
 /// What came of asking for a picture: the file with it, a no, or nobody to ask.
 priv enum Asked { Got(str), Refused, Missing }

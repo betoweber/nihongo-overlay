@@ -372,5 +372,5 @@ pub fn scale_for(dpi: u64, height: i32) -> f64 {
 
 /// The names of the pictures of the screen, ours and `ukiwa.desktop`'s.
 pub fn picture_of_ours(name: str) -> bool {
-    name.starts_with("ukiwa-") && (name.ends_with(".rgba") || name.ends_with(".bmp") || name.ends_with(".shot"))
+    (name.starts_with("ukiwa-") || name.starts_with("yomibento-")) && (name.ends_with(".rgba") || name.ends_with(".bmp") || name.ends_with(".shot"))
 }

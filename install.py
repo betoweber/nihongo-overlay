@@ -27,7 +27,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import models  # noqa: E402  (standard library only)
-from ukiwa import config, startup  # noqa: E402  (this too)
+from ukiwa import before, config, startup  # noqa: E402  (this too)
 
 DATA = config.DATA
 VENV = DATA / "venv"
@@ -40,14 +40,18 @@ DICTIONARY = "https://github.com/scriptin/jmdict-simplified/releases/download/" 
 COMMAND = Path.home() / ".local/bin/ukiwa-study"
 OVERLAY_LINK = Path.home() / ".local/bin/ukiwa"
 OVERLAY = config.OVERLAY
+# What these were until 0.3.0. Who has them keeps them, as links: see ukiwa/before.py.
+OVERLAY_BEFORE = OVERLAY.with_name(OVERLAY.name.replace("ukiwa", "yomibento"))
+COMMANDS_BEFORE = {COMMAND.with_name("yomibento-study"): COMMAND, OVERLAY_LINK.with_name("yomibento"): OVERLAY}
 MAC_APP = Path.home() / "Applications/Ukiwa.app"
-BEFORE = "Yomibento"  # the name until 0.3.0. The files, folders and keys nobody reads still have it
+BEFORE = "Yomibento"  # the name until 0.2.3, which some places keep: see ukiwa/before.py
 MAC_APP_BEFORE = MAC_APP.with_name(f"{BEFORE}.app")
 # The name of the release's file, and what is in it.
 PACKED, OVERLAY_PARTS = {
     "win32": ("ukiwa-windows-x86_64.zip", ["ukiwa.exe", "ukiwa_ct2.dll"]),
     "darwin": ("ukiwa-macos-arm64.tar.gz", ["Ukiwa.app"]),
 }.get(sys.platform, ("ukiwa-linux-x86_64.tar.gz", ["ukiwa", "libukiwa_ct2.so"]))
+PARTS_BEFORE = [name.replace("ukiwa", "yomibento") for name in OVERLAY_PARTS if sys.platform != "darwin"]
 RELEASE = "https://github.com/betoweber/ukiwa/releases/latest/download/" + PACKED
 APPS = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local/share") / "applications"
 # Its name was icon.svg until 0.3.0. That one came out wrong in KDE, which may still have it in memory.
@@ -82,6 +86,7 @@ def packages():
     # So that `python -m ukiwa` works from any folder: the overlay has Study say words that way.
     places = subprocess.run([PYTHON, "-c", "import sysconfig; print(sysconfig.get_path('purelib'))"], check=True, capture_output=True, text=True).stdout.strip()
     (Path(places) / "ukiwa.pth").write_text(f"{HERE}\n", "utf-8")
+    (Path(places) / "yomibento.pth").unlink(missing_ok=True)
 
 
 def data():
@@ -115,18 +120,17 @@ def our_entry(path):
         text = path.read_text("utf-8")
     except (OSError, ValueError):
         return False
-    return "X-Ukiwa=1" in text or f"Exec={COMMAND} " in text
+    return any(mark in text for mark in before.MARKS) or "Exec=%s " % COMMAND.with_name("yomibento-study") in text
 
 
-def our_command():
+def our_command(path):
+    """Study's is a small script; the overlay's, and those of before, are links."""
+    if path.is_symlink():
+        return Path(os.readlink(path)) in (COMMAND, OVERLAY, OVERLAY_BEFORE)
     try:
-        return "-m ukiwa " in COMMAND.read_text("utf-8")
+        return bool(re.search(r"-m (ukiwa|yomibento) ", path.read_text("utf-8")))
     except (OSError, ValueError):
         return False
-
-
-def our_link():
-    return OVERLAY_LINK.is_symlink() and Path(os.readlink(OVERLAY_LINK)) == OVERLAY
 
 
 def our_app(app):
@@ -156,10 +160,9 @@ def remove_launchers():
         for name in ENTRIES:
             if our_entry(APPS / f"{name}.desktop"):
                 (APPS / f"{name}.desktop").unlink()
-        if our_command():
-            COMMAND.unlink()
-        if our_link():
-            OVERLAY_LINK.unlink()
+        for path in (COMMAND, OVERLAY_LINK, *COMMANDS_BEFORE):
+            if our_command(path):
+                path.unlink()
 
 
 def stop_starting():
@@ -247,7 +250,7 @@ def download_overlay(folder):
 
 
 def quit_overlay():
-    for program in {OVERLAY, MAC_APP_BEFORE / "Contents/MacOS" / OVERLAY.name}:
+    for program in {OVERLAY, OVERLAY_BEFORE, MAC_APP_BEFORE / "Contents/MacOS" / OVERLAY_BEFORE.name}:
         if program.is_file():
             subprocess.run([program, "quit"], check=False, timeout=30)
             time.sleep(1)
@@ -259,6 +262,18 @@ def remove_app_before():
         MAC_APP_BEFORE.unlink()
     elif our_app(MAC_APP_BEFORE):
         shutil.rmtree(MAC_APP_BEFORE)
+
+
+def overlay_before():
+    """The program under its name until 0.3.0. That version starts it after it installed this one, and so may a key of a desktop."""
+    if sys.platform != "win32" and os.path.lexists(OVERLAY_BEFORE):
+        link = OVERLAY_BEFORE.with_name("link.part")
+        link.unlink(missing_ok=True)
+        link.symlink_to(OVERLAY.name)
+        link.replace(OVERLAY_BEFORE)
+    for name in PARTS_BEFORE:
+        if not (OVERLAY.with_name(name)).is_symlink():
+            OVERLAY.with_name(name).unlink(missing_ok=True)
 
 
 def install_program(source):
@@ -285,6 +300,7 @@ def install_program(source):
         shutil.copyfile(source / name, part)
         part.chmod(0o755)
         part.replace(OVERLAY.with_name(name))  # on Linux a running overlay keeps the old one
+    overlay_before()
     if sys.platform == "win32":
         models.visual_c(OVERLAY.parent)
 
@@ -305,6 +321,7 @@ def install_overlay(translation):
 
 def launchers():
     shortcuts = [(verb, title, plasma_key(verb, key)) for verb, title, key in SHORTCUTS]
+    commands_before = [path for path in COMMANDS_BEFORE if our_command(path)]
     remove_launchers()
     if sys.platform == "win32":
         script = ("$s=(New-Object -ComObject WScript.Shell).CreateShortcut($env:N_LINK);$s.TargetPath=$env:N_PROGRAM;"
@@ -334,7 +351,7 @@ def launchers():
         folder.mkdir(parents=True, exist_ok=True)
     command = COMMAND
     if os.path.lexists(COMMAND):  # someone else's
-        command = VENV / "yomibento-study"
+        command = VENV / "ukiwa-study"
     command.write_text(starter, "utf-8")
     command.chmod(0o755)
     entries = [("yomibento-study", "Ukiwa Study", f'"{command}" study', "Comment=Your Japanese words and practice\nCategories=Education;\n")]
@@ -353,13 +370,16 @@ def launchers():
         message = "Open \"Ukiwa Study\" or \"Ukiwa\" from the application menu."
         if (config.gnome() and not gnome_shortcuts(True)) or (os.environ.get("WAYLAND_DISPLAY") and not config.gnome() and not config.plasma()):
             message += "\nGive two keys to these commands in your desktop's keyboard settings: \"ukiwa read\" and \"ukiwa toggle\"."
+    for path in commands_before:
+        if os.path.lexists(COMMANDS_BEFORE[path]):
+            path.symlink_to(COMMANDS_BEFORE[path])
     for name, title, run, more in entries:
         entry = APPS / f"{name}.desktop"
         if os.path.lexists(entry):  # still there after remove_launchers: not ours
             print("Left alone, it is not ours:", entry)
             continue
         entry.write_text(f"[Desktop Entry]\nType=Application\nName={title}\nExec={run}\nIcon={ICON}\n"
-                         f"X-Ukiwa=1\n{more}", "utf-8")
+                         f"{before.MARKS[0]}\n{more}", "utf-8")
     refresh_menu()
     return message
 
@@ -383,7 +403,7 @@ def remove(downloads=True):
     if (VENV / "pyvenv.cfg").exists():
         shutil.rmtree(VENV)
     # Programs and downloads, by name: everything else in the folder is yours.
-    for name in OVERLAY_PARTS:
+    for name in (*OVERLAY_PARTS, *PARTS_BEFORE):
         (DATA / "bin" / name).unlink(missing_ok=True)
     if not downloads:
         return print("Removed. The downloads, your words and your settings are still in", DATA)

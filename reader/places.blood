@@ -17,12 +17,13 @@ priv fn set(name: str) -> Option<str> needs { std.sys.Env } {
 /// `$UKIWA_DATA`, else the data folder that ukiwa/config.py uses.
 pub fn data_dir() -> str needs { std.sys.Env } {
     if set("UKIWA_DATA") is .Some(d) { return d.clone() }
+    if set("YOMIBENTO_DATA") is .Some(d) { return d.clone() }
     let os = std.os.target_os()
     let home = set("HOME") ?? ""
     let base: str = if os == 2u8 { set("LOCALAPPDATA") ?? "$home/AppData/Local" }
         else if os == 1u8 { "$home/Library/Application Support" }
         else { set("XDG_DATA_HOME") ?? "$home/.local/share" }
-    "$base/yomibento"
+    "$base/yomibento" // its first name, see ukiwa/before.py
 }
 
 pub fn Places.find() -> Places needs { std.sys.Env } {

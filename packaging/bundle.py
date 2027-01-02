@@ -76,7 +76,8 @@ def fill(folder):
                  "packaging/appimage.py", "packaging/homebrew.sh", "packaging/icon.png", "third_party/jisho/core/tools/pack_ipadic.py"):
         (folder / name).parent.mkdir(parents=True, exist_ok=True)
         shutil.copy(ROOT / name, folder / name)
-    shutil.copytree(ROOT / "ukiwa", folder / "ukiwa", ignore=shutil.ignore_patterns("__pycache__"))
+    for name in ("ukiwa", "yomibento"):  # the second only starts the first (ukiwa/before.py)
+        shutil.copytree(ROOT / name, folder / name, ignore=shutil.ignore_patterns("__pycache__"))
     notices = ("NOTICES.md", "shots/NOTICE.md", "shots/LICENSE", "jisho/LICENSE", "jisho/LICENSE-APACHE-2.0.txt")
     (folder / "NOTICES").write_text("\n".join((ROOT / "third_party" / name).read_text("utf-8") for name in notices), "utf-8")
     (folder / "dist").mkdir()
@@ -97,7 +98,7 @@ def appimage(folder, out):
     (folder / "AppRun").write_text('#!/bin/sh\nunset PYTHONHOME PYTHONPATH\nhere=$(dirname "$(readlink -f "$0")")\n'
                                    'exec "$here/ukiwa/python/bin/python3" -B "$here/ukiwa/packaging/appimage.py" "$@"\n')
     (folder / "AppRun").chmod(0o755)
-    (folder / "yomibento.desktop").write_text("[Desktop Entry]\nType=Application\nName=Ukiwa\nExec=ukiwa\nIcon=ukiwa\n"
+    (folder / "ukiwa.desktop").write_text("[Desktop Entry]\nType=Application\nName=Ukiwa\nExec=ukiwa\nIcon=ukiwa\n"
                                               "Comment=Read the Japanese on your screen\nCategories=Education;\n")
     shutil.copyfile(HERE / "icon.png", folder / "ukiwa.png")
     (folder / ".DirIcon").symlink_to("ukiwa.png")
@@ -117,7 +118,8 @@ def setup(folder, out):
 
 
 def archive(folder, out):
-    subprocess.run(["tar", "-czf", out, "-C", folder, "ukiwa"], check=True, env=os.environ | {"COPYFILE_DISABLE": "1"})
+    (folder / "ukiwa").rename(folder / "yomibento")  # where the published cask looks for it
+    subprocess.run(["tar", "-czf", out, "-C", folder, "yomibento"], check=True, env=os.environ | {"COPYFILE_DISABLE": "1"})
 
 
 def main():

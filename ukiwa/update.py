@@ -105,7 +105,7 @@ class Updates:
 
     def watch(self):
         """Asks when Study opens and once a day, unless the settings say not to."""
-        for folder in Path(tempfile.gettempdir()).glob(TEMPORARY + "*"):
+        for folder in [f for name in (TEMPORARY, "yomibento-update-") for f in Path(tempfile.gettempdir()).glob(name + "*")]:
             try:
                 if folder.stat().st_mtime < time.time() - 60 * 60:
                     shutil.rmtree(folder, ignore_errors=True)

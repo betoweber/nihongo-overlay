@@ -11,7 +11,7 @@ import sys
 import time
 from pathlib import Path
 
-from . import config
+from . import before, config
 
 WAIT = config.DATA / "shortcut.wait"
 INTRO = config.DATA / "intro.wait"
@@ -80,7 +80,7 @@ def set_study(on):
                 f"<key>ProgramArguments</key><array><string>/usr/bin/open</string><string>{app}</string></array></dict></plist>\n", "utf-8")
         else:
             _entry().parent.mkdir(parents=True, exist_ok=True)
-            _entry().write_text(f'[Desktop Entry]\nType=Application\nName={NAME}\nExec="{sys.executable}" -m ukiwa study\nX-Ukiwa=1\n', "utf-8")
+            _entry().write_text(f'[Desktop Entry]\nType=Application\nName={NAME}\nExec="{sys.executable}" -m ukiwa study\n{before.MARKS[0]}\n', "utf-8")
     except OSError as error:
         print("startup:", repr(error), flush=True)
     return study() == on
@@ -101,17 +101,35 @@ def _windows(on):
 
 
 def renew():
-    """After an update from before 0.3.0: what starts with the computer gets today's name, and on macOS today's place."""
+    """After an update from before 0.3.1: what starts with the computer gets today's names and places."""
     mac = sys.platform == "darwin"
     if sys.platform == "win32":
-        return
+        return _renew_windows()
     for path in (_entry(), _entry().with_name("io.github.betoweber.yomibento.plist" if mac else "yomibento.desktop")):
         try:
             text = path.read_text("utf-8")
-            new = text.replace("Applications/Yomibento", "Applications/Ukiwa") if mac else re.sub("^Name=Yomibento", "Name=Ukiwa", text, flags=re.M)
-            if new != text and (mac or "X-Ukiwa=1" in text):
+            new = (text.replace("Applications/Yomibento", "Applications/Ukiwa") if mac else
+                   _renewed(re.sub("^Name=Yomibento", "Name=Ukiwa", text, flags=re.M)).replace(before.MARKS[1], before.MARKS[0]))
+            if new != text and (mac or any(mark in text for mark in before.MARKS)):
                 path.write_text(new, "utf-8")
         except (OSError, ValueError):
+            pass
+
+
+def _renewed(command):
+    """What was started until 0.3.0, by today's names."""
+    return re.sub(r"([\\/]bin[\\/])yomibento(?=(\.exe)?\" background)", r"\1ukiwa", command).replace(" -m yomibento study", " -m ukiwa study")
+
+
+def _renew_windows():
+    import winreg
+    for name in (VALUE, "Yomibento"):  # Study's and the overlay's (overlay/native/shell_win.c)
+        try:
+            with winreg.OpenKey(winreg.HKEY_CURRENT_USER, RUN, 0, winreg.KEY_QUERY_VALUE | winreg.KEY_SET_VALUE) as run:
+                was = winreg.QueryValueEx(run, name)[0]
+                if _renewed(was) != was:
+                    winreg.SetValueEx(run, name, 0, winreg.REG_SZ, _renewed(was))
+        except OSError:
             pass
 
 

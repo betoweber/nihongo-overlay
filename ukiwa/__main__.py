@@ -15,7 +15,7 @@ import threading
 import time
 from pathlib import Path
 
-from . import config
+from . import before, config
 
 NAME = "Ukiwa Study"
 IDLE = int(os.environ.get("UKIWA_IDLE", "180"))  # seconds without a page before a server with no window of its own ends
@@ -135,7 +135,7 @@ def running():
     import json
     import urllib.request
     try:
-        request = urllib.request.Request(URL + "api/window", b"{}", {"X-Ukiwa": "1"})
+        request = urllib.request.Request(URL + "api/window", b"{}", before.HEADERS)
         with urllib.request.urlopen(request, timeout=10) as answer:
             shown = json.load(answer)["shown"]
     except (OSError, ValueError, KeyError):

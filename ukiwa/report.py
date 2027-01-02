@@ -15,14 +15,14 @@ import uuid
 import zlib
 from pathlib import Path
 
-from . import config, update
+from . import before, config, update
 
 # UKIWA_REPORTS is for the tests: another address, or "off".
 RECEIVER = os.environ.get("UKIWA_REPORTS") or "https://yomibento-reports.pages.dev/report"
 SYSTEM = {"linux": "Linux", "win32": "Windows", "darwin": "macOS"}.get(sys.platform, sys.platform)
 
 FILE = config.DATA / "report.json"
-PICTURE = re.compile(r"ukiwa-report-\d+\.rgba")
+PICTURE = re.compile(r"(?:ukiwa|yomibento)-report-\d+\.rgba")
 
 
 def png(rgba, width, height, part):
@@ -79,7 +79,7 @@ def send(told):
     """Passes on what the page shows. Gives the status: 201 when it arrived, 0 when nobody answered."""
     about = {name: str(told.get(name) or "") for name in ("kind", "japanese", "translation", "more", "picture")}
     body = json.dumps(about | {"version": update.VERSION, "system": SYSTEM}).encode()
-    request = urllib.request.Request(RECEIVER, body, {"Content-Type": "application/json", "X-Ukiwa": "1", "User-Agent": "ukiwa"})
+    request = urllib.request.Request(RECEIVER, body, {"Content-Type": "application/json", "User-Agent": "ukiwa"} | before.HEADERS)
     try:
         with urllib.request.urlopen(request, timeout=40, context=config.trust() if RECEIVER.startswith("https:") else None) as answer:
             return answer.status

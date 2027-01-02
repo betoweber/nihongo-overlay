@@ -13,6 +13,7 @@ if [ "$(uname -s)" = Darwin ]; then
     app="dist/Ukiwa.app"
     rm -rf "$app" && mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
     mv dist/ukiwa dist/libukiwa_ct2.dylib "$app/Contents/MacOS"
+    ln -s ukiwa "$app/Contents/MacOS/yomibento" # 0.3.0 starts it by that name once it has installed this one (ukiwa/before.py)
     cp overlay/native/Info.plist "$app/Contents"
     cp overlay/native/icon.icns "$app/Contents/Resources"
     # Without an Apple account. macOS ties the permission to see the screen to this exact build.

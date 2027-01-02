@@ -625,6 +625,7 @@ fi
         server = self.start()
         self.assertEqual(server.status("/api/state", Host="evil.example"), 401)
         self.assertEqual(server.status("/api/words", {"entry": 1}, **{"X-Ukiwa": "0"}), 403)
+        self.assertEqual(server.status("/api/words", {"entry": 1}, **{"X-Ukiwa": "0", "X-Yomibento": "1"}), 200)  # an app that is older than this copy
         for path in ("/api/capture", "/api/analyze", "/api/toggle", "/api/sync"):
             self.assertEqual(server.status(path, {}), 404, path)
         self.assertEqual(server.status("/../store.py"), 404)
@@ -1132,10 +1133,61 @@ class Name(unittest.TestCase):
             return {p.name: p.read_text("utf-8") for p in startup._entry().parent.iterdir()}
 
     def test_what_starts_with_the_computer_goes_on(self):
-        ours = "[Desktop Entry]\nType=Application\nName=Yomibento{}\nExec=\"/home/a/ukiwa\" background\nX-Ukiwa=1\nX-GNOME-Autostart-enabled=false\n"
-        self.assertEqual(self.renewed("linux", {"yomibento-study.desktop": ours.format(" Study"), "yomibento.desktop": ours.format(""), "other.desktop": "Name=Yomibento\n"}),
-                         {"yomibento-study.desktop": ours.format(" Study").replace("Name=Yomibento", "Name=Ukiwa"),
-                          "yomibento.desktop": ours.format("").replace("Name=Yomibento", "Name=Ukiwa"), "other.desktop": "Name=Yomibento\n"})
+        entry = "[Desktop Entry]\nType=Application\nName={}\nExec=\"/home/a/yomibento/{}\nX-{}=1\nX-GNOME-Autostart-enabled=false\n"
+        study, overlay = "venv/bin/python\" -m {} study", "bin/{}\" background"
+        other = "Name=Yomibento\nExec=\"/opt/bin/yomibento\" background\n"
+        now = {"yomibento-study.desktop": entry.format("Ukiwa Study", study.format("ukiwa"), "Ukiwa"),
+               "yomibento.desktop": entry.format("Ukiwa", overlay.format("ukiwa"), "Ukiwa"), "other.desktop": other}
+        for name in ("Yomibento", "Ukiwa"):  # 0.2.3 and 0.3.0
+            self.assertEqual(self.renewed("linux", {
+                "yomibento-study.desktop": entry.format(f"{name} Study", study.format("yomibento"), "Yomibento"),
+                "yomibento.desktop": entry.format(name, overlay.format("yomibento"), "Yomibento"), "other.desktop": other}), now)
+        self.assertEqual(startup._renewed(r'"C:\Users\a\AppData\Local\yomibento\bin\yomibento.exe" background'),
+                         r'"C:\Users\a\AppData\Local\yomibento\bin\ukiwa.exe" background')
+
+    @unittest.skipIf(sys.platform == "win32", "links")
+    def test_the_commands_of_before_go_on_as_links(self):
+        home, data = self.folder / "home", self.folder / "yomibento"
+        study, strip = home / ".local/bin/ukiwa-study", home / ".local/bin/ukiwa"
+        places = {"DATA": data, "VENV": data / "venv", "COMMAND": study, "OVERLAY_LINK": strip, "OVERLAY": data / "bin/ukiwa", "APPS": home / "apps",
+                  "OVERLAY_BEFORE": data / "bin/yomibento", "OVERLAY_PARTS": ["ukiwa", "libukiwa_ct2.so"], "PARTS_BEFORE": ["yomibento", "libyomibento_ct2.so"],
+                  "COMMANDS_BEFORE": {study.with_name("yomibento-study"): study, strip.with_name("yomibento"): data / "bin/ukiwa"}}
+        for folder in (data / "bin", study.parent, self.folder / "new"):
+            folder.mkdir(parents=True)
+        for name in places["OVERLAY_PARTS"]:
+            (self.folder / "new" / name).write_text("new")
+        with mock.patch.multiple(install, **places), mock.patch.object(sys, "platform", "linux"), \
+                mock.patch.object(config, "plasma", return_value=False), mock.patch.object(config, "gnome", return_value=False):
+            def names():
+                return sorted(p.name for p in study.parent.iterdir()), sorted(p.name for p in (data / "bin").iterdir())
+            install.install_program(self.folder / "new")
+            install.launchers()
+            self.assertEqual(names(), (["ukiwa", "ukiwa-study"], ["libukiwa_ct2.so", "ukiwa"]))
+            install.remove_launchers()
+            # What 0.3.0 had.
+            for name in places["PARTS_BEFORE"]:
+                (data / "bin" / name).write_text("old")
+            study.with_name("yomibento-study").write_text(f"#!/bin/sh\ncd \"{install.HERE}\" && exec python -m yomibento \"$@\"\n")
+            strip.with_name("yomibento").symlink_to(data / "bin/yomibento")
+            for _ in range(2):  # again with each update
+                install.install_program(self.folder / "new")
+                install.launchers()
+                self.assertEqual(names(), (["ukiwa", "ukiwa-study", "yomibento", "yomibento-study"], ["libukiwa_ct2.so", "ukiwa", "yomibento"]))
+                self.assertEqual((data / "bin/yomibento").read_text(), "new")
+                self.assertEqual(strip.with_name("yomibento").read_text(), "new")
+                self.assertIn(" -m ukiwa ", study.with_name("yomibento-study").read_text())
+            install.remove_launchers()
+            self.assertEqual(names()[0], [])
+            study.with_name("yomibento-study").write_text("somebody else's")
+            install.launchers()
+            self.assertEqual(study.with_name("yomibento-study").read_text(), "somebody else's")
+
+    def test_the_first_name_starts_it_with_the_variables_of_before(self):
+        code = "import yomibento.__main__, ukiwa.config as c, os; print(c.PORT, c.DATA, os.environ['UKIWA_PROGRAM'] == '', [n for n in os.environ if 'YOMI' in n])"
+        env = {k: v for k, v in os.environ.items() if not k.startswith("UKIWA_")} | {
+            "YOMIBENTO_PORT": "8123", "YOMIBENTO_DATA": str(self.folder), "YOMIBENTO_PASSWORD": "", "YOMIBENTO_PROGRAM": "", "UKIWA_PROGRAM": "/data/program"}
+        said = subprocess.run([sys.executable, "-c", code], cwd=ROOT, env=env, check=True, capture_output=True, text=True).stdout.strip()
+        self.assertEqual(said, f"8123 {self.folder} True []")
 
     def test_what_starts_with_the_mac_goes_on(self):
         plist = "<string>io.github.betoweber.yomibento</string><string>/usr/bin/open</string><string>/Users/a/Applications/{}.app</string>"

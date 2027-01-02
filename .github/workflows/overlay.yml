@@ -65,6 +65,9 @@ jobs:
       - name: From 0.2.3, when it had another name, to this one
         if: matrix.system != 'macos'
         run: python tests/package.py --from 0.2.3
+      - name: From 0.3.0, when the programs still had that name, to this one
+        if: matrix.system != 'macos'
+        run: python tests/package.py --from 0.3.0
       - name: Install
         if: matrix.system != 'windows'
         run: python install.py

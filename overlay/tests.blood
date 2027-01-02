@@ -324,7 +324,7 @@ test "a failed save takes the mark back, and a new line drops the warning" {
 }
 
 test "only our pictures are cleared at start" {
-    assert picture_of_ours("ukiwa-3.rgba") && picture_of_ours("ukiwa-812.bmp")
+    assert picture_of_ours("ukiwa-3.rgba") && picture_of_ours("yomibento-3.rgba") && picture_of_ours("ukiwa-812.bmp")
     assert !picture_of_ours("yomibento.sock") && !picture_of_ours("other.rgba")
 }
 

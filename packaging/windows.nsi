@@ -10,7 +10,7 @@ SetCompressor /SOLID lzma
 !include x64.nsh
 Name "Ukiwa"
 OutFile "${OUT}"
-; The folder and the key keep the first name, so that an update replaces what was there.
+; The folder and the key keep the first name, so that an update replaces what was there (ukiwa/before.py).
 InstallDir "$LOCALAPPDATA\Programs\Yomibento"
 ShowInstDetails show
 ShowUninstDetails show
@@ -49,7 +49,9 @@ LangString OpenStudy ${LANG_PORTUGUESEBR} "Abrir o Ukiwa Study"
 
 ; Only what runs from our folders: a program that runs cannot be replaced.
 !macro STOP
-  nsExec::Exec '"$LOCALAPPDATA\yomibento\bin\yomibento.exe" quit'
+  nsExec::Exec '"$LOCALAPPDATA\yomibento\bin\ukiwa.exe" quit'
+  Pop $0
+  nsExec::Exec '"$LOCALAPPDATA\yomibento\bin\yomibento.exe" quit' ; its name until 0.3.0
   Pop $0
   ; This installer is a 32-bit program and so is the PowerShell it gets, whose Get-Process has no paths for 64-bit programs.
   nsExec::Exec `powershell -NoProfile -Command "Get-CimInstance Win32_Process | Where-Object { $$_.ExecutablePath -like '$INSTDIR\*' -or $$_.ExecutablePath -like '$LOCALAPPDATA\yomibento\*' } | ForEach-Object { Stop-Process -Force -Id $$_.ProcessId -ErrorAction SilentlyContinue }"`

@@ -11,7 +11,7 @@ RUN python -m ukiwa.dictionary dict/jmdict.json dict/kanjidic.json /build/dictio
 FROM docker.io/library/python:3.13-slim AS voice
 WORKDIR /build
 COPY models.py .
-COPY ukiwa/__init__.py ukiwa/config.py ukiwa/
+COPY ukiwa/__init__.py ukiwa/before.py ukiwa/config.py ukiwa/
 RUN UKIWA_DATA=/voice python models.py speech
 
 FROM docker.io/library/python:3.13-slim

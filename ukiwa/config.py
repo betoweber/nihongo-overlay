@@ -8,10 +8,12 @@ import threading
 import time
 from pathlib import Path
 
+from . import before  # noqa: F401  (first: it reads the variables)
+
 _BASE = {"win32": Path(os.environ.get("LOCALAPPDATA", Path.home() / "AppData/Local")),
          "darwin": Path.home() / "Library/Application Support"}.get(
              sys.platform, Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local/share"))
-DATA = Path(os.environ.get("UKIWA_DATA") or _BASE / "yomibento")
+DATA = Path(os.environ.get("UKIWA_DATA") or _BASE / "yomibento")  # its first name: before.py
 DICTIONARY = Path(os.environ.get("UKIWA_DICTIONARY", DATA / "dictionary.sqlite"))
 # Where the pronunciation voice is: beside the data, or inside the server's image.
 VOICE = Path(os.environ.get("UKIWA_VOICE") or DATA)

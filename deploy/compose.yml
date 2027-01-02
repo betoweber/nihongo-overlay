@@ -1,11 +1,12 @@
 # UKIWA_PASSWORD goes in deploy/.env (at least 12 characters). Put an HTTPS proxy in front, or use the tunnel below.
 services:
-  yomibento:
+  yomibento: # its first name: another one would leave the old container with the port (ukiwa/before.py)
     build: { context: .., dockerfile: deploy/Dockerfile }
     restart: unless-stopped
     ports: ["127.0.0.1:8777:8777"]
     environment:
-      UKIWA_PASSWORD: ${UKIWA_PASSWORD:?set it in deploy/.env}
+      UKIWA_PASSWORD: ${UKIWA_PASSWORD:-}
+      YOMIBENTO_PASSWORD: ${YOMIBENTO_PASSWORD:-} # what a deploy/.env from before 0.3.1 has
     volumes: ["study:/data"]
   # Only with `--profile cloudflare`: a way in through Cloudflare, with no open port (deploy/cloudflare/README.md).
   tunnel:

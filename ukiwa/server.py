@@ -101,7 +101,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from socketserver import TCPServer
 from urllib.parse import parse_qs, unquote, urlparse
 
-from . import config, convert, dictionary, lines, online, report, speech, startup, update
+from . import before, config, convert, dictionary, lines, online, report, speech, startup, update
 from .kana import from_romaji, has_kanji, hiragana, romaji
 from .store import Store
 
@@ -481,7 +481,7 @@ class Handler(BaseHTTPRequestHandler):
                     self.close_connection = True
                     raise Problem(413, "Too large.")
                 raw = self.rfile.read(length)
-                if self.headers.get("X-Ukiwa") != "1":  # other sites cannot send this header
+                if not any(self.headers.get(name) == "1" for name in before.HEADERS):  # other sites cannot send this header
                     raise Problem(403, "Not allowed.")
                 body = json.loads(raw or b"{}")
                 if not isinstance(body, dict):

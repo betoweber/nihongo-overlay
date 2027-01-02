@@ -19,7 +19,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path[:0] = [str(ROOT), str(ROOT / "packaging")]
 import bundle  # noqa: E402
 import models  # noqa: E402
-from ukiwa import config, startup  # noqa: E402
+from ukiwa import before, config, startup  # noqa: E402
 
 DIST = ROOT / "dist"
 VENV = config.DATA / "venv"
@@ -109,8 +109,9 @@ def update(python, before=None, after=None):
     names = [packed.name, bundle.NAMES_BEFORE[packed.name]]
     releases = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Releases)
     threading.Thread(target=releases.serve_forever, daemon=True).start()
-    study = subprocess.Popen([python, "-m", "ukiwa", "serve"], cwd=config.DATA,
-                             env=os.environ | {"UKIWA_UPDATES": f"http://127.0.0.1:{releases.server_port}/latest"})
+    # Under the first name: every version so far has it. An update to this one goes on under the other (ukiwa/before.py).
+    study = subprocess.Popen([python, "-m", "yomibento", "serve"], cwd=config.DATA,
+                             env=os.environ | {"YOMIBENTO_UPDATES": f"http://127.0.0.1:{releases.server_port}/latest"})
     began, seen = 0, ""
     for _ in range(1200):
         try:
@@ -132,7 +133,7 @@ def update(python, before=None, after=None):
         time.sleep(0.25)
     else:
         if sys.platform == "win32":  # what it is waiting for
-            subprocess.run(["powershell", "-NoProfile", "-Command", "Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -match 'ukiwa|update' } | "
+            subprocess.run(["powershell", "-NoProfile", "-Command", "Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -match 'ukiwa|yomibento|update' } | "
                             "ForEach-Object { \"$($_.ProcessId) < $($_.ParentProcessId) $($_.CreationDate) $($_.CommandLine)\" }"], check=False, timeout=60)
         raise AssertionError(f"the update did not end: {seen}")
     print(f"ok     updated from its own page in {time.monotonic() - began:.0f} s")
@@ -144,7 +145,7 @@ def update(python, before=None, after=None):
 
 
 def api(path, body=None, method=None):
-    request = urllib.request.Request(f"http://127.0.0.1:{config.PORT}/api/{path}", body and json.dumps(body).encode(), {"X-Ukiwa": "1"}, method=method)
+    request = urllib.request.Request(f"http://127.0.0.1:{config.PORT}/api/{path}", body and json.dumps(body).encode(), before.HEADERS, method=method)
     with urllib.request.urlopen(request, timeout=30) as answer:
         return json.load(answer)
 
@@ -157,24 +158,46 @@ def menu():
     return {line[5:] for place in places for p in place.glob("yomibento*.desktop") for line in p.read_text("utf-8").split("\n") if line.startswith("Name=")}
 
 
+def begins():
+    """What starts with the computer, without the data folder, which keeps the first name."""
+    if sys.platform == "win32":
+        import winreg
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, startup.RUN) as run:
+            text = " ".join(winreg.QueryValueEx(run, name)[0] for name in ("Yomibento", "Yomibento Study"))
+    else:
+        text = " ".join((Path.home() / f".config/autostart/{name}.desktop").read_text("utf-8") for name in ("yomibento", "yomibento-study"))
+    return text.replace(str(config.DATA), "")
+
+
 def since(version):
     """Somebody who has used an older version lets it update itself: nothing of theirs is lost."""
-    name = bundle.NAMES_BEFORE[bundle.SYSTEM[sys.platform][4]]
-    installer = DIST / "before" / name
+    first_name = version.startswith("0.2.")
+    name = bundle.SYSTEM[sys.platform][4]
+    name = bundle.NAMES_BEFORE[name] if first_name else name
+    installer = DIST / "before" / version / name
     models.fetch(f"https://github.com/betoweber/ukiwa/releases/download/v{version}/{name}", installer)
     installer.chmod(0o755)
     install(installer)
     had = {}
 
+    def starts():
+        """Study and the overlay with the computer, which until 0.3.0 was said in another form."""
+        facts = api("computer")
+        return facts["study"], facts["overlay"] if isinstance(facts["overlay"], bool) else facts["overlay"]["startup"]
+
     def use():
         assert api("update")["version"] == version
-        found = api("search?q=%E5%8B%87%E8%80%85")[0]["id"]
-        api("words", {"entry": found, "sentence": "勇者よ、この村を救ってくれないか。"})
-        api("words", {"word": "浮き輪の村", "meaning": "a word of my own"})
+        if not api("words")["total"]:
+            found = api("search?q=%E5%8B%87%E8%80%85")[0]["id"]
+            api("words", {"entry": found, "sentence": "勇者よ、この村を救ってくれないか。"})
+            api("words", {"word": "浮き輪の村", "meaning": "a word of my own"})
         api("settings", {"theme": "tako", "level": "intermediate"}, "PATCH")
         assert api("computer", {"study": True, "overlay": True}, "PATCH")["done"]
-        had.update({path: api(path) for path in ("words", "settings", "computer")})
-        assert had["words"]["total"] == 2 and "Yomibento Study" in menu(), menu()
+        assert starts() == (True, True), api("computer")
+        had.update({path: api(path) for path in ("words", "settings")})
+        assert had["words"]["total"] == 2 and ("Yomibento Study" if first_name else "Ukiwa Study") in menu(), menu()
+        if sys.platform != "win32":  # somebody's own key may be on it
+            assert subprocess.run([config.DATA / "bin/yomibento", "close"], check=False).returncode == 1
 
     def look():
         assert api("update")["version"] == bundle.VERSION
@@ -182,8 +205,13 @@ def since(version):
             now = api(path)
             assert {k: now[k] for k in was} == was, (path, was, now)
         assert {"Ukiwa", "Ukiwa Study"} <= menu() and not any("Yomibento" in name for name in menu()), menu()
+        assert starts() == (True, True) and "yomibento" not in begins(), begins()
+        if sys.platform != "win32":
+            assert (config.DATA / "bin/yomibento").resolve() == config.OVERLAY.resolve()
+            assert subprocess.run([Path.home() / ".local/bin/yomibento", "close"], check=False).returncode == 1
         # As it was found, for the steps after this one.
-        api("computer", {"study": False, "overlay": False}, "PATCH")
+        for name in ("study", "startup"):
+            api("computer", {name: False}, "PATCH")
         api("settings", {"theme": "grape", "level": ""}, "PATCH")
 
     update(VENV / ("Scripts/python.exe" if os.name == "nt" else "bin/python"), use, look)

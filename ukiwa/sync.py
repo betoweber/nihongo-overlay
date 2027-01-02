@@ -7,14 +7,14 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-from . import config, update
+from . import before, config, update
 
 _lock = threading.Lock()
 
 
 def _call(url, password, body):
     request = urllib.request.Request(url.rstrip("/") + "/api/sync", json.dumps(body, ensure_ascii=False).encode(), {
-        "Content-Type": "application/json", "Authorization": "Basic " + base64.b64encode(f":{password}".encode()).decode(), "X-Ukiwa": "1", "User-Agent": "ukiwa"})
+        "Content-Type": "application/json", "Authorization": "Basic " + base64.b64encode(f":{password}".encode()).decode(), "User-Agent": "ukiwa"} | before.HEADERS)
     with urllib.request.urlopen(request, timeout=20, context=config.trust()) as answer:
         return json.load(answer)
 

@@ -170,7 +170,7 @@ pub fn Conn.window(c: Conn, title: str, x: i32, y: i32, w: u64, h: u64, common: 
     std.bytes.store_u64_le(mut attrs.items, 96, if alpha { c.argb_map } else { Xlib.default_colormap(c.d, c.screen) })
     let id = Xlib.create_window(c.d, c.root, x, y, w.to_u32(), h.to_u32(), 0, depth, 1, visual, 8 | 16 | 512 | 2048 | 8192, attrs.view_of())
     c.set_text(id, "_NET_WM_NAME", atom(c.d, "UTF8_STRING"), title)
-    c.set_text(id, "WM_CLASS", 31, "yomibento\0yomibento\0")
+    c.set_text(id, "WM_CLASS", 31, "yomibento\0yomibento\0") // the menu entry's name: ukiwa/before.py
     if common {
         // No frame, and no place among the open windows.
         let bare = std.bytes.Bytes.new()

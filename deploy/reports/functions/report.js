@@ -57,7 +57,7 @@ function quoted(text) {
 }
 
 export async function onRequestPost({ request, env }) {
-  if (request.headers.get("X-Ukiwa") !== "1") return answer(403, "Not allowed.");
+  if (request.headers.get("X-Ukiwa") !== "1" && request.headers.get("X-Yomibento") !== "1") return answer(403, "Not allowed.");
   if (!(Number(request.headers.get("Content-Length")) <= BYTES)) return answer(413, "Too large.");
   let told;
   try { told = await request.json(); } catch { return answer(400, "Not a report."); }

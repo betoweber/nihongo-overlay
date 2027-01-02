@@ -118,14 +118,24 @@ pub fn Canvas.copy_rows(mut c: Canvas, other: Canvas, at: i64) {
     for i in 0..other.pixels.len() { if start + i < c.pixels.len() { c.pixels[start + i] = other.pixels[i] } }
 }
 
-/// Puts another picture on this one, in place of what was there.
+/// Lays another picture over this one, which shows where that lets through.
+@overflow(wrap)
 pub fn Canvas.lay(mut c: Canvas, other: Canvas, x: i64, y: i64) {
     let left = x.to_u64()
     let top = y.to_u64()
     for row in 0..other.height {
         let from = row * other.width
         let to = (top + row) * c.width + left
-        for i in 0..other.width { c.pixels[to + i] = other.pixels[from + i] }
+        for i in 0..other.width {
+            let p = other.pixels[from + i]
+            let under = c.pixels[to + i]
+            if p == 0 { continue }
+            let keep = 255 - (p >> 24)
+            if under == 0 || keep == 0 { c.pixels[to + i] = p; continue }
+            let rb = (under & 0xFF00FF) * keep + 0x800080
+            let ag = (under >> 8 & 0xFF00FF) * keep + 0x800080
+            c.pixels[to + i] = p + (((rb + (rb >> 8 & 0xFF00FF)) >> 8 & 0xFF00FF) | (ag + (ag >> 8 & 0xFF00FF)) & 0xFF00FF00)
+        }
     }
 }
 

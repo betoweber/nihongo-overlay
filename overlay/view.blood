@@ -69,12 +69,14 @@ pub struct View {
     pub translates: bool = false
     /// The translation opened or closed for this text, whatever the settings say.
     pub turned: Option<bool>
-    /// The word under the mouse.
     /// The mark of the background's bar under the mouse, whether the mouse holds its knob, and whether the arrow keys move it.
     pub stop: Option<u64>
     pub held: bool = false
     pub keyed: bool = false
+    /// The word under the mouse.
     pub over: Option<u64>
+    /// The button under the mouse.
+    pub near: Option<Act>
     pub picked: Option<u64>
     pub page: u64 = 0
     /// Whether the card shows the kanji one by one.
@@ -100,7 +102,7 @@ pub struct View {
 }
 
 pub fn View.new() -> View {
-    View { line: .None, turned: .None, over: .None, stop: .None, picked: .None, listening: .None, sounding: .None, saved: Set.new(), known: Set.new() }
+    View { line: .None, turned: .None, over: .None, near: .None, stop: .None, picked: .None, listening: .None, sounding: .None, saved: Set.new(), known: Set.new() }
 }
 
 pub fn View.show_message(mut v: View, phase: Phase, message: str) {
@@ -314,6 +316,9 @@ pub fn View.can_translate(v: View) -> bool {
 
 /// Whether it is open.
 pub fn View.is_translated(v: View) -> bool { v.turned ?? (v.prefs.translation == "show") }
+
+/// Whether the mouse is over this button.
+pub fn View.is_near(v: View, act: Act) -> bool { v.near is .Some(a) && a == act }
 
 /// How many waves this loudspeaker has now.
 pub fn View.waves_of(v: View, act: Act) -> u64 { if v.sounding is .Some(s) && s == act { v.waves } else { 2 } }

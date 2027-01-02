@@ -19,16 +19,16 @@ pub struct App {
     /// How large things are on this monitor, and that times the size chosen in the settings.
     pub usual: f64 = 1.0
     pub scale: f64 = 1.0
+    /// How far what does not fit has been scrolled; `AT_WORDS` until somebody does.
     pub scroll: i64 = 0
     pub card_scroll: i64 = 0
     /// Where this reading's strip is anchored, once the game's text is known.
     pub spot: Option<Spot>
     /// The middle of a strip that was moved by hand.
     pub centre: Option<i32>
-    /// The edge that stays while the text changes, so that the buttons there do too: the right one when
-    /// stepping from text to text, the left one when lines are added or taken away.
-    pub right: Option<i32>
-    pub left: Option<i32>
+    /// Where on the desktop the buttons are that were pressed for more or fewer lines (`true`) or for another text: they
+    /// stay there while the text changes.
+    pub hold: Option<(bool, i32)>
     /// The corner of the text's sheet on the desktop.
     pub x: i32 = 0
     pub y: i32 = 0
@@ -83,6 +83,7 @@ pub struct App {
     pub said_at: u64 = 0
 }
 
+priv const AT_WORDS: i64 = -1
 priv const SECOND: u64 = 1_000_000_000
 priv const SAME_KEYS: str = "This is already the shortcut."
 priv const ANIM_NS: u64 = 160_000_000
@@ -161,6 +162,7 @@ pub fn App.draw(mut a: App) needs { Host } {
     if a.view.phase == .Failed { a.game.resume() }
     let was_shown = a.stage.is_shown()
     let before = a.y
+    let old = if a.board is .Some(b) { b.text.height.to_i32() } else { 0 }
     let margin = (24.0 * a.scale).to_i64()
     let widest = a.monitor.w.to_i64() - margin * 2
     let reading = !a.view.settings && (a.view.phase == .Shown || a.view.phase == .Reading)
@@ -189,7 +191,9 @@ pub fn App.draw(mut a: App) needs { Host } {
         room = s.room.to_i64()
     }
     let height = std.num.min(scene.height, room)
-    a.scroll = std.num.clamp(a.scroll, 0, scene.height - height)
+    let over = scene.height - height
+    if a.scroll >= 0 { a.scroll = std.num.min(a.scroll, over) }
+    let scroll = if a.scroll < 0 { std.num.clamp(scene.words - scene.part.from, 0, over) } else { a.scroll }
     let wide = scene.width.to_i32()
     // Over or under the middle of the text, or in the middle of the monitor.
     let middle = a.monitor.x + a.monitor.w / 2
@@ -197,8 +201,10 @@ pub fn App.draw(mut a: App) needs { Host } {
     let x = (a.centre ?? middle) - wide / 2
     if a.centre.is_none() { x = std.num.max(std.num.min(x, a.monitor.x + a.monitor.w - margin.to_i32() - wide), a.monitor.x + margin.to_i32()) }
     let gap = (APART.to_f64() * a.scale + 0.5).to_i32()
-    if reading && a.right is .Some(r) { x = r - wide }
-    if reading && a.left is .Some(l) { x = l }
+    if reading && a.hold is .Some(h) {
+        let at = if h.0 { scene.lines_at } else { scene.texts_at }
+        if at >= 0 { x = h.1 - at.to_i32() }
+    }
     let y = a.monitor.y + a.monitor.h - height.to_i32() - margin.to_i32()
     if reading || a.centre.is_some() {
         // Until the text's place is known, a small sign at the top, away from where text usually is.
@@ -219,10 +225,21 @@ pub fn App.draw(mut a: App) needs { Host } {
         a.card_scroll = std.num.clamp(a.card_scroll, 0, c.height - tall)
         picked = .Some(Sheet { scene: move c, x: at.x.to_i64(), y: at.y.to_i64(), height: tall, scroll: a.card_scroll })
     }
-    let whole = board(Sheet { scene: move scene, x: a.x.to_i64(), y: a.y.to_i64(), height, scroll: a.scroll }, move picked)
+    let open: Option<Sheet> = .None
+    if pop(a.view, mut a.fonts, a.scale, widest) is .Some(p) {
+        let middle = a.x + wide / 2
+        let opener: Act = if a.view.menu { .Menu } else { .Others }
+        for h in scene.hits { if h.act == opener { middle = a.x + (h.x + h.w / 2).to_i32() } }
+        for h in scene.bar_hits { if h.act == opener { middle = a.x + (h.x + h.w / 2).to_i32() } }
+        let sheet = Area { x: a.x, y: a.y, w: wide, h: height.to_i32() }
+        let at = pop_at(a.monitor, sheet, up ?? true, p.width.to_i32(), p.height.to_i32(), middle, (8.0 * a.scale + 0.5).to_i32())
+        open = .Some(Sheet { height: p.height, scene: move p, x: at.x.to_i64(), y: at.y.to_i64() })
+    }
+    let whole = board(Sheet { scene: move scene, x: a.x.to_i64(), y: a.y.to_i64(), height, scroll }, move picked, move open)
     let canvas = whole.paint(mut a.fonts, (24.0 * a.scale).to_i64(), a.stage.see_through())
     a.board = .Some(move whole)
-    let dy = before - a.y
+    // Only where the edge that stays has moved: a strip that grows away from it does not.
+    let dy = before + if up ?? true { old } else { 0 } - if up ?? true { a.y + height.to_i32() } else { a.y }
     let dist = if dy < 0 { 0 - dy } else { dy }
     if !was_shown {
         let shift = (10.0 * a.scale).to_i32()
@@ -296,8 +313,8 @@ priv fn App.stay(mut a: App, same: bool) {
     let .Some(b) = a.board else { return }
     let wide = b.text.scene.width.to_i32()
     let tall = b.text.height.to_i32()
-    a.left = if same { .Some(a.x) } else { .None }
-    a.right = if same { .None } else { .Some(a.x + wide) }
+    let at = if same { b.text.scene.lines_at } else { b.text.scene.texts_at }
+    a.hold = if at >= 0 { .Some((same, a.x + at.to_i32())) } else { .None }
     let covers = a.game_place() is .Some(t) && t.x < a.x + wide && t.x + t.w > a.x && t.y < a.y + tall && t.y + t.h > a.y
     if covers && a.hand.is_none() { a.spot = .None }
 }
@@ -340,8 +357,7 @@ priv fn App.drop(mut a: App) needs { Host } {
     if put_back(place, a.monitor) is .Some((centre, s)) {
         a.centre = .Some(centre)
         a.spot = .Some(s)
-        a.right = .None
-        a.left = .None
+        a.hold = .None
     }
     a.until = 0
     if a.view.settings || a.view.line.is_none() && a.view.phase != .Reading {
@@ -364,8 +380,7 @@ priv fn App.pin(mut a: App, yes: bool) needs { Host } {
         a.hand = .None
         a.spot = .None
         a.centre = .None
-        a.right = .None
-        a.left = .None
+        a.hold = .None
         let to = a.seen.clone()
         a.go_to(to)
     }
@@ -411,8 +426,7 @@ pub fn App.hide(mut a: App) needs { Host } {
     a.board = .None
     a.spot = .None
     a.centre = .None
-    a.right = .None
-    a.left = .None
+    a.hold = .None
     a.marked = .None
     a.stop_listening()
     a.grip = .None
@@ -536,7 +550,7 @@ priv fn App.read_after(mut a: App, again: bool, was: Option<str>) needs { Host }
     a.view.partly = window.is_some()
     let part: Vec<i64> = if window is .Some(w) { pixels_of(w.view_of(), size.0, size.1) } else { [0, 0, 0, 0] }
     if held { a.view.note = HELD }
-    a.scroll = 0
+    a.scroll = AT_WORDS
     if a.was.is_none() { a.draw() }
     a.request = std.json.encode(ReadRequest { id: a.id, image: a.image.clone(), width: size.0, height: size.1, left: part[0], top: part[1], wide: part[2], tall: part[3], only: only_text(read_or_empty("${a.data}/intro.wait"), std.sys.Clock.wall().ns / 1_000_000), translate: a.settings.translation != "off" })
     a.ask()
@@ -696,6 +710,8 @@ priv fn App.click(mut a: App, x: i64, y: i64) needs { Host } {
     let effect = a.view.act(act)
     if act is .Word(_) { let _ = tell_introduction(a.data, if a.view.picked.is_some() { "word" } else { "line" }) }
     a.said_at = 0
+    // To the translation, where the strip cannot be tall enough for it and the words.
+    if act == .Translate { a.scroll = if !a.view.is_translated() { AT_WORDS } else if b.text.scene.low { 0 } else { 1_000_000 } }
     match effect {
         .Redraw => a.draw()
         .Close => a.close()
@@ -757,7 +773,7 @@ priv fn App.click(mut a: App, x: i64, y: i64) needs { Host } {
             a.draw()
         }
         .Analyze(text) => {
-            a.scroll = 0
+            a.scroll = AT_WORDS
             let same = act == .More || act == .Less
             // One goes on to another text: this one is kept if anything was done with it, not if one only stepped past.
             if !same { a.log_line(before) }
@@ -811,8 +827,7 @@ priv fn App.keep_settings(mut a: App) needs { Host } {
         a.scale = a.usual * size_factor(a.settings.size)
         a.spot = .None
         a.centre = .None
-        a.right = .None
-        a.left = .None
+        a.hold = .None
         a.put_back()
     }
     if before.theme != a.settings.theme || before.size != a.settings.size { a.marked = .None }
@@ -995,7 +1010,7 @@ pub fn App.happened(mut a: App, what: Happening) needs { Host } {
                 // What is under the mouse, or the card when the text has nothing more to show.
                 let before = (a.scroll, a.card_scroll)
                 if b.card is .Some(c) && (b.on_card(x, y) || b.text.over() == 0) { a.card_scroll = std.num.clamp(a.card_scroll + step, 0, c.over()) }
-                else { a.scroll = std.num.clamp(a.scroll + step, 0, b.text.over()) }
+                else { a.scroll = std.num.clamp(b.text.scroll + step, 0, b.text.over()) }
                 if before.0 != a.scroll || before.1 != a.card_scroll { a.draw() }
             } else if button == 1 {
                 if a.board is .Some(b) && b.hit(x, y) is .Some(act) && act is .Ground(_) {
@@ -1021,19 +1036,23 @@ pub fn App.happened(mut a: App, what: Happening) needs { Host } {
             else if a.board is .Some(b) {
                 let under = b.hit(x, y)
                 a.stage.pointing(under.is_some())
-                a.hover(if under is .Some(act) && act is .Word(i) { .Some(i) } else { .None }, if under is .Some(act) && act is .Ground(i) { .Some(i) } else { .None })
+                a.hover(under)
             }
         }
-        .Left => { if a.grip.is_none() && !a.view.held { a.hover(.None, .None) } }
+        .Left => { if a.grip.is_none() && !a.view.held { a.hover(.None) } }
     }
 }
 
-/// The word or the mark of the background under the mouse, which then stands out. Not while the strip still slides: the
-/// next move of the mouse does it.
-priv fn App.hover(mut a: App, word: Option<u64>, stop: Option<u64>) needs { Host } {
-    if a.anim_start != 0 || (word ?? NO_WORD) == (a.view.over ?? NO_WORD) && (stop ?? NO_WORD) == (a.view.stop ?? NO_WORD) { return }
-    a.view.over = word
-    a.view.stop = stop
+/// What is under the mouse stands out: a word, a mark of the background's bar or a button. Not while the strip still
+/// slides: the next move of the mouse does it.
+priv fn App.hover(mut a: App, under: Option<Act>) needs { Host } {
+    if a.anim_start != 0 { return }
+    let (word, stop, near) = (a.view.over ?? NO_WORD, a.view.stop ?? NO_WORD, a.view.near)
+    a.view.over = if under is .Some(act) && act is .Word(i) { .Some(i) } else { .None }
+    a.view.stop = if under is .Some(act) && act is .Ground(i) { .Some(i) } else { .None }
+    a.view.near = if a.view.over.is_some() || a.view.stop.is_some() { .None } else { under }
+    let same = if near is .Some(x) { a.view.near is .Some(y) && x == y } else { a.view.near.is_none() }
+    if same && word == (a.view.over ?? NO_WORD) && stop == (a.view.stop ?? NO_WORD) { return }
     if a.stage.is_shown() { a.draw() }
 }
 

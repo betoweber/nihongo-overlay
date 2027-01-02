@@ -72,6 +72,17 @@ pub fn beside(monitor: Area, text: Area, game: Option<Area>, up: bool, wide: i32
     best
 }
 
+/// Where the menu or the list of texts opens: clear of the strip, on the side away from its edge that stays, else on the
+/// other one, else where it fits; about the button at `middle`, and no further out than the strip.
+pub fn pop_at(monitor: Area, strip: Area, up: bool, wide: i32, tall: i32, middle: i32, gap: i32) -> Area {
+    let x = std.num.max(std.num.min(middle - wide / 2, strip.x + strip.w - wide), strip.x)
+    let over = strip.y - gap - tall
+    let under = strip.y + strip.h + gap
+    let bottom = monitor.y + monitor.h - tall
+    let y = if over >= monitor.y && (up || under > bottom) { over } else { under }
+    Area { x: std.num.max(std.num.min(x, monitor.x + monitor.w - wide), monitor.x), y: std.num.max(std.num.min(y, bottom), monitor.y), w: wide, h: tall }
+}
+
 /// How many rows of the text a strip from `from` to `to` covers.
 priv fn hidden(t: Area, from: i32, to: i32) -> i32 {
     std.num.max(std.num.min(t.y + t.h, to) - std.num.max(t.y, from), 0)

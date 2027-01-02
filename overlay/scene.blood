@@ -100,8 +100,12 @@ pub struct Scene {
     pub bar_hits: Vec<Hit> = []
     /// Whether the bar keeps its distance from the bottom, not from the top.
     pub low: bool = false
-    /// Where a menu that opens upwards starts; it may be higher than the sheet.
-    pub menu_top: i64 = 1_000_000
+    /// Where the words start: what scrolls begins there, and not at a translation over them.
+    pub words: i64 = 0
+    /// Where the buttons for more or fewer lines and for another text are, or -1: while they are pressed again and again
+    /// the strip keeps them under the mouse.
+    pub lines_at: i64 = -1
+    pub texts_at: i64 = -1
 }
 
 /// How much is cut off in a strip `height` tall, and whether only the scrolling part has to move.

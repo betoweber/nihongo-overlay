@@ -1,36 +1,38 @@
-/// The text and the card of a picked word on one canvas: two sheets with nothing between them.
+/// The text, the card of a picked word and what opens over them on one canvas: sheets with nothing between them.
 namespace yomibento.overlay
 
 /// A scene at its place on the canvas, `height` of it shown from `scroll` on.
 pub struct Sheet { pub scene: Scene, pub x: i64 = 0, pub y: i64 = 0, pub height: i64, pub scroll: i64 = 0 }
 
-pub struct Board { pub text: Sheet, pub card: Option<Sheet> = .None }
+pub struct Board { pub text: Sheet, pub card: Option<Sheet> = .None, pub pop: Option<Sheet> = .None }
 
 /// How far a sheet can scroll.
 pub fn Sheet.over(s: Sheet) -> i64 { std.num.max(s.scene.height - s.height, 0) }
 
 priv fn Sheet.holds(s: Sheet, x: i64, y: i64) -> bool { x >= s.x && y >= s.y && x < s.x + s.scene.width && y < s.y + s.height }
 
-/// Both sheets, given where each is on the desktop: the canvas is what holds them.
-pub fn board(move text: Sheet, move card: Option<Sheet>) -> Board {
-    let .Some(c) = card else {
-        text.x = 0
-        text.y = 0
-        return Board { text: move text }
-    }
-    let left = std.num.min(text.x, c.x)
-    let top = std.num.min(text.y, c.y)
+/// The sheets, given where each is on the desktop: the canvas is what holds them.
+pub fn board(move text: Sheet, move card: Option<Sheet>, move pop: Option<Sheet>) -> Board {
+    let (left, top) = (text.x, text.y)
+    if card is .Some(c) { left = std.num.min(left, c.x); top = std.num.min(top, c.y) }
+    if pop is .Some(p) { left = std.num.min(left, p.x); top = std.num.min(top, p.y) }
     text.x -= left
     text.y -= top
-    c.x -= left
-    c.y -= top
-    Board { text: move text, card: .Some(move c) }
+    Board { text: move text, card: moved(move card, left, top), pop: moved(move pop, left, top) }
+}
+
+priv fn moved(move sheet: Option<Sheet>, left: i64, top: i64) -> Option<Sheet> {
+    let .Some(s) = sheet else { return .None }
+    s.x -= left
+    s.y -= top
+    .Some(move s)
 }
 
 /// Whether the point is on the card and not on the text.
 pub fn Board.on_card(b: Board, x: i64, y: i64) -> bool { b.card is .Some(c) && c.holds(x, y) }
 
 pub fn Board.hit(b: Board, x: i64, y: i64) -> Option<Act> {
+    if b.pop is .Some(p) && p.holds(x, y) { return p.scene.hit(x - p.x, y - p.y, p.scroll, p.height) }
     if b.card is .Some(c) && c.holds(x, y) { return c.scene.hit(x - c.x, y - c.y, c.scroll, c.height) }
     if !b.text.holds(x, y) { return .None }
     b.text.scene.hit(x - b.text.x, y - b.text.y, b.text.scroll, b.text.height)
@@ -38,11 +40,14 @@ pub fn Board.hit(b: Board, x: i64, y: i64) -> Option<Act> {
 
 pub fn Board.paint(b: Board, mut fonts: Fonts, radius: i64, through: bool) -> Canvas needs { Letters } {
     let text = b.text.scene.paint(mut fonts, b.text.height, b.text.scroll, radius, through)
-    let .Some(c) = b.card else { return move text }
-    let width = std.num.max(b.text.x + b.text.scene.width, c.x + c.scene.width)
-    let height = std.num.max(b.text.y + b.text.height, c.y + c.height)
+    if b.card.is_none() && b.pop.is_none() { return move text }
+    let width = b.text.x + b.text.scene.width
+    let height = b.text.y + b.text.height
+    if b.card is .Some(s) { width = std.num.max(width, s.x + s.scene.width); height = std.num.max(height, s.y + s.height) }
+    if b.pop is .Some(s) { width = std.num.max(width, s.x + s.scene.width); height = std.num.max(height, s.y + s.height) }
     let out = Canvas.new(width.to_u64(), height.to_u64())
     out.lay(text, b.text.x, b.text.y)
-    out.lay(c.scene.paint(mut fonts, c.height, c.scroll, radius, through), c.x, c.y)
+    if b.card is .Some(s) { out.lay(s.scene.paint(mut fonts, s.height, s.scroll, radius, through), s.x, s.y) }
+    if b.pop is .Some(s) { out.lay(s.scene.paint(mut fonts, s.height, s.scroll, radius, through), s.x, s.y) }
     move out
 }

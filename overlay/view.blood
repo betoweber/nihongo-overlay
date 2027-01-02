@@ -6,7 +6,7 @@ pub enum Phase { Notice, Reading, Shown, Failed }
 
 @derive(Copy, Eq)
 pub enum Act {
-    Word(u64), Save, Say, SayLine, Copy, SayRung(u64), Page(u64), Kanji, Meanings, Translate, Others, Block(u64), Menu, Study, Off, Close, Recapture,
+    Word(u64), Save, Say, SayLine, Copy, SayRung(u64), Rung(u64), Page(u64), Kanji, Meanings, Translate, Others, Block(u64), Menu, Study, Off, Close, Recapture,
     Settings, Language(u64), Reading(u64), Translation(u64), Theme(u64), Size(u64), Ground(u64), Freeze, Key(u64), Startup, Done,
     /// The text before or after this one on the screen.
     Up, Down,
@@ -80,6 +80,8 @@ pub struct View {
     pub picked: Option<u64>
     /// Which of the dictionary's words the card shows, where the picked one may be several.
     pub page: u64 = 0
+    /// Which step of a verb is shown, where they come one at a time.
+    pub rung: u64 = 0
     /// Whether the card shows the kanji one by one, and every meaning.
     pub kanji: bool = false
     pub more: bool = false
@@ -120,6 +122,7 @@ pub fn View.start(mut v: View) {
     v.line = .None
     v.picked = .None
     v.page = 0
+    v.rung = 0
     v.more = false
     v.turned = .None
     v.over = .None
@@ -373,12 +376,14 @@ priv fn View.done(mut v: View, act: Act) -> Effect {
         .Word(i) => {
             v.picked = if v.picked is .Some(p) && p == i { .None } else { .Some(i) }
             v.page = 0
+            v.rung = 0
             v.more = false
         }
         .Page(n) => {
             v.page = n
             v.more = false
         }
+        .Rung(i) => v.rung = i
         .Meanings => v.more = !v.more
         .Kanji => v.kanji = !v.kanji
         .Translate => v.turned = .Some(!v.is_translated())

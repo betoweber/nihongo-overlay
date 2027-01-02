@@ -976,6 +976,38 @@ test "what opens more of a card stays in place and in sight, whatever it opens" 
     }
 }
 
+test "a verb of many steps shows one at a time, and nothing moves from one to the next" {
+    provide { FreeType, Native, std.Unsafe } {
+        let fonts = Fonts.fake()
+        let v = shown()
+        v.voice = true
+        let steps: Vec<Rung> = [Rung { form: "食べさせられたくなかった", ending: "かった", rule: "past", meaning: "didn't want to be made to eat" }, Rung { form: "食べさせられたい", ending: "たい", rule: "want", meaning: "want to be made to eat" },
+            Rung { form: "食べさせる", ending: "させる", rule: "causative", meaning: "make (someone) eat" }, Rung { form: "食べる", ending: "", rule: "", meaning: "eat" }]
+        v.line = .Some(Line { text: "a", words: [Word { surface: steps[0].form.clone(), kana: "たべ", r#type: "動詞", entries: [Entry { id: 1, kanji: ["食べる"], kana: ["たべる"], senses: [Sense { gloss: ["to eat"], example: .None }] }], ladder: steps.clone() }] })
+        let _ = v.act(.Word(0))
+        for widest in [1400i64, 330] {
+            let height: i64 = 0
+            let _ = v.act(.Rung(0))
+            for n in 0..steps.len() {
+                assert v.rung == n
+                let .Some(c) = card(v, mut fonts, 1.0, widest, true) else { assert false; return }
+                assert height == 0 || c.height == height
+                height = c.height
+                for k in 0..steps.len() { assert offers(c.hits, .SayRung(k)) == (k == n) }
+                assert offers(c.hits, .Rung(n + 1)) == (n + 1 < steps.len())
+                assert n == 0 || offers(c.hits, .Rung(n - 1))
+                for i in c.items { if i is .Text { x, size, text, .. } { assert x >= 0 && x + fonts.width(text, size) <= c.width } }
+                for a in 0..c.hits.len() { for b in a + 1..c.hits.len() { assert !crossed(c.hits[a], c.hits[b]) } }
+                if n + 1 < steps.len() { let _ = v.act(.Rung(n + 1)) }
+            }
+        }
+        // Another word begins at its first step.
+        let _ = v.act(.Word(0))
+        let _ = v.act(.Word(0))
+        assert v.rung == 0
+    }
+}
+
 test "each step of a verb says what goes and what is left, beside its squares or under them" {
     provide { FreeType, Native, std.Unsafe } {
         let fonts = Fonts.fake()

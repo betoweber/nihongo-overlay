@@ -96,8 +96,8 @@ priv fn Page.save_button(mut g: Page, mut fonts: Fonts, right: i64, y: i64, save
     // Lines on a square of 18.
     let tick: Vec<(i64, i64)> = [(3, 9), (7, 13), (15, 5)]
     let sheet: Vec<(i64, i64)> = [(2, 2), (12, 2), (16, 6), (16, 16), (2, 16), (2, 2)]
-    let shutter: Vec<(i64, i64)> = [(5, 2), (5, 6), (11, 6), (11, 2)]
-    let label: Vec<(i64, i64)> = [(5, 16), (5, 11), (13, 11), (13, 16)]
+    let shutter: Vec<(i64, i64)> = [(6, 2), (6, 6), (11, 6), (11, 2)]
+    let label: Vec<(i64, i64)> = [(6, 16), (6, 11), (12, 11), (12, 16)]
     let drawn: Vec<Vec<(i64, i64)>> = if saved { [tick] } else { [sheet, shutter, label] }
     for line in drawn {
         for i in 1..line.len() {
@@ -1005,7 +1005,8 @@ priv fn Page.square(mut g: Page, mut fonts: Fonts, x: i64, y: i64, size: i64, le
 priv fn letters(text: str) -> Vec<str> { [char_text(c) for c in text.chars()] }
 
 /// A conjugated word from the form that was read down to the dictionary's: each step in squares, a letter in each, so that
-/// one sees which of them go, and then what it means. What a step takes off is named under its meaning.
+/// one sees which of them go, and then what it means. What a step takes off is named under its meaning. Many steps would
+/// make a tower of it: they come one at a time.
 priv fn Page.ladder(mut g: Page, v: View, mut fonts: Fonts, w: Word) needs { Letters } {
     let (big, small) = (g.size(16), g.size(14))
     let most: u64 = 0
@@ -1022,13 +1023,16 @@ priv fn Page.ladder(mut g: Page, v: View, mut fonts: Fonts, w: Word) needs { Let
     }
     let grid = step * most.to_i64() - g.p(2)
     let text = grid + g.p(8) + arrow + g.p(9)
+    let one = w.ladder.len() > STEPS
+    let now = std.num.min(v.rung, w.ladder.len() - 1)
     // Beside the squares, or under them where that leaves too little.
-    let beside = g.inner - sound - text >= g.p(120)
+    let beside = !one && g.inner - sound - text >= g.p(120)
     let a_row = std.num.max((g.inner - sound + g.p(2)) / step, 1).to_u64()
     for i in 0..w.ladder.len() {
+        if one && i != now { continue }
         let r = w.ladder[i].clone()
         let last = i + 1 == w.ladder.len()
-        if i > 0 { g.y += g.p(if beside { 10 } else { 14 }) }
+        if i > 0 && !one { g.y += g.p(if beside { 10 } else { 14 }) }
         let top = g.y
         let all = letters(r.form)
         let goes = if r.form.ends_with(r.ending) { letters(r.ending).len() } else { 0 }
@@ -1038,10 +1042,10 @@ priv fn Page.ladder(mut g: Page, v: View, mut fonts: Fonts, w: Word) needs { Let
             let what: Square = if k >= all.len() { .Gone } else if last { .Found } else if k + goes >= all.len() { .Goes } else { .Stays }
             let row = (k / a_row).to_i64()
             // No row of squares that are all empty.
-            if !beside && k / a_row * a_row >= all.len() { break }
+            if !beside && !one && k / a_row * a_row >= all.len() { break }
             g.square(mut fonts, g.pad + step * (k % a_row).to_i64(), squares + step * row, size, if k < all.len() { all[k] } else { "" }, what)
         }
-        let rows = if beside { 1 } else { (std.num.max(all.len(), 1) + a_row - 1) / a_row }
+        let rows = if beside { 1 } else { (std.num.max(if one { most } else { all.len() }, 1) + a_row - 1) / a_row }
         let (ending, name) = names[i].clone()
         let tint = if !last { if g.c.panel >> 8 & 255 > 128 { g.c.primary } else { g.c.particle } } else if g.c.panel >> 8 & 255 > 128 { g.c.warn } else { g.c.primary }
         let middle = if beside { squares + size / 2 } else { squares + step * rows.to_i64() + g.p(13) }
@@ -1081,7 +1085,78 @@ priv fn Page.ladder(mut g: Page, v: View, mut fonts: Fonts, w: Word) needs { Let
             g.horn(g.pad + g.inner - size, squares, size, if near { g.c.line } else { g.c.card }, if last || near { g.c.ink } else { g.c.soft }, v.waves_of(.SayRung(i)))
             g.scene.hits.push(Hit { x: g.pad, y: top, w: g.inner, h: g.y - top, act: .SayRung(i) })
         }
+        if one {
+            // As tall as the longest of them, so that the arrows stay under the mouse.
+            let tallest: i64 = 0
+            let room = g.inner - arrow - g.p(9)
+            for k in 0..w.ladder.len() {
+                let meaning = w.ladder[k].meaning.clone()
+                let lines = wrap(mut fonts, meaning, big, room).len()
+                let wide = fonts.width(names[k].0, small) + g.p(6) + fonts.width(names[k].1, small)
+                let along = lines == 1 && fonts.width(meaning, big) + g.p(14) + wide <= room
+                tallest = std.num.max(tallest, g.p(22) * lines.to_i64() + if along { 0 } else { g.p(20) })
+            }
+            g.y = top + step * rows.to_i64() + g.p(2) + tallest
+        }
     }
+    if one { g.steps(v, mut fonts, w, now) }
+}
+
+/// More steps than this are shown one at a time.
+const STEPS: u64 = 3
+
+/// Under the step that is shown: an arrow to the one before and one to the next, which of them it is, and the
+/// dictionary's word, where they lead.
+priv fn Page.steps(mut g: Page, v: View, mut fonts: Fonts, w: Word, now: u64) needs { Letters } {
+    g.hairline(9, 9)
+    let count = w.ladder.len()
+    let h = g.p(28)
+    let (mid, top) = (g.y + h / 2, g.y)
+    let thick = std.num.max(g.p(2), 2)
+    for way in [0i64 - 1, 1] {
+        let able = if way < 0 { now > 0 } else { now + 1 < count }
+        let act: Act = .Rung(if !able { now } else if way < 0 { now - 1 } else { now + 1 })
+        let x = if way < 0 { g.pad } else { g.pad + g.inner - h }
+        let back = if able && v.is_near(act) { g.c.line } else { g.c.card }
+        g.fill(x, top, h, h, h / 2, back)
+        let ink = if able { g.c.ink } else { faint(back, g.c.ink, 35) }
+        let (cx, a, b) = (x + h / 2, g.p(5), g.p(3))
+        for side in [0i64 - 1, 1] { g.scene.items.push(.Stroke { x0: cx - way * b, y0: mid + side * a, x1: cx + way * b, y1: mid, width: thick, color: ink }) }
+        if able { g.scene.hits.push(Hit { x: x - g.p(4), y: top - g.p(4), w: h + g.p(8), h: h + g.p(8), act }) }
+    }
+    let light = g.c.panel >> 8 & 255 > 128
+    let (px, small) = (g.size(15), g.size(14))
+    let (number, widest) = ("${now + 1}/$count", fonts.width("$count/$count", px))
+    let (dot, long, gap) = (g.p(6), g.p(14), g.p(4))
+    let dots = (dot + gap) * (count.to_i64() - 1) + long
+    let word = w.ladder[count - 1].form.clone()
+    let form = halves(g.say("dictionary  辞書形")).0
+    let pill = g.p(11) + fonts.width(word, px) + g.p(6) + fonts.width(form, small) + g.p(11)
+    let room = g.inner - h * 2 - g.p(16)
+    let whole = widest + g.p(8) + dots + g.p(9 + 13 + 9) + pill
+    let fits = whole <= room
+    let x = g.pad + (g.inner - if fits { whole } else { widest + g.p(8) + dots }) / 2
+    g.text(x + widest - fonts.width(number, px), mid + g.p(5), px, g.c.ink, number)
+    x += widest + g.p(8)
+    for i in 0..count {
+        let wide = if i == now { long } else { dot }
+        g.fill(x, mid - dot / 2, wide, dot, dot / 2, if i + 1 == count { if light { g.c.warn } else { g.c.primary } } else if i == now { g.c.rim } else { g.c.line })
+        x += wide + gap
+    }
+    if fits {
+        x += g.p(9) - gap
+        g.points(x, mid, g.p(13))
+        x += g.p(13 + 9)
+        let (edge, back, ink) = if light { (faint(g.c.panel, g.c.warn, 60), faint(g.c.panel, g.c.warn, 14), g.c.ink) } else { (faint(g.c.panel, g.c.primary, 72), faint(g.c.panel, g.c.primary, 20), g.c.primary) }
+        let act: Act = .Rung(count - 1)
+        let thin = std.num.max(g.p(1), 1)
+        g.fill(x, top, pill, h, h / 2, if v.is_near(act) { ink } else { edge })
+        g.fill(x + thin, top + thin, pill - thin * 2, h - thin * 2, h / 2 - thin, back)
+        g.bold(x + g.p(11), top + g.p(19), px, ink, word)
+        g.text(x + g.p(11) + fonts.width(word, px) + g.p(6), top + g.p(19), small, g.c.soft, form)
+        g.scene.hits.push(Hit { x, y: top, w: pill, h, act })
+    }
+    g.y += h
 }
 
 /// An arrow to the right, `wide`, about the height `y`.

@@ -226,6 +226,9 @@ def main():
     for path in where[:2]:
         assert folder.resolve() in Path(path).resolve().parents, f"{path} is not in {folder}"
     assert config.OVERLAY.is_file() and config.DICTIONARY.is_file()
+    if sys.platform == "darwin":  # 0.3.0 starts the new overlay by the old name when Homebrew is done
+        sh("codesign", "--verify", "--deep", "--strict", config.OVERLAY.parents[2])
+        assert subprocess.run([config.OVERLAY.with_name("yomibento"), "close"], check=False).returncode in (0, 1)
     study = subprocess.Popen([python, "-m", "ukiwa", "serve"], cwd=config.DATA)
     try:
         for left in range(40, -1, -1):

@@ -1,8 +1,8 @@
 # The name until 0.2.3, for whoever installed it then: brew goes on updating it. Apart from the name it is ukiwa.rb.
 # packaging/release.sh writes the version and the checksum of both.
 cask "yomibento" do
-  version "0.3.0"
-  sha256 "b0e9ab2ba890e9e6afac58f08574781a69e89aa67ae5701c1d5fff9d77d7f241"
+  version "0.3.1"
+  sha256 "ad013d51bd7b3cb3be98cb77e8a1efcff1084b25f47ff570c66ca16c1a60b28e"
 
   url "https://github.com/betoweber/yomibento/releases/download/v#{version}/Ukiwa-macos-arm64-app.tar.gz"
   name "Ukiwa"

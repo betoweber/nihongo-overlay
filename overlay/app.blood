@@ -35,12 +35,13 @@ pub struct App {
     /// Where in the strip the mouse holds it, and whether it has moved yet.
     pub grip: Option<(i64, i64)>
     pub dragged: bool = false
-    /// It was moved by hand while open, and stays exactly there until it closes.
-    pub put_down: bool = false
+    /// The mouse holds the knob of the background, not the strip.
+    pub sliding: bool = false
     /// It is on another monitor than when it was drawn.
     pub moved: bool = false
-    /// The other monitor it was moved to and its place there, for as long as it stays open.
-    pub away: Option<(str, str)>
+    /// Where it was put by hand: the monitor, if not the one being read, and the place there. For this reading only,
+    /// unless it is kept there (`Settings.pinned`).
+    pub hand: Option<(str, str)>
     /// The text with the marker around it, and how many lines of it.
     pub marked: Option<(u64, u64)>
     /// The size of the picture being read.
@@ -93,6 +94,7 @@ pub fn App.load_settings(mut a: App) needs { Host } {
     a.settings = load_settings(a.data)
     a.scale = a.usual * size_factor(a.settings.size)
     a.grab_keys()
+    a.view.translates = std.sys.Fs.exists("${a.data}/models/sugoi/model.bin") ?? false
     a.view.voice = (std.sys.Fs.exists("${a.data}/models/tts/kokoro.onnx") ?? false)
         && (!(std.os.target() is .Linux) || study_program() is .Some(_))
 }
@@ -165,17 +167,13 @@ pub fn App.draw(mut a: App) needs { Host } {
     let widest = a.monitor.w.to_i64() - margin * 2
     let reading = !a.view.settings && (a.view.phase == .Shown || a.view.phase == .Reading)
     let known = a.view.phase == .Shown || a.view.blocks.len() > 1
-    if reading && known && a.spot.is_none() && put_back(a.settings.place, a.monitor) is .Some((centre, s)) {
-        a.centre = .Some(centre)
-        a.spot = .Some(s)
-    }
     let up: Option<bool> = .Some(true)
     if reading { up = if a.spot is .Some(s) { .Some(s.up) } else { .None } }
     if reading && known && a.spot.is_none() {
         let first = layout(a.view, mut a.fonts, a.scale, widest, .Some(true))
         // Rather where a picked word's card has room too.
         let spare = std.num.max((420.0 * a.scale).to_i32() - first.height.to_i32(), 0)
-        let found = spot(a.monitor, a.text_place(), first.height.to_i32(), spare, margin.to_i32(), margin.to_i32())
+        let found = spot(a.monitor, a.game_place(), first.height.to_i32(), spare, margin.to_i32(), margin.to_i32())
         // Under a text that goes on: clear of the lines that may be added.
         if !found.up {
             for more in 1..4 {
@@ -203,8 +201,6 @@ pub fn App.draw(mut a: App) needs { Host } {
     let gap = (APART.to_f64() * a.scale + 0.5).to_i32()
     if reading && a.right is .Some(r) { x = r - wide }
     if reading && a.left is .Some(l) { x = l }
-    // Moved to the left as far as the card of a picked word needs, unless it was just put here.
-    if reading && !a.put_down { x = with_room(a.monitor, x, wide, (CARD.to_f64() * a.scale + 0.5).to_i32() + gap, margin.to_i32()) }
     let y = a.monitor.y + a.monitor.h - height.to_i32() - margin.to_i32()
     if reading || a.centre.is_some() {
         // Until the text's place is known, a small sign at the top, away from where text usually is.
@@ -217,7 +213,10 @@ pub fn App.draw(mut a: App) needs { Host } {
     let picked: Option<Sheet> = .None
     if reading && card(a.view, mut a.fonts, a.scale, widest, up ?? true) is .Some(c) {
         let sheet = Area { x: a.x, y: a.y, w: wide, h: height.to_i32() }
-        let at = beside(a.monitor, sheet, up ?? true, c.width.to_i32(), c.height.to_i32(), (260.0 * a.scale).to_i32(), margin.to_i32(), gap)
+        let middle = a.x + wide / 2
+        for h in scene.hits { if a.view.picked is .Some(p) && h.act == .Word(p) { middle = a.x + (h.x + h.w / 2).to_i32() } }
+        let game: Option<Area> = if a.on == a.seen.name { a.game_place() } else { .None }
+        let at = beside(a.monitor, sheet, game, up ?? true, c.width.to_i32(), c.height.to_i32(), (260.0 * a.scale).to_i32(), middle, margin.to_i32(), gap)
         let tall = at.h.to_i64()
         a.card_scroll = std.num.clamp(a.card_scroll, 0, c.height - tall)
         picked = .Some(Sheet { scene: move c, x: at.x.to_i64(), y: at.y.to_i64(), height: tall, scroll: a.card_scroll })
@@ -274,6 +273,9 @@ priv fn App.slide(a: App, y: i32) needs { Host } {
 /// Where the text being read is on the desktop, and where its first `n` lines are.
 priv fn App.text_place(a: App) -> Option<Area> { a.place_of(a.view.count()) }
 
+/// The same with the name of who speaks: what is not to be covered.
+priv fn App.game_place(a: App) -> Option<Area> { on_screen(a.view.found_with_name().view_of(), a.picture_width, a.picture_height, a.seen.area) }
+
 priv fn App.place_of(a: App, n: u64) -> Option<Area> { on_screen(a.view.found_lines(n).view_of(), a.picture_width, a.picture_height, a.seen.area) }
 
 /// Frames the text being read, when there are others it could be.
@@ -298,8 +300,8 @@ priv fn App.stay(mut a: App, same: bool) {
     let tall = b.text.height.to_i32()
     a.left = if same { .Some(a.x) } else { .None }
     a.right = if same { .None } else { .Some(a.x + wide) }
-    let covers = a.text_place() is .Some(t) && t.x < a.x + wide && t.x + t.w > a.x && t.y < a.y + tall && t.y + t.h > a.y
-    if covers && a.settings.place.is_empty() && a.away.is_none() { a.spot = .None }
+    let covers = a.game_place() is .Some(t) && t.x < a.x + wide && t.x + t.w > a.x && t.y < a.y + tall && t.y + t.h > a.y
+    if covers && a.hand.is_none() { a.spot = .None }
 }
 
 /// Follows the mouse that holds the strip.
@@ -330,7 +332,7 @@ priv fn App.drag(mut a: App, across: i64, down: i64) needs { Host } {
     a.slide(a.y)
 }
 
-/// The strip was let go. A strip with a line comes back to that place from now on.
+/// The strip was let go, and stays there for this reading. One that is kept in its place is kept in the new one.
 priv fn App.drop(mut a: App) needs { Host } {
     a.grip = .None
     a.dragged = false
@@ -342,23 +344,35 @@ priv fn App.drop(mut a: App) needs { Host } {
         a.spot = .Some(s)
         a.right = .None
         a.left = .None
-        a.put_down = true
     }
     a.until = 0
     if a.view.settings || a.view.line.is_none() && a.view.phase != .Reading {
         if moved { a.draw() }
         return
     }
-    // Only this strip: the next one opens where its text is.
-    a.away = if a.on != a.seen.name { .Some((a.on.clone(), place.clone())) } else { .None }
-    if a.away.is_some() {
-        a.draw()
-        return
-    }
-    a.settings.place = place.clone()
-    a.view.prefs.place = move place
-    let _ = save_settings(a.data, a.settings, a.settings, now_ms())
+    a.hand = .Some((if a.on != a.seen.name { a.on.clone() } else { "" }, move place))
+    if !a.settings.pinned.is_empty() { a.pin(true) }
     a.draw()
+}
+
+/// Every strip opens where this one is from now on, or each by the text it reads.
+priv fn App.pin(mut a: App, yes: bool) needs { Host } {
+    a.settings.pinned = ""
+    if yes {
+        let .Some(b) = a.board else { return }
+        if a.hand.is_none() { a.hand = .Some((if a.on != a.seen.name { a.on.clone() } else { "" }, put_there(a.monitor, a.x, a.y, b.text.scene.width.to_i32(), b.text.height.to_i32()))) }
+        if a.hand is .Some((name, place)) { a.settings.pinned = if name.is_empty() { place.clone() } else { "$place $name" } }
+    } else {
+        a.hand = .None
+        a.spot = .None
+        a.centre = .None
+        a.right = .None
+        a.left = .None
+        let to = a.seen.clone()
+        a.go_to(to)
+    }
+    a.view.prefs.pinned = a.settings.pinned.clone()
+    if !save_settings(a.data, a.settings, a.settings, now_ms()) { a.view.note = "The settings could not be saved. Is the disk full?" }
 }
 
 /// Picks the monitor to read and to appear on.
@@ -379,19 +393,16 @@ priv fn App.go_to(mut a: App, m: Monitor) needs { Host } {
     a.stage.aim(m)
 }
 
-/// Back to the place on the other monitor, after a new reading or another size.
-priv fn App.stay_away(mut a: App) needs { Host } {
-    let .Some((name, place)) = a.away.clone() else { return }
-    for m in a.stage.monitors() {
-        if m.name != name || name == a.seen.name { continue }
-        a.go_to(m)
-        if put_back(place, a.monitor) is .Some((centre, s)) {
-            a.centre = .Some(centre)
-            a.spot = .Some(s)
-        }
-        return
-    }
-    a.away = .None
+/// To where it was put by hand, after a new reading or another size. A monitor that is gone is none: then the strip
+/// opens by its text.
+priv fn App.put_back(mut a: App) needs { Host } {
+    let .Some((name, place)) = a.hand.clone() else { return }
+    let there = name.is_empty()
+    if !there { for m in a.stage.monitors() { if m.name == name { a.go_to(m); there = true; break } } }
+    if there && put_back(place, a.monitor) is .Some((centre, s)) {
+        a.centre = .Some(centre)
+        a.spot = .Some(s)
+    } else { a.hand = .None }
 }
 
 /// Takes the strip off the screen and gives its memory back.
@@ -405,10 +416,11 @@ pub fn App.hide(mut a: App) needs { Host } {
     a.right = .None
     a.left = .None
     a.marked = .None
+    a.stop_listening()
     a.grip = .None
     a.dragged = false
+    a.sliding = false
     a.moved = false
-    a.put_down = false
     a.fonts.free()
     trim_memory()
 }
@@ -450,9 +462,10 @@ pub fn App.close(mut a: App) needs { Host } {
     }
     a.until = 0
     a.hide()
-    let voice = a.view.voice
+    let (voice, translates) = (a.view.voice, a.view.translates)
     a.view = View.new()
     a.view.voice = voice
+    a.view.translates = translates
     a.view.prefs = a.settings.clone()
     a.game.resume()
 }
@@ -475,16 +488,14 @@ priv fn App.add_to_inbox(a: App, record: str) -> bool needs { Host } {
     append_line("${a.data}/inbox.jsonl", record)
 }
 
-/// A new picture of the screen, read by the worker. `again` is from the open strip, which stays where it is.
+/// A new picture of the screen, read by the worker. `again` is from a button of the open strip, which stays where it is.
 pub fn App.read(mut a: App, again: bool) needs { Host } { a.read_after(again, .None) }
 
 /// The same, where the strip closes if the text on the screen still is `was`.
 priv fn App.read_after(mut a: App, again: bool, was: Option<str>) needs { Host } {
-    if !again {
-        a.away = .None
-        a.whole = false
-    }
+    if !again { a.whole = false }
     a.load_settings()
+    if !again || was.is_some() { a.hand = pinned_at(a.settings.pinned) }
     let shown = a.stage.is_shown()
     // Another picture of the same is no answer to the question.
     if again && was.is_none() && a.view.pausing == .Ask { a.view.pausing = .Nothing }
@@ -496,7 +507,7 @@ priv fn App.read_after(mut a: App, again: bool, was: Option<str>) needs { Host }
     let (name, window) = what_to_read()
     if a.whole { window = .None }
     a.aim(name)
-    a.stay_away()
+    a.put_back()
     if (std.sys.Env.var("YOMIBENTO_WORKER") ?? "").is_empty() && !has_models(a.data) {
         a.view.show_message(.Failed, "The reading models are not installed. Run the Ukiwa installer again.")
         a.draw()
@@ -682,6 +693,8 @@ priv fn App.click(mut a: App, x: i64, y: i64) needs { Host } {
         return
     }
     if act is .Word(_) || act is .Page(_) { a.card_scroll = 0 }
+    // They open at the end of what scrolls.
+    if act == .Kanji && !a.view.kanji { a.card_scroll = 1_000_000 }
     let before: Option<Line> = if a.view.used { a.view.line.clone() } else { .None }
     let effect = a.view.act(act)
     if act is .Word(_) { let _ = tell_introduction(a.data, if a.view.picked.is_some() { "word" } else { "line" }) }
@@ -724,6 +737,10 @@ priv fn App.click(mut a: App, x: i64, y: i64) needs { Host } {
         .Switch => {
             if a.use_keys(NEW_KEY) { a.notice(welcome(true, false, true, NEW_KEY), false, 6) }
             else { a.ask_about(.Taken, "Another program already uses ${spaced(NEW_KEY)}.") }
+        }
+        .Pin(yes) => {
+            a.pin(yes)
+            a.draw()
         }
         .Settings => a.open_settings()
         .Keep => {
@@ -793,18 +810,13 @@ priv fn App.keep_settings(mut a: App) needs { Host } {
     }
     let before = a.settings.clone()
     a.settings = a.view.prefs.clone()
-    if before.place != a.settings.place || before.size != a.settings.size {
+    if before.size != a.settings.size {
         a.scale = a.usual * size_factor(a.settings.size)
         a.spot = .None
         a.centre = .None
         a.right = .None
         a.left = .None
-        if before.place != a.settings.place {
-            // Back to the text.
-            a.away = .None
-            let to = a.seen.clone()
-            a.go_to(to)
-        } else { a.stay_away() }
+        a.put_back()
     }
     if before.theme != a.settings.theme || before.size != a.settings.size { a.marked = .None }
     a.grab_keys()
@@ -815,6 +827,57 @@ priv fn App.stop_listening(mut a: App) needs { Host } {
     if a.listen_until == 0 { return }
     a.listen_until = 0
     a.stage.ignore_keys()
+}
+
+/// The knob goes to the mark nearest to the mouse, and the strip shows at once what it does.
+priv fn App.slide_to(mut a: App, x: i64) needs { Host } {
+    let .Some(b) = a.board else { return }
+    let best: Option<(u64, i64)> = .None
+    for h in b.text.scene.hits {
+        if h.act is .Ground(i) {
+            let off = if x < b.text.x + h.x { b.text.x + h.x - x } else { std.num.max(x - b.text.x - h.x - h.w + 1, 0) }
+            if best is .Some(o) && o.1 <= off { continue }
+            best = .Some((i, off))
+        }
+    }
+    if best is .Some(near) { a.set_ground(near.0) }
+}
+
+priv fn App.set_ground(mut a: App, i: u64) needs { Host } {
+    let value = grounds()[i].clone()
+    if value == a.view.prefs.ground { return }
+    a.view.prefs.ground = move value
+    a.draw()
+}
+
+/// The knob was let go: that is the choice. For a while the arrow keys move it too.
+priv fn App.let_go(mut a: App) needs { Host } {
+    a.sliding = false
+    a.stop_listening()
+    if a.view.prefs.ground != a.settings.ground { a.keep_settings() }
+    if a.stage.take_keys(a.listens == .Desktop && (std.sys.Env.var("WAYLAND_DISPLAY") ?? "").len() > 0, a.x, a.y) { a.listen_until = std.sys.Clock.now() + 10 * SECOND }
+    a.draw()
+}
+
+/// A key while the knob has the keyboard. Any but the arrows gives it back to the game.
+priv fn App.arrow(mut a: App, key: str) needs { Host } {
+    let all = grounds()
+    let at: u64 = 0
+    for i in 0..all.len() { if all[i] == a.view.prefs.ground { at = i } }
+    match key {
+        "Left" | "Down" => { if at > 0 { at -= 1 } }
+        "Right" | "Up" => at = std.num.min(at + 1, all.len() - 1)
+        "Home" => at = 0
+        "End" => at = all.len() - 1
+        _ => {
+            a.stop_listening()
+            return
+        }
+    }
+    a.listen_until = std.sys.Clock.now() + 10 * SECOND
+    if all[at] == a.view.prefs.ground { return }
+    a.set_ground(at)
+    a.keep_settings()
 }
 
 /// A key pressed while the settings page waits for a new shortcut.
@@ -918,7 +981,7 @@ priv fn study_program() -> Option<str> needs { Host } {
 
 pub fn App.happened(mut a: App, what: Happening) needs { Host } {
     match what {
-        .Typed { mods, key } => a.new_shortcut(mods, key)
+        .Typed { mods, key } => { if a.view.listening.is_some() { a.new_shortcut(mods, key) } else { a.arrow(key) } }
         .Shortcut(_) => { if !told_study(a.data) { a.command("toggle") } }
         .Command(word) => a.command(word)
         .Worker => a.hear()
@@ -932,23 +995,45 @@ pub fn App.happened(mut a: App, what: Happening) needs { Host } {
                 if b.card is .Some(c) && (b.on_card(x, y) || b.text.over() == 0) { a.card_scroll = std.num.clamp(a.card_scroll + step, 0, c.over()) }
                 else { a.scroll = std.num.clamp(a.scroll + step, 0, b.text.over()) }
                 if before.0 != a.scroll || before.1 != a.card_scroll { a.draw() }
-            } else if button == 1 { a.grip = .Some((x, y)) }
+            } else if button == 1 {
+                if a.board is .Some(b) && b.hit(x, y) is .Some(act) && act is .Ground(_) {
+                    a.sliding = true
+                    a.slide_to(x)
+                } else { a.grip = .Some((x, y)) }
+            }
         }
         // A press that moves takes the strip along; one that stays is a click.
         .Released => {
             let held = a.grip
-            if a.dragged { a.drop() }
+            if a.sliding { a.let_go() }
+            else if a.dragged { a.drop() }
             else {
                 a.grip = .None
                 if held is .Some(at) { a.click(at.0, at.1) }
             }
         }
         .Moved { x, y, across, down } => {
-            if a.grip.is_some() { a.drag(across, down) }
-            else if a.board is .Some(b) { a.stage.pointing(b.hit(x, y).is_some()) }
+            if a.sliding { a.slide_to(x) }
+            else if a.grip.is_some() { a.drag(across, down) }
+            else if a.board is .Some(b) {
+                let under = b.hit(x, y)
+                a.stage.pointing(under.is_some())
+                a.hover(if under is .Some(act) && act is .Word(i) { .Some(i) } else { .None })
+            }
         }
+        .Left => { if a.grip.is_none() { a.hover(.None) } }
     }
 }
+
+/// The word under the mouse, which then stands out. Not while the strip still slides: the next move of the mouse does it.
+priv fn App.hover(mut a: App, word: Option<u64>) needs { Host } {
+    let now = word ?? NO_WORD
+    if a.anim_start != 0 || now == (a.view.over ?? NO_WORD) { return }
+    a.view.over = word
+    if a.stage.is_shown() { a.draw() }
+}
+
+priv const NO_WORD: u64 = 1_000_000
 
 /// How long the loop may sleep: forever, unless something is timed or animating.
 pub fn App.patience(a: App) -> i32 needs { Host } {

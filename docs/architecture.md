@@ -36,12 +36,15 @@ Writers replace a file (write to a temporary name, then rename) or append one wh
 - `saved.txt`: Study writes, the overlay reads. One dictionary id a line, with ` known` after it for words marked as known. The overlay adds its
   own fresh saves in memory until Study catches up.
 - `overlay.json`: settings of the overlay, which alone reads it (at every reading) and writes it (its settings page). Missing file or key = default:
-  `{"reading":"romaji","translation":"show","freeze":false,"read_key":"Shift+F8","offered":false,"introduced":false,"toggle_key":"Ctrl+Alt+Shift+J","size":"normal","place":""}` (`size`: `small`, `normal` or `large`)
+  `{"reading":"romaji","translation":"show","freeze":false,"read_key":"Shift+F8","offered":false,"introduced":false,"toggle_key":"Ctrl+Alt+Shift+J","size":"normal","ground":"90","pinned":""}` (`size`: `small`, `normal` or `large`)
   - `reading`: what stands with the words. `romaji` = kana and romaji, `kana` = kana above kanji, `unknown` = kana above kanji of words not
     marked known, `none` = nothing (still shown for the word that is picked).
   - `translation`: `show`, `tap` (hidden until asked for) or `off` (not even computed).
-  - `place`: where the strip was dragged to: `up` or `down` (the way it grows), its centre and the edge that stays put, in thousandths of the
-    monitor being read. A strip dragged to another monitor stays there only while it is open. Empty while it places itself, next to the text it reads.
+  - `ground`: how much of the strip's background is there, of 100: `100`, `95`, `90`, `85` or `80`, under which the letters could not be told from a
+    bright game. Only the background lets through; the card of a word a little less than the strip. Without a compositor everything is solid.
+  - `pinned`: where every strip opens, once somebody chose so in its menu: `up` or `down` (the way it grows), its centre and the edge that stays put,
+    in thousandths of the monitor, and the monitor's name when it is not the one being read. Empty while each opens next to the text it reads; a strip
+    that is dragged then stays there for that reading only. Until 0.3.0 every drag was kept, in `place`, which is no longer read.
   - `read_key`: the shortcut, where the overlay listens for it itself. Until 0.3.0 it was `Ctrl+Alt+J`, and `install.py` writes that one down for
     whoever had the overlay before. `offered`: they were offered the new one, which happens once, or chose one since.
   - `freeze`: stop games while the strip is open, those with a yes in `programs.json`. Off by default.
@@ -92,7 +95,8 @@ Writers replace a file (write to a temporary name, then rename) or append one wh
 - `overlay/` (`yomibento.overlay`): the program, the strip, the shortcuts, starting and stopping the worker. `stage.blood` is the one place that
   knows the system: on Linux it calls `x11.blood` and `desktop/`, on Windows and macOS `native/shell_win.c` and `native/shell_mac.m`
   through the functions of `native/shell.h`. Drawing, layout and settings are the same everywhere.
-  The text and the card of a picked word are two scenes on one canvas (`board.blood`), clear between them; `place.blood` says where each goes.
+  The text and the card of a picked word are two scenes on one canvas (`board.blood`), clear between them; `place.blood` says where each goes:
+  the text stays at the game's, and the card finds room beside it, or over or under it, without covering either.
   The frame round the text on screen is a second small window that lets every click through.
   On X11 the strip's window is cut to its picture (XShape): without a compositor that gives it its round corners, with one what is clear,
   around the corners and between the text and the card, lets clicks through.

@@ -72,6 +72,8 @@ pub enum Happening {
     Pressed { button: u32, x: i64, y: i64, across: i64, down: i64 }
     Moved { x: i64, y: i64, across: i64, down: i64 }
     Released
+    /// The mouse is no longer over the strip.
+    Left
     Command(str)
     Worker
 }
@@ -86,6 +88,7 @@ pub fn happening(line: str) -> Option<Happening> {
         "button" if w.len() == 6 => .Some(.Pressed { button: n[1].to_u32(), x: n[2], y: n[3], across: n[4], down: n[5] })
         "move" if w.len() == 5 => .Some(.Moved { x: n[1], y: n[2], across: n[3], down: n[4] })
         "up" => .Some(.Released)
+        "left" => .Some(.Left)
         "command" if w.len() == 2 => .Some(.Command(w[1].clone()))
         "worker" => .Some(.Worker)
         _ => .None

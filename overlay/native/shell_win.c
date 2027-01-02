@@ -66,6 +66,12 @@ static LRESULT CALLBACK on_key(int code, WPARAM what, LPARAM p) {
     else if (k >= VK_F1 && k <= VK_F24) snprintf(name, sizeof name, "F%d", (int)(k - VK_F1 + 1));
     else if (k == VK_SPACE) strcpy(name, "space");
     else if (k == VK_ESCAPE) strcpy(name, "Escape");
+    else if (k == VK_LEFT) strcpy(name, "Left");
+    else if (k == VK_RIGHT) strcpy(name, "Right");
+    else if (k == VK_UP) strcpy(name, "Up");
+    else if (k == VK_DOWN) strcpy(name, "Down");
+    else if (k == VK_HOME) strcpy(name, "Home");
+    else if (k == VK_END) strcpy(name, "End");
     if (!name[0]) return CallNextHookEx(hook, code, what, p);
     snprintf(line, sizeof line, "typed %u %s", mods_now(), name);
     tell(line);
@@ -84,7 +90,15 @@ static LRESULT CALLBACK on_message(HWND w, UINT m, WPARAM a, LPARAM b) {
     case WM_LBUTTONUP: ReleaseCapture(); return 0;
     case WM_CAPTURECHANGED: tell("up"); return 0;
     case WM_MOUSEWHEEL: snprintf(line, sizeof line, "button %d 0 0 0 0", (short)HIWORD(a) > 0 ? 4 : 5); tell(line); return 0;
-    case WM_MOUSEMOVE: snprintf(line, sizeof line, "move %d %d %ld %ld", x, y, at.x, at.y); tell(line); return 0;
+    case WM_MOUSEMOVE: {
+        /* Windows says once that the mouse left, and only when asked. */
+        TRACKMOUSEEVENT t = {sizeof t, TME_LEAVE, w, 0};
+        TrackMouseEvent(&t);
+        snprintf(line, sizeof line, "move %d %d %ld %ld", x, y, at.x, at.y);
+        tell(line);
+        return 0;
+    }
+    case WM_MOUSELEAVE: tell("left"); return 0;
     case WM_SETCURSOR: SetCursor(pointing ? hand : arrow); return TRUE;
     /* A click must leave the game in front. */
     case WM_MOUSEACTIVATE: return MA_NOACTIVATE;

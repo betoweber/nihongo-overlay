@@ -5,6 +5,8 @@ namespace yomibento.overlay
 @derive(Copy)
 pub struct Colors {
     pub panel: u32, pub rim: u32, pub card: u32, pub line: u32, pub ink: u32, pub soft: u32,
+    /// The readings above the words, which are small and stand on what the game lets through.
+    pub kana: u32,
     /// The chosen choice and the main button, and the text on them.
     pub primary: u32, pub on_primary: u32, pub romaji: u32,
     /// The marks of the kinds of word, and the text on a filled mark.
@@ -25,31 +27,31 @@ priv fn theme(id: str, name: str, about: str, colors: Colors) -> Theme {
 pub fn themes() -> Vec<Theme> {
     [
         theme("grape", "Grape", "Deep grape and candy colours.", Colors {
-            panel: 0x1B1940, rim: 0x6163EE, card: 0x292960, line: 0x3C3D82, ink: 0xFAFAFF, soft: 0xB6B6E0,
+            panel: 0x1B1940, rim: 0x6163EE, card: 0x292960, line: 0x3C3D82, ink: 0xFAFAFF, soft: 0xB6B6E0, kana: 0xD4D4F4,
             primary: 0xFFC531, on_primary: 0x261D47, romaji: 0xFFC531,
             noun: 0x8CD3FF, verb: 0xFF8FB1, adjective: 0xC6EC72, other: 0xFFB168, particle: 0xCBADFF, on_mark: 0x1B1940,
             good: 0x6BE3B8, warn: 0xFFB168, bad: 0xFF8FA6, mark: 0xFFC531
         }),
         theme("tako", "Azuki", "Red, like sweet beans.", Colors {
-            panel: 0x351014, rim: 0xE2604F, card: 0x4A191E, line: 0x662A2E, ink: 0xFFF6EF, soft: 0xF2C4B8,
+            panel: 0x351014, rim: 0xE2604F, card: 0x4A191E, line: 0x662A2E, ink: 0xFFF6EF, soft: 0xF2C4B8, kana: 0xF9DDD4,
             primary: 0xFF8A66, on_primary: 0x2A0A0D, romaji: 0xFFD27A,
             noun: 0x9CD8FF, verb: 0xFFA6CF, adjective: 0xCFEA7C, other: 0xFFB347, particle: 0xDABDFF, on_mark: 0x2A0A0D,
             good: 0x8BE8BF, warn: 0xFFC15E, bad: 0xFFB1A1, mark: 0xFF8A66
         }),
         theme("matcha", "Matcha", "Green tea.", Colors {
-            panel: 0x17271B, rim: 0x6FA862, card: 0x223A29, line: 0x345339, ink: 0xF6FBEF, soft: 0xBCD2B1,
+            panel: 0x17271B, rim: 0x6FA862, card: 0x223A29, line: 0x345339, ink: 0xF6FBEF, soft: 0xBCD2B1, kana: 0xD9E8D0,
             primary: 0xBDE37C, on_primary: 0x14240F, romaji: 0xF4E28B,
             noun: 0x90D6F5, verb: 0xFFA0B8, adjective: 0xE9E45F, other: 0xFFB36B, particle: 0xD0B6FF, on_mark: 0x14240F,
             good: 0x78E6C4, warn: 0xFFC061, bad: 0xFF9F8B, mark: 0xBDE37C
         }),
         theme("milk", "Milk", "Light, with ink letters.", Colors {
-            panel: 0xFFF9F0, rim: 0x6163EE, card: 0xEDEDFC, line: 0xDEDEF6, ink: 0x231D45, soft: 0x564E7C,
-            primary: 0x4B4DED, on_primary: 0xFFFFFF, romaji: 0x8A4B00,
+            panel: 0xFFF9F0, rim: 0x6163EE, card: 0xEDEDFC, line: 0xDEDEF6, ink: 0x231D45, soft: 0x564E7C, kana: 0x443C69,
+            primary: 0x4B4DED, on_primary: 0xFFFFFF, romaji: 0x7A4200,
             noun: 0x07639F, verb: 0xAD1F5C, adjective: 0x44720A, other: 0x9A4A00, particle: 0x6A3BBF, on_mark: 0xFFFFFF,
-            good: 0x0A704C, warn: 0x9A4A00, bad: 0xB0261C, mark: 0x4B4DED
+            good: 0x0A704C, warn: 0x7F3D00, bad: 0xB0261C, mark: 0x4B4DED
         }),
         theme("plain", "Plain", "Calm and dark.", Colors {
-            panel: 0x17191D, rim: 0x565C67, card: 0x23262C, line: 0x353A43, ink: 0xF2F3F5, soft: 0xB4BAC4,
+            panel: 0x17191D, rim: 0x565C67, card: 0x23262C, line: 0x353A43, ink: 0xF2F3F5, soft: 0xB4BAC4, kana: 0xD0D5DD,
             primary: 0xE4E7EC, on_primary: 0x17191D, romaji: 0xD8C58C,
             noun: 0x8FBCE8, verb: 0xE7A0B2, adjective: 0xB2CC8A, other: 0xDDAA78, particle: 0xBCABE2, on_mark: 0x17191D,
             good: 0x8DCFB2, warn: 0xDDAA78, bad: 0xF29C90, mark: 0xF2A93B
@@ -83,8 +85,9 @@ pub struct Scrolled { pub from: i64, pub to: i64, pub item: u64, pub items: u64,
 pub struct Scene {
     pub width: i64
     pub height: i64
-    /// The sheet and its rim.
+    /// The sheet, how much of it is there of 255, and its rim, which is always solid.
     pub fill: u32 = 0
+    pub ground: u32 = 255
     pub rim: u32 = 0
     pub part: Scrolled = Scrolled { from: 0, to: 0, item: 0, items: 0, hit: 0, hits: 0 }
     pub items: Vec<Item> = []
@@ -129,10 +132,10 @@ pub fn Scene.hit(s: Scene, x: i64, y: i64, scroll: i64, height: i64) -> Option<A
 
 /// Paints the part of the scene that fits `height`, scrolled by `scroll`: a sheet with round
 /// corners `radius` wide, and nothing around it. `through` says that what is half transparent shows
-/// what is behind; without that the sheet is solid and every pixel that stays is opaque.
+/// what is behind, which only the sheet is; without that it is solid too and every pixel that stays is opaque.
 pub fn Scene.paint(s: Scene, mut fonts: Fonts, height: i64, scroll: i64, radius: i64, through: bool) -> Canvas needs { Letters } {
     let c = Canvas.new(s.width.to_u64(), height.to_u64())
-    let alpha: u32 = if through { 249 } else { 255 }
+    let alpha: u32 = if through { s.ground } else { 255 }
     // The measure of the rim and the scroll mark, which are finer than the corners are round.
     let fine = radius * 3 / 4
     let rim = std.num.max(fine / 9, 1)

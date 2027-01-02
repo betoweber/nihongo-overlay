@@ -50,12 +50,12 @@ pub fn Canvas.round(mut c: Canvas, x: i64, y: i64, w: i64, h: i64, radius: i64, 
     }
 }
 
-/// What the strip lies on: `fill` inside a rim `thick` wide, with round corners. As wide as the canvas.
+/// What the strip lies on: `fill`, `alpha` of 255 of it, inside a solid rim `thick` wide, with round corners. As wide as the canvas.
 pub fn Canvas.sheet(mut c: Canvas, y: i64, h: i64, radius: i64, thick: i64, fill: u32, rim: u32, alpha: u32) {
     let w = c.width.to_i64()
     let r = std.num.max(std.num.min(radius, std.num.min(w, h) / 2), 0)
     let inside = over(0, fill, alpha)
-    let border = over(0, rim, alpha)
+    let border = over(0, rim, 255)
     for row in std.num.max(y, 0)..std.num.min(y + h, c.height.to_i64()) {
         let edge = std.num.min(row - y, y + h - 1 - row)
         let base = row.to_u64() * c.width
@@ -69,8 +69,7 @@ pub fn Canvas.sheet(mut c: Canvas, y: i64, h: i64, radius: i64, thick: i64, fill
             let far = std.f64.sqrt(dx * dx + dy * dy)
             let outer = std.num.clamp(r.to_f64() - far + 0.5, 0.0, 1.0)
             let inner = std.num.clamp((r - thick).to_f64() - far + 0.5, 0.0, 1.0)
-            let color = over(0xFF000000 | rim, fill, (inner * 255.0).to_u64().to_u32()) & 0xFFFFFF
-            let pixel = over(0, color, (outer * alpha.to_f64()).to_u64().to_u32())
+            let pixel = between(0, between(border, inside, (inner * 255.0).to_u64().to_u32()), (outer * 255.0).to_u64().to_u32())
             c.pixels[base + k.to_u64()] = pixel
             c.pixels[base + (w - 1 - k).to_u64()] = pixel
         }

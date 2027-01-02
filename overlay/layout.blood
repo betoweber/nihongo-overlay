@@ -92,12 +92,12 @@ pub fn Page.button(mut g: Page, mut fonts: Fonts, x: i64, y: i64, label: str, fi
 }
 
 /// The button that keeps a word, a disk and 保存, or a tick and 保存済み once it is kept, ending at `right`. It is as wide
-/// in both, so that nothing moves. Answers its width.
-priv fn Page.save_button(mut g: Page, mut fonts: Fonts, right: i64, y: i64, saved: bool) -> i64 needs { Letters } {
+/// in both, so that nothing moves.
+priv fn Page.save_button(mut g: Page, mut fonts: Fonts, right: i64, y: i64, saved: bool) needs { Letters } {
     let px = g.size(17)
     let size = g.p(18)
     let gap = g.p(6)
-    let w = size + gap + fonts.width("保存済み", px) + g.p(28)
+    let w = g.save_width(mut fonts)
     let h = g.p(32)
     let x = right - w
     let (fill, ink) = if saved { (g.c.good, g.c.on_mark) } else { (g.c.primary, g.c.on_primary) }
@@ -119,8 +119,9 @@ priv fn Page.save_button(mut g: Page, mut fonts: Fonts, right: i64, y: i64, save
     }
     g.bold(at + size + gap, y + g.p(22), px, ink, text)
     g.scene.hits.push(Hit { x, y, w, h, act: .Save })
-    w
 }
+
+priv fn Page.save_width(g: Page, mut fonts: Fonts) -> i64 needs { Letters } { g.p(18) + g.p(6) + fonts.width("保存済み", g.size(17)) + g.p(28) }
 
 /// Room the corner buttons take on the right (close, menu, Study, recapture).
 priv const CORNER: i64 = 172
@@ -139,22 +140,19 @@ priv fn header(v: View, mut fonts: Fonts, scale: f64) -> i64 needs { Letters } {
     scaled(scale, CORNER) + scaled(scale, 32) * 2 + counted(v, mut fonts, scale) + scaled(scale, 8)
 }
 /// How wide the card of a picked word is, and the room between it and the text.
-pub const CARD: i64 = 460
+pub const CARD: i64 = 420
 pub const APART: i64 = 12
 
-/// How wide the text may be: with room for the card beside it, so that neither moves nor narrows when a
-/// word is picked, unless that leaves too little for the text.
-priv fn text_width(scale: f64, max_width: i64) -> i64 {
-    let left = max_width - scaled(scale, CARD) - scaled(scale, APART)
-    std.num.min(scaled(scale, 1000), if left >= scaled(scale, 480) { left } else { max_width })
-}
+/// The button of the translation, and its column beside the words: a thin line and room on both sides of it.
+priv const TURN: i64 = 44
+priv const COLUMN: i64 = TURN + 26
 
 /// `max_width` is what the monitor allows. `up` is how the strip is anchored: by its bottom (true),
 /// by its top, or not yet, while the game's text is unknown.
 pub fn layout(v: View, mut fonts: Fonts, scale: f64, max_width: i64, up: Option<bool>) -> Scene needs { Letters } {
     let c = theme_of(v.prefs.theme).colors
     if v.settings { return panel(v, c, mut fonts, scale, max_width) }
-    if v.phase == .Reading && up.is_none() { return pill(c, v.prefs.language, mut fonts, scale) }
+    if v.phase == .Reading && up.is_none() { return pill(v, c, mut fonts, scale) }
     if v.phase == .Shown || v.phase == .Reading {
         let s = strip(v, c, mut fonts, scale, max_width, up ?? true, 0)
         // The menu opens over the sheet, which grows where it is too low to hold it.
@@ -166,7 +164,7 @@ pub fn layout(v: View, mut fonts: Fonts, scale: f64, max_width: i64, up: Option<
     let pad = scaled(scale, 16)
     // The padding twice over and not 32 scaled: the two round apart, and a row would be a pixel short.
     let width = std.num.clamp(std.num.max(fonts.width(say(v.prefs.language, v.message), scaled(scale, 17).to_u64().to_u32()) + header(v, mut fonts, scale), buttons_row(v, mut fonts, scale)) + pad * 2, std.num.min(scaled(scale, 440), widest), widest)
-    let g = Page { scene: Scene { width, height: 0, fill: c.panel, rim: c.rim }, scale, y: pad, pad, inner: width - pad * 2, c, lang: v.prefs.language.clone() }
+    let g = Page { scene: Scene { width, height: 0, fill: c.panel, ground: ground_of(v.prefs.ground, true), rim: c.rim }, scale, y: pad, pad, inner: width - pad * 2, c, lang: v.prefs.language.clone() }
     g.message(v, mut fonts)
     g.corner(v, mut fonts)
     g.grip()
@@ -178,14 +176,12 @@ pub fn layout(v: View, mut fonts: Fonts, scale: f64, max_width: i64, up: Option<
 /// so that they keep their place whatever the text does; `lead` is empty room at the top.
 priv fn strip(v: View, c: Colors, mut fonts: Fonts, scale: f64, max_width: i64, up: bool, lead: i64) -> Scene needs { Letters } {
     let pad = scaled(scale, 16)
-    let widest = text_width(scale, max_width)
+    let widest = std.num.min(scaled(scale, 1000), max_width)
+    let side = if v.can_translate() { scaled(scale, COLUMN) } else { 0 }
     let probe = Page { scene: Scene { width: 0, height: 0 }, scale, y: 0, pad, inner: widest - pad * 2, c, lang: v.prefs.language.clone() }
-    // As wide with the translation shown as while its button waits.
-    let asked = v.clone()
-    asked.revealed = false
-    let bar = probe.left(asked, mut fonts, 0, 0) + scaled(scale, 16) + probe.tools(v, mut fonts, 0, 0)
-    let width = std.num.clamp(std.num.max(natural_width(v, mut fonts, scale), bar) + pad * 2, std.num.min(scaled(scale, 420), widest), widest)
-    let g = Page { scene: Scene { width, height: 0, fill: c.panel, rim: c.rim }, scale, y: pad + lead, pad, inner: width - pad * 2, c, lang: v.prefs.language.clone() }
+    let bar = probe.left(v, mut fonts, 0, 0) + scaled(scale, 16) + probe.tools(v, mut fonts, 0, 0)
+    let width = std.num.clamp(std.num.max(natural_width(v, mut fonts, scale) + side, bar) + pad * 2, std.num.min(scaled(scale, 420), widest), widest)
+    let g = Page { scene: Scene { width, height: 0, fill: c.panel, ground: ground_of(v.prefs.ground, false), rim: c.rim }, scale, y: pad + lead, pad, inner: width - pad * 2, c, lang: v.prefs.language.clone() }
     let lists = v.others && v.blocks.len() > 1
     if !up { g.bar(v, mut fonts, false); g.y += g.p(12) }
     // The list of texts stands at the bar, where the button is that opens it.
@@ -193,11 +189,22 @@ priv fn strip(v: View, c: Colors, mut fonts: Fonts, scale: f64, max_width: i64, 
     let from = g.y
     let item = g.scene.items.len()
     let hit = g.scene.hits.len()
-    if v.phase == .Shown { g.head(v, mut fonts) } else { g.waiting(v, mut fonts) }
+    g.inner -= side
+    let words = if v.phase == .Shown { g.head(v, mut fonts) } else { g.waiting(v, mut fonts) }
+    g.inner += side
+    // Beside the middle of the words, and as far from the edge that stays with the translation open or not.
+    let turn = std.num.min(words / 2, g.p(150))
+    if side > 0 {
+        let thin = std.num.max(g.p(1), 1)
+        g.fill(g.pad + g.inner - g.p(TURN + 13), from + g.p(4), thin, g.y - from - g.p(8), 0, g.c.line)
+        turn = if up { g.y - turn } else { from + turn }
+    }
     // What scrolls when the screen is too low: the list while it is open, else the text.
     if !lists { g.scene.part = Scrolled { from, to: g.y, item, items: g.scene.items.len() - item, hit, hits: g.scene.hits.len() - hit } }
     if lists && up { g.rule(); g.others(v, mut fonts) }
     if up { g.y += g.p(12); g.bar(v, mut fonts, true) }
+    // The menu lies there while it is open.
+    if side > 0 && !lists && !v.menu { g.turn(v, mut fonts, width - pad - g.p(TURN), turn - g.p(TURN) / 2) }
     g.grip()
     g.scene.height = std.num.max(g.scene.height, g.y + pad)
     move g.scene
@@ -211,8 +218,9 @@ priv fn Page.grip(mut g: Page) {
 }
 
 /// The words are on their way. What is known of the text already stands where its words will; else three
-/// dots after the sign.
-priv fn Page.waiting(mut g: Page, v: View, mut fonts: Fonts) needs { Letters } {
+/// dots after the sign. Answers how tall the words are.
+priv fn Page.waiting(mut g: Page, v: View, mut fonts: Fonts) -> i64 needs { Letters } {
+    let from = g.y
     let text = v.text()
     if !text.is_empty() {
         let above = if v.prefs.reading != "none" { g.p(20) } else { 0 }
@@ -227,12 +235,10 @@ priv fn Page.waiting(mut g: Page, v: View, mut fonts: Fonts) needs { Letters } {
                 g.y += above + g.p(48) + below
             }
         }
+        let tall = g.y - from
         // Where the translation will be.
-        if v.prefs.translation == "show" {
-            g.y += g.p(8)
-            g.translating()
-        }
-        return
+        if v.can_translate() && v.is_translated() { g.translating() }
+        return tall
     }
     let d = g.p(8)
     let colors: [u32; 3] = [g.c.verb, g.c.romaji, g.c.good]
@@ -240,12 +246,13 @@ priv fn Page.waiting(mut g: Page, v: View, mut fonts: Fonts) needs { Letters } {
     for i in 0..3 { g.fill(g.pad + i.to_i64() * g.p(14), y, d, d, d, colors[i]) }
     let _ = g.name(mut fonts, g.pad + g.p(50), g.y + g.p(22), g.size(16), g.c.soft, g.say("Reading…  読み取り中"))
     g.y += g.p(32)
+    g.p(32)
 }
 
 priv fn panel(v: View, c: Colors, mut fonts: Fonts, scale: f64, max_width: i64) -> Scene needs { Letters } {
     let width = std.num.min(scaled(scale, PANEL_WIDTH), max_width)
     let pad = scaled(scale, 16)
-    let g = Page { scene: Scene { width, height: 0, fill: c.panel, rim: c.rim }, scale, y: pad, pad, inner: width - pad * 2, c, lang: v.prefs.language.clone() }
+    let g = Page { scene: Scene { width, height: 0, fill: c.panel, ground: ground_of(v.prefs.ground, false), rim: c.rim }, scale, y: pad, pad, inner: width - pad * 2, c, lang: v.prefs.language.clone() }
     g.settings(v, mut fonts)
     g.close(width - pad - g.p(32), pad)
     g.scene.height = g.y + pad
@@ -254,13 +261,13 @@ priv fn panel(v: View, c: Colors, mut fonts: Fonts, scale: f64, max_width: i64) 
 }
 
 /// The small sign shown before the strip has a place.
-priv fn pill(c: Colors, lang: str, mut fonts: Fonts, scale: f64) -> Scene needs { Letters } {
-    let label = say(lang, "Reading…  読み取り中")
+priv fn pill(v: View, c: Colors, mut fonts: Fonts, scale: f64) -> Scene needs { Letters } {
+    let label = say(v.prefs.language, "Reading…  読み取り中")
     let px = scaled(scale, 17).to_u64().to_u32()
     let pad = scaled(scale, 16)
     let size = scaled(scale, 32)
     let width = pad + name_width(mut fonts, label, px) + pad + size + scaled(scale, 12)
-    let g = Page { scene: Scene { width, height: scaled(scale, 56), fill: c.panel, rim: c.rim }, scale, y: 0, pad, inner: width - pad * 2, c, lang: lang.clone() }
+    let g = Page { scene: Scene { width, height: scaled(scale, 56), fill: c.panel, ground: ground_of(v.prefs.ground, false), rim: c.rim }, scale, y: 0, pad, inner: width - pad * 2, c, lang: v.prefs.language.clone() }
     let _ = g.name(mut fonts, pad, scaled(scale, 34), px, c.ink, label)
     g.close(width - scaled(scale, 12) - size, scaled(scale, 12))
     move g.scene
@@ -375,8 +382,7 @@ priv fn faint(a: u32, b: u32, percent: u32) -> u32 {
     out
 }
 
-/// Hear the text, copy it, a line more or less of it, and its translation while that waits to be asked for; answers
-/// how wide they are.
+/// Hear the text, copy it, a line more or less of it; answers how wide they are.
 priv fn Page.left(mut g: Page, v: View, mut fonts: Fonts, x: i64, y: i64) -> i64 needs { Letters } {
     let size = g.p(32)
     let at = x
@@ -413,11 +419,6 @@ priv fn Page.left(mut g: Page, v: View, mut fonts: Fonts, x: i64, y: i64) -> i64
         if count > 1 { g.scene.hits.push(Hit { x: at, y: y - g.p(4), w: size, h: size + g.p(8), act: .Less }) }
         if count < most { g.scene.hits.push(Hit { x: at + size + number, y: y - g.p(4), w: size, h: size + g.p(8), act: .More }) }
         at += size * 2 + number + g.p(8)
-    }
-    let comes = v.line.is_none() || v.translating || v.line is .Some(line) && !line.translation.is_empty()
-    if v.prefs.translation == "tap" && !v.revealed && comes {
-        g.translate(at, y, size)
-        at += size + g.p(8)
     }
     std.num.max(at - x - g.p(8), 0)
 }
@@ -473,7 +474,9 @@ priv fn menu_entries(v: View, c: Colors) -> Vec<(str, Act, u32)> {
     if v.pausing != .Nothing {
         entries.push(if v.pausing == .Yes { ("Don't pause this game  一時停止", Act.Pause(false), c.good) } else { ("Pause this game  一時停止", Act.Pause(true), c.good) })
     }
-    if !v.prefs.place.is_empty() { entries.push(("Reset position  位置", .Unplace, c.particle)) }
+    if v.phase == .Shown {
+        entries.push(if v.prefs.pinned.is_empty() { ("Always open here  ここに固定", Act.Pin(true), c.particle) } else { ("Open by the text again  固定を外す", Act.Pin(false), c.particle) })
+    }
     entries.push(("Quit Ukiwa  終了", .Off, c.verb))
     move entries
 }
@@ -553,15 +556,23 @@ priv fn Page.speaker(mut g: Page, x: i64, y: i64, size: i64, back: u32, ink: u32
     g.scene.hits.push(Hit { x, y, w: size, h: size, act })
 }
 
-/// 文 and a letter A, the usual sign for a translation, on a round button.
-priv fn Page.translate(mut g: Page, x: i64, y: i64, size: i64) {
-    g.fill(x, y, size, size, size / 2, g.c.particle)
-    let thick = std.num.max(g.p(2), 2)
-    // From and to, in parts of 32 of the button.
-    let lines: [(i64, i64, i64, i64); 8] = [(7, 11, 17, 11), (12, 8, 12, 11), (15, 11, 13, 15), (13, 15, 8, 19), (9, 13, 11, 16), (11, 16, 15, 18), (16, 24, 20, 14), (20, 14, 24, 24)]
-    for l in lines { g.scene.items.push(.Stroke { x0: x + size * l.0 / 32, y0: y + size * l.1 / 32, x1: x + size * l.2 / 32, y1: y + size * l.3 / 32, width: thick, color: g.c.on_mark }) }
-    g.scene.items.push(.Stroke { x0: x + size * 18 / 32, y0: y + size * 21 / 32, x1: x + size * 22 / 32, y1: y + size * 21 / 32, width: thick, color: g.c.on_mark })
-    g.scene.hits.push(Hit { x, y, w: size, h: size, act: .Reveal })
+/// あ, an arrow and a letter A: shows and hides the translation. Lit while that is open, an outline while it is not.
+priv fn Page.turn(mut g: Page, v: View, mut fonts: Fonts, x: i64, y: i64) needs { Letters } {
+    let size = g.p(TURN)
+    let on = v.is_translated()
+    let able = v.line.is_none() || v.translating || v.line is .Some(line) && !line.translation.is_empty()
+    let (back, ink) = if on { (g.c.primary, g.c.on_primary) } else { (g.c.panel, if able { g.c.soft } else { g.c.line }) }
+    let edge = std.num.max(g.p(2), 1)
+    let out: Vec<Item> = [.Box { x, y, w: size, h: size, r: g.p(13), color: if on { back } else { g.c.line }, alpha: 255 }]
+    if !on { out.push(.Box { x: x + edge, y: y + edge, w: size - edge * 2, h: size - edge * 2, r: g.p(13) - edge, color: back, alpha: 255 }) }
+    let (small, big) = (g.size(18), g.size(20))
+    out.push(.Text { x: x + g.p(6), y: y + g.p(23), size: small, color: ink, text: "あ" })
+    for dx in [0i64, std.num.max(g.p(1), 1)] { out.push(.Text { x: x + g.p(36) - fonts.width("A", big) + dx, y: y + g.p(37), size: big, color: ink, text: "A" }) }
+    // From one to the other: along, and down.
+    let way: [(i64, i64, i64, i64); 4] = [(27, 9, 34, 9), (34, 9, 34, 17), (31, 14, 34, 17), (37, 14, 34, 17)]
+    for l in way { out.push(.Stroke { x0: x + g.p(l.0), y0: y + g.p(l.1), x1: x + g.p(l.2), y1: y + g.p(l.3), width: std.num.max(g.p(2), 1), color: ink }) }
+    for i in out { g.scene.bar.push(i.clone()) }
+    if able { g.scene.bar_hits.push(Hit { x, y, w: size, h: size, act: .Translate }) }
 }
 
 /// Two sheets of paper, one over the other, on a round button. Once the text has been copied they shrink
@@ -730,14 +741,18 @@ priv fn natural_width(v: View, mut fonts: Fonts, scale: f64) -> i64 needs { Lett
     widest
 }
 
-priv fn Page.head(mut g: Page, v: View, mut fonts: Fonts) needs { Letters } {
+/// Answers how tall the words are.
+priv fn Page.head(mut g: Page, v: View, mut fonts: Fonts) -> i64 needs { Letters } {
+    let from = g.y
     g.sentence(v, mut fonts)
+    let words = g.y - from
     g.translation(v, mut fonts)
     if !v.note.is_empty() {
         g.y += g.p(8)
         g.wrapped(mut fonts, g.pad, g.inner, 22, 15, g.c.warn, g.say(v.note))
     }
     if v.pausing == .Ask { g.ask_pause(mut fonts) }
+    words
 }
 
 /// Once for each game: whether it may be paused. Beside the two answers, or over them where that is too narrow.
@@ -774,24 +789,34 @@ priv fn Page.ask_pause(mut g: Page, mut fonts: Fonts) needs { Letters } {
 }
 
 /// The picked word on a sheet of its own, beside the text, which stays where it is. It is as tall as the page it
-/// shows; the arrows to the other pages are at the edge that is held, as the text's buttons are.
+/// shows; the arrows to the other pages are at the edge that is held, as the text's buttons are. The kanji one by one
+/// are folded into one button, and open away from it.
 pub fn card(v: View, mut fonts: Fonts, scale: f64, max_width: i64, up: bool) -> Option<Scene> needs { Letters } {
     let Some(w) = v.word() else { return .None }
     let c = theme_of(v.prefs.theme).colors
     let width = std.num.min(scaled(scale, CARD), max_width)
     let pad = scaled(scale, 16)
-    let g = Page { scene: Scene { width, height: 0, fill: c.panel, rim: c.rim }, scale, y: pad, pad, inner: width - pad * 2, c, lang: v.prefs.language.clone() }
+    let g = Page { scene: Scene { width, height: 0, fill: c.panel, ground: ground_of(v.prefs.ground, true), rim: c.rim }, scale, y: pad, pad, inner: width - pad * 2, c, lang: v.prefs.language.clone() }
     let all = pages(w)
     let current = std.num.min(v.page, std.num.max(all.len(), 1) - 1)
-    g.heading(v, mut fonts, w, current)
-    if all.len() > 1 && !up { g.pager(mut fonts, current, all.len()); g.y += g.p(8) }
+    let arrows = if up { 0 } else { all.len() }
+    g.heading(v, mut fonts, w, current, arrows)
     let start = g.y
     let item = g.scene.items.len()
     let hit = g.scene.hits.len()
     g.one_page(v, mut fonts, w, current)
+    if !w.kanji.is_empty() {
+        if !up { g.y += g.p(10); g.fold(mut fonts, w, v.kanji, false); g.y += g.p(32) }
+        if v.kanji { g.y += g.p(12); g.kanji(mut fonts, w, pad, g.inner) }
+    }
     g.scene.part = Scrolled { from: start, to: g.y, item, items: g.scene.items.len() - item, hit, hits: g.scene.hits.len() - hit }
     // Under the part that scrolls, so that a long page does not push the arrows out of sight.
-    if all.len() > 1 && up { g.y += g.p(14); g.pager(mut fonts, current, all.len()) }
+    if up && (all.len() > 1 || !w.kanji.is_empty()) {
+        g.y += g.p(10)
+        if !w.kanji.is_empty() { g.fold(mut fonts, w, v.kanji, true) }
+        if all.len() > 1 { g.pager(mut fonts, current, all.len()) }
+        g.y += g.p(32)
+    }
     g.scene.height = g.y + pad
     .Some(move g.scene)
 }
@@ -837,17 +862,17 @@ priv fn Page.sentence(mut g: Page, v: View, mut fonts: Fonts) needs { Letters } 
             let c = all[i].clone()
             x += if i > from { c.gap } else { 0 }
             let word = line.words[c.word].clone()
-            // Every word that can be picked is a tile.
+            // A word is a bare one with its mark; the one that is picked or under the mouse has a tile.
             if c.tile {
                 if v.picked is .Some(p) && p == c.word {
                     let b = std.num.max(g.p(2), 2)
                     g.fill(x, g.y, c.width, height, g.p(14), g.c.primary)
                     g.fill(x + b, g.y + b, c.width - b * 2, height - b * 2, g.p(14) - b, g.c.line)
-                } else { g.fill(x, g.y, c.width, height, g.p(14), g.c.card) }
+                } else if v.over is .Some(o) && o == c.word { g.fill(x, g.y, c.width, height, g.p(14), g.c.card) }
                 g.scene.hits.push(Hit { x, y: g.y, w: c.width, h: height, act: .Word(c.word) })
             }
             let middle = x + c.width / 2
-            if !c.above.is_empty() { g.text(middle - fonts.width(c.above, small) / 2, g.y + g.p(16), small, g.c.soft, c.above) }
+            if !c.above.is_empty() { g.text(middle - fonts.width(c.above, small) / 2, g.y + g.p(16), small, g.c.kana, c.above) }
             let w = fonts.width(c.text, jp)
             g.text(middle - w / 2, g.y + above + g.p(34), jp, g.c.ink, c.text)
             if c.tile {
@@ -876,58 +901,41 @@ priv fn Page.saved_mark(mut g: Page, x: i64, y: i64) {
     g.scene.items.push(.Stroke { x0: x + g.p(6), y0: y + g.p(10), x1: x + g.p(11), y1: y + g.p(5), width: thick, color: g.c.on_mark })
 }
 
-/// A flag, `wide` as a small mark: something is wrong with this.
-priv fn Page.flag(mut g: Page, x: i64, y: i64, wide: i64) {
+/// A flag in the middle of a row 28 high: something is wrong with this.
+priv fn Page.flag(mut g: Page, x: i64, y: i64) {
     let size = g.p(22)
-    g.fill(x, y, wide, size, size / 2, g.c.line)
-    let left = x + (wide - size) / 2
     let thick = std.num.max(g.p(2), 2)
     // The pole and round the cloth, in parts of 32.
     let line: [(i64, i64); 6] = [(10, 25), (10, 8), (23, 8), (19, 12), (23, 17), (10, 17)]
     for i in 0..5 {
-        g.scene.items.push(.Stroke { x0: left + size * line[i].0 / 32, y0: y + size * line[i].1 / 32, x1: left + size * line[i + 1].0 / 32, y1: y + size * line[i + 1].1 / 32, width: thick, color: g.c.ink })
+        g.scene.items.push(.Stroke { x0: x + size * line[i].0 / 32, y0: y + g.p(3) + size * line[i].1 / 32, x1: x + size * line[i + 1].0 / 32, y1: y + g.p(3) + size * line[i + 1].1 / 32, width: thick, color: g.c.soft })
     }
 }
 
+/// A thin line under the words, as far in as they are.
+priv fn Page.under(mut g: Page) {
+    g.fill(g.pad + g.p(6), g.y + g.p(9), g.inner - g.p(6), std.num.max(g.p(1), 1), 0, g.c.line)
+    g.y += g.p(17)
+}
+
 priv fn Page.translating(mut g: Page) {
-    g.fill(g.pad, g.y, g.inner, g.p(40), g.p(16), g.c.card)
-    g.y += g.p(4)
-    g.row(g.pad + g.p(14), 32, 18, g.c.soft, g.say("Translating…"))
-    g.y += g.p(4)
+    g.under()
+    g.row(g.pad + g.p(6), 28, 18, g.c.soft, g.say("Translating…"))
 }
 
 priv fn Page.translation(mut g: Page, v: View, mut fonts: Fonts) needs { Letters } {
     let .Some(line) = v.line else { return }
-    if v.prefs.translation == "off" || line.translation.is_empty() && !v.translating { return }
-    // Hidden, its button stands in the bar.
-    if v.prefs.translation == "tap" && !v.revealed { return }
-    g.y += g.p(8)
-    let x = g.pad + g.p(14)
+    if !v.can_translate() || !v.is_translated() || line.translation.is_empty() && !v.translating { return }
     if line.translation.is_empty() {
         g.translating()
         return
     }
-    let mark = g.say("automatic")
-    let ask = g.p(34)
-    let room = fonts.width(mark, g.size(13)) + g.p(18) + g.p(6) + ask
-    let width = g.inner - g.p(28)
-    let px = g.size(18)
-    let rows = wrap(mut fonts, line.translation, px, width)
-    // The marks end the last row, or stand under it where that is full.
-    let last = if rows.is_empty() { 0 } else { fonts.width(rows[rows.len() - 1], px) }
-    let fits = last + g.p(12) + room <= width + g.p(5)
-    let tall = g.p(28) * rows.len().to_i64()
-    let h = tall + g.p(12) + if fits { 0 } else { g.p(26) }
-    let start = g.y
-    g.fill(g.pad, start, g.inner, h, g.p(16), g.c.card)
-    let _ = g.chip(mut fonts, g.pad + g.inner - room - g.p(9), start + h - g.p(9 + 22), mark, g.c.line, g.c.soft)
-    let x_ask = g.pad + g.inner - ask - g.p(9)
-    g.flag(x_ask, start + h - g.p(9 + 22), ask)
-    // Easier to hit than it looks.
-    g.scene.hits.push(Hit { x: x_ask - g.p(3), y: start + h - g.p(9 + 22 + 7), w: ask + g.p(12), h: g.p(9 + 22 + 7), act: .Report })
-    g.y += g.p(6)
-    for row in rows { g.row(x, 28, 18, g.c.ink, row) }
-    g.y = start + h
+    g.under()
+    let flag = g.p(34)
+    for row in wrap(mut fonts, line.translation, g.size(18), g.inner - g.p(6) - flag) { g.row(g.pad + g.p(6), 28, 18, g.c.ink, row) }
+    let x = g.pad + g.inner - flag
+    g.flag(x + g.p(8), g.y - g.p(28))
+    g.scene.hits.push(Hit { x, y: g.y - g.p(28), w: flag, h: g.p(28), act: .Report })
 }
 
 priv fn joined(items: Vec<str>, between: str, most: u64) -> str {
@@ -943,13 +951,13 @@ priv fn joined(items: Vec<str>, between: str, most: u64) -> str {
 /// between two, the rule that leads from one to the other. The meanings stand in a column right after the
 /// longest form, so that the eye does not have to cross the card to pair them.
 priv fn Page.ladder(mut g: Page, v: View, mut fonts: Fonts, w: Word, x: i64, width: i64) needs { Letters } {
-    let big = g.size(24)
-    let small = g.size(18)
-    let side = if v.voice { g.p(44) } else { g.p(14) }
+    let big = g.size(21)
+    let small = g.size(16)
+    let side = if v.voice { g.p(42) } else { g.p(12) }
     let column: i64 = 0
     for r in w.ladder { column = std.num.max(column, fonts.width(r.form, big)) }
     let wide = width
-    g.y += g.p(6)
+    g.y += g.p(4)
     for i in 0..w.ladder.len() {
         let r = w.ladder[i].clone()
         let last = i + 1 == w.ladder.len()
@@ -957,20 +965,20 @@ priv fn Page.ladder(mut g: Page, v: View, mut fonts: Fonts, w: Word, x: i64, wid
         let stem: str = if r.form.ends_with(r.ending) { r.form[..r.form.len - r.ending.len].clone() } else { r.form.clone() }
         let ending: str = if stem == r.form { "" } else { r.ending.clone() }
         // Under the form where the two do not fit a row.
-        let under = g.p(14) + column + g.p(18) + fonts.width(r.meaning, small) + side > wide
-        let height = g.p(if under { 68 } else { 40 })
-        g.fill(x, g.y, wide, height, g.p(12), if last { g.c.primary } else { g.c.card })
-        g.text(x + g.p(14), g.y + g.p(29), big, ink, stem)
-        if !ending.is_empty() { g.text(x + g.p(14) + fonts.width(stem, big), g.y + g.p(29), big, g.c.particle, ending) }
-        let at = if under { x + g.p(14) } else { x + g.p(14) + column + g.p(18) }
-        g.text(at, g.y + g.p(if under { 56 } else { 27 }), small, ink, r.meaning)
+        let under = g.p(12) + column + g.p(14) + fonts.width(r.meaning, small) + side > wide
+        let height = g.p(if under { 54 } else { 32 })
+        g.fill(x, g.y, wide, height, g.p(10), if last { g.c.primary } else { g.c.card })
+        g.text(x + g.p(12), g.y + g.p(24), big, ink, stem)
+        if !ending.is_empty() { g.text(x + g.p(12) + fonts.width(stem, big), g.y + g.p(24), big, g.c.particle, ending) }
+        let at = if under { x + g.p(12) } else { x + g.p(12) + column + g.p(14) }
+        g.text(at, g.y + g.p(if under { 45 } else { 22 }), small, ink, r.meaning)
         // Each step is heard by itself: the whole row answers.
         if v.voice {
-            g.speaker(x + wide - g.p(40), g.y + g.p(4), g.p(32), if last { g.c.primary } else { g.c.card }, ink, .SayRung(i), v.waves_of(.SayRung(i)))
+            g.speaker(x + wide - g.p(38), g.y, g.p(32), if last { g.c.primary } else { g.c.card }, ink, .SayRung(i), v.waves_of(.SayRung(i)))
             g.scene.hits.push(Hit { x, y: g.y, w: wide, h: height, act: .SayRung(i) })
         }
         g.y += height
-        if !r.rule.is_empty() { g.row(x + g.p(14), 24, 15, g.c.ink, "↓ ${g.say(r.rule)}") }
+        if !r.rule.is_empty() { g.row(x + g.p(12), 20, 14, g.c.soft, "↓ ${g.say(r.rule)}") }
     }
     g.y += g.p(6)
 }
@@ -1001,9 +1009,10 @@ priv fn Page.labels(g: Page, tags: Vec<str>) -> str {
     joined(out, ", ", 4)
 }
 
-/// The word as it was read, which is what its loudspeaker says, as Study heads its card; under it its kind
-/// and the button that keeps it, always at the same place.
-priv fn Page.heading(mut g: Page, v: View, mut fonts: Fonts, w: Word, current: u64) needs { Letters } {
+/// The word as it was read, which is what its loudspeaker says, as Study heads its card, with the button that keeps
+/// it; under it its kind and, where they are `arrows`, those to the other pages. Every page of a word has them at the
+/// same place.
+priv fn Page.heading(mut g: Page, v: View, mut fonts: Fonts, w: Word, current: u64, arrows: u64) needs { Letters } {
     let x = g.pad
     let size = g.p(32)
     let side = if v.voice { size + g.p(12) } else { 0 }
@@ -1023,35 +1032,52 @@ priv fn Page.heading(mut g: Page, v: View, mut fonts: Fonts, w: Word, current: u
     }
     // How it sounds, beside how it reads.
     if v.voice { g.speaker(after, g.y, size, g.c.card, g.c.ink, .Say, v.waves_of(.Say)) }
-    g.y += g.p(36)
-    if !reading.is_empty() && !beside { g.wrapped(mut fonts, x, g.inner, 24, 16, g.c.soft, reading) }
-    g.y += g.p(4)
+    if v.voice { after += size + g.p(12) }
     let all = pages(w)
     let end = x + g.inner
     let entry: Option<Entry> = if current < all.len() { .Some(w.entries[all[current].0].clone()) } else { .None }
-    if entry is .Some(e) {
-        let saved = v.saved.contains(e.id)
-        end -= g.save_button(mut fonts, end, g.y, saved)
-        end -= g.p(12)
+    let save = g.save_width(mut fonts)
+    let high = after + save <= end
+    if high && entry is .Some(e) { g.save_button(mut fonts, end, g.y, v.saved.contains(e.id)) }
+    g.y += g.p(36)
+    if !reading.is_empty() && !beside { g.wrapped(mut fonts, x, g.inner, 24, 16, g.c.soft, reading) }
+    g.y += g.p(4)
+    // Beside a long word there is no room for it.
+    if !high && entry is .Some(e) {
+        g.save_button(mut fonts, end, g.y, v.saved.contains(e.id))
+        end -= save + g.p(12)
     }
+    let tall = if !high && entry.is_some() || arrows > 1 { size } else if name_of(g.c, w).is_empty() { 0 } else { g.p(24) }
     // The kind of word, in the colour of its mark in the sentence.
     let (color, name) = kind(g.c, w.r#type)
     let at = x
     if !name.is_empty() {
         // ナ形容詞 as learners know it; the reader's own name for it is 形状詞.
         let own = if w.r#type == "形状詞" { "ナ形容詞" } else { w.r#type.clone() }
-        at += g.chip(mut fonts, x, g.y + g.p(5), "$own  ${g.say(name)}", color, g.c.on_mark) + g.p(10)
+        at += g.chip(mut fonts, x, g.y + (tall - g.p(22)) / 2, "$own  ${g.say(name)}", color, g.c.on_mark) + g.p(10)
+    }
+    if arrows > 1 {
+        if at + g.pages_wide(arrows) > end {
+            g.y += tall + g.p(6)
+            at = x
+            end = x + g.inner
+            tall = size
+        }
+        g.pager(mut fonts, current, arrows)
+        end -= g.pages_wide(arrows) + g.p(12)
     }
     let rare: str = if entry is .Some(e) && !e.common { g.say("Less common word") } else { "" }
     let small = g.size(14)
     if !rare.is_empty() && at + fonts.width(rare, small) <= end {
-        g.text(at, g.y + g.p(21), small, g.c.warn, rare)
+        g.text(at, g.y + tall / 2 + g.p(5), small, g.c.warn, rare)
         rare = ""
     }
-    g.y += if name.is_empty() && entry.is_none() { 0 } else { size }
+    g.y += tall
     if !rare.is_empty() { g.row(x, 24, 14, g.c.warn, rare) }
-    g.y += g.p(8)
+    g.y += g.p(6)
 }
+
+priv fn name_of(c: Colors, w: Word) -> str { kind(c, w.r#type).1 }
 
 priv fn Page.one_page(mut g: Page, v: View, mut fonts: Fonts, w: Word, current: u64) needs { Letters } {
     let x = g.pad
@@ -1064,7 +1090,6 @@ priv fn Page.one_page(mut g: Page, v: View, mut fonts: Fonts, w: Word, current: 
     } else { g.ladder(v, mut fonts, w, x, width) }
     if current < all.len() { g.senses(mut fonts, w, all[current].0, all[current].1) }
     else if w.note.is_empty() && w.parts.is_empty() { g.row(x, 24, 16, g.c.soft, g.say("No dictionary entry.")) }
-    if !w.kanji.is_empty() { g.rule(); g.kanji(mut fonts, w, x, width) }
 }
 
 /// An entry's senses from `first` on.
@@ -1082,6 +1107,8 @@ priv fn Page.senses(mut g: Page, mut fonts: Fonts, w: Word, index: u64, first: u
     }
     // What the heading says already is not said again.
     let said = g.say(kind(g.c, w.r#type).1)
+    // One meaning needs no number, and starts where the word does.
+    let inset = if e.senses.len() > 1 { g.p(32) } else { 0 }
     for i in first..std.num.min(first + SENSES_A_PAGE, e.senses.len()) {
         let s = e.senses[i].clone()
         g.y += g.p(if i == first { 4 } else { 10 })
@@ -1097,29 +1124,56 @@ priv fn Page.senses(mut g: Page, mut fonts: Fonts, w: Word, index: u64, first: u
         let number = "${i + 1}"
         let d = g.p(22)
         let small = g.size(13)
-        g.fill(x, g.y + g.p(1), d, d, d, g.c.primary)
-        g.bold(x + (d - fonts.width(number, small) - g.p(1)) / 2, g.y + g.p(17), small, g.c.on_primary, number)
-        g.wrapped(mut fonts, x + g.p(32), width - g.p(32), 24, 16, g.c.ink, joined(s.gloss, "; ", 6))
+        if inset > 0 {
+            g.fill(x, g.y + g.p(1), d, d, d, g.c.primary)
+            g.bold(x + (d - fonts.width(number, small) - g.p(1)) / 2, g.y + g.p(17), small, g.c.on_primary, number)
+        }
+        g.wrapped(mut fonts, x + inset, width - inset, 24, 16, g.c.ink, joined(s.gloss, "; ", 6))
         // Why 猫 lists a wheelbarrow: the full word says it.
         if s.short_for is .Some(full) && full.len() == 2 {
             let word = if full[0] == full[1] { full[0].clone() } else { "${full[0]}（${full[1]}）" }
-            g.wrapped(mut fonts, x + g.p(32), width - g.p(32), 24, 16, g.c.romaji, g.say("short for $word"))
+            g.wrapped(mut fonts, x + inset, width - inset, 24, 16, g.c.romaji, g.say("short for $word"))
         }
-        if !s.info.is_empty() { g.wrapped(mut fonts, x + g.p(32), width - g.p(32), 20, 14, g.c.soft, joined(s.info, "; ", 3)) }
+        if !s.info.is_empty() { g.wrapped(mut fonts, x + inset, width - inset, 20, 14, g.c.soft, joined(s.info, "; ", 3)) }
         if s.example is .Some(pair) && i == first && pair.len() == 2 {
             g.y += g.p(4)
             let start = g.y
-            g.wrapped(mut fonts, x + g.p(44), width - g.p(44), 24, 16, g.c.ink, pair[0])
-            g.wrapped(mut fonts, x + g.p(44), width - g.p(44), 20, 15, g.c.soft, pair[1])
-            g.fill(x + g.p(32), start + g.p(3), std.num.max(g.p(3), 2), g.y - start - g.p(6), g.p(3), g.c.good)
+            g.wrapped(mut fonts, x + inset + g.p(12), width - inset - g.p(12), 24, 16, g.c.ink, pair[0])
+            g.wrapped(mut fonts, x + inset + g.p(12), width - inset - g.p(12), 20, 15, g.c.soft, pair[1])
+            g.fill(x + inset, start + g.p(3), std.num.max(g.p(3), 2), g.y - start - g.p(6), g.p(3), g.c.good)
         }
     }
 }
 
-/// Arrows with a dot for each page, or a count when the dots would not fit.
+/// The word's kanji in one button, 32 high, that opens and closes what there is to say of each: over it when `up`.
+priv fn Page.fold(mut g: Page, mut fonts: Fonts, w: Word, open: bool, up: bool) needs { Letters } {
+    let all: Vec<str> = []
+    for k in w.kanji { all.push(k.literal.clone()) }
+    let text = joined(all, "・", 4)
+    let (small, big) = (g.size(14), g.size(18))
+    let h = g.p(32)
+    let first = g.p(14) + fonts.width("漢字", small) + g.p(10)
+    let wide = first + fonts.width(text, big) + g.p(36)
+    g.fill(g.pad, g.y, wide, h, h / 2, if open { g.c.line } else { g.c.card })
+    g.text(g.pad + g.p(14), g.y + g.p(21), small, g.c.soft, "漢字")
+    g.text(g.pad + first, g.y + g.p(22), big, g.c.ink, text)
+    let middle = g.pad + wide - g.p(20)
+    let way: i64 = if open == up { 1 } else { 0 - 1 }
+    let tip = g.y + h / 2 + way * g.p(3)
+    let back = g.y + h / 2 - way * g.p(2)
+    let thick = std.num.max(g.p(2), 2)
+    g.scene.items.push(.Stroke { x0: middle - g.p(5), y0: back, x1: middle, y1: tip, width: thick, color: g.c.ink })
+    g.scene.items.push(.Stroke { x0: middle, y0: tip, x1: middle + g.p(5), y1: back, width: thick, color: g.c.ink })
+    g.scene.hits.push(Hit { x: g.pad, y: g.y, w: wide, h, act: .Kanji })
+}
+
+/// How wide the arrows and what is between them are, 32 apart from each other at the least.
+priv fn Page.pages_wide(g: Page, count: u64) -> i64 { g.p(80) + if count <= 10 { g.p(16) * count.to_i64() } else { g.p(64) } }
+
+/// Arrows with a dot for each page, or a count when the dots would not fit, 32 high and up to the right edge.
 priv fn Page.pager(mut g: Page, mut fonts: Fonts, current: u64, count: u64) needs { Letters } {
     let size = g.p(32)
-    let x = g.pad
+    let x = g.pad + g.inner - g.pages_wide(count)
     let thick = std.num.max(g.p(2), 2)
     let arrows: [(i64, u64); 2] = [(0 - 1, if current == 0 { count - 1 } else { current - 1 }), (1, (current + 1) % count)]
     let dots = count <= 10
@@ -1144,7 +1198,6 @@ priv fn Page.pager(mut g: Page, mut fonts: Fonts, current: u64, count: u64) need
     } else {
         g.text(from + g.p(8), g.y + g.p(21), g.size(15), g.c.soft, "${current + 1} / $count")
     }
-    g.y += size
 }
 
 priv fn Page.kanji(mut g: Page, mut fonts: Fonts, w: Word, x: i64, width: i64) needs { Letters } {

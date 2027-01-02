@@ -6,10 +6,12 @@ pub enum Phase { Notice, Reading, Shown, Failed }
 
 @derive(Copy, Eq)
 pub enum Act {
-    Word(u64), Save, Say, SayLine, Copy, SayRung(u64), Page(u64), Reveal, Others, Block(u64), Menu, Study, Off, Close, Recapture,
-    Settings, Language(u64), Reading(u64), Translation(u64), Theme(u64), Size(u64), Freeze, Key(u64), Startup, Done,
-    /// The text before or after this one on the screen, and the strip back to where it goes by itself.
-    Up, Down, Unplace,
+    Word(u64), Save, Say, SayLine, Copy, SayRung(u64), Page(u64), Kanji, Translate, Others, Block(u64), Menu, Study, Off, Close, Recapture,
+    Settings, Language(u64), Reading(u64), Translation(u64), Theme(u64), Size(u64), Ground(u64), Freeze, Key(u64), Startup, Done,
+    /// The text before or after this one on the screen.
+    Up, Down,
+    /// Whether the strip is kept where it is, or opens by the text each time.
+    Pin(bool),
     /// One line more or less of the text on the screen.
     More, Less,
     /// Something is wrong with this text, or with what was not read.
@@ -33,7 +35,7 @@ pub enum Pausing { Nothing, Ask, Yes, No }
 
 /// What a click asks the program to do beyond redrawing. `Keep` is for changed settings, `Listen` for
 /// the keys of a new shortcut.
-pub enum Effect { Redraw, Close, Recapture, Study, Off, Settings, Keep, Listen, Startup, Analyze(str), Save { entry: i64, word: str }, Say(str), Copy(str), Report, Switch, Whole, Pause(bool) }
+pub enum Effect { Redraw, Close, Recapture, Study, Off, Settings, Keep, Listen, Startup, Analyze(str), Save { entry: i64, word: str }, Say(str), Copy(str), Report, Switch, Whole, Pause(bool), Pin(bool) }
 
 pub struct View {
     pub phase: Phase = .Notice
@@ -63,9 +65,16 @@ pub struct View {
     pub note: str = ""
     pub line: Option<Line>
     pub translating: bool = false
-    pub revealed: bool = false
+    /// Whether there is anything that translates.
+    pub translates: bool = false
+    /// The translation opened or closed for this text, whatever the settings say.
+    pub turned: Option<bool>
+    /// The word under the mouse.
+    pub over: Option<u64>
     pub picked: Option<u64>
     pub page: u64 = 0
+    /// Whether the card shows the kanji one by one.
+    pub kanji: bool = false
     pub others: bool = false
     pub menu: bool = false
     /// The settings in use, and whether their page is what the strip shows.
@@ -87,7 +96,7 @@ pub struct View {
 }
 
 pub fn View.new() -> View {
-    View { line: .None, picked: .None, listening: .None, sounding: .None, saved: Set.new(), known: Set.new() }
+    View { line: .None, turned: .None, over: .None, picked: .None, listening: .None, sounding: .None, saved: Set.new(), known: Set.new() }
 }
 
 pub fn View.show_message(mut v: View, phase: Phase, message: str) {
@@ -103,7 +112,8 @@ pub fn View.start(mut v: View) {
     v.line = .None
     v.picked = .None
     v.page = 0
-    v.revealed = false
+    v.turned = .None
+    v.over = .None
     v.others = false
     v.menu = false
     v.translating = false
@@ -225,6 +235,25 @@ pub fn View.found_lines(v: View, n: u64) -> Vec<i64> {
     move out
 }
 
+/// The same with the name of who speaks, where a game writes that close over the text: one short line, which the
+/// reader keeps as a text of its own.
+pub fn View.found_with_name(v: View) -> Vec<i64> {
+    let out = v.found()
+    if out.len() != 4 || v.boxes.len() != v.blocks.len() { return move out }
+    let line = out[3] / std.num.max(v.count(), 1).to_i64()
+    for i in 0..v.boxes.len() {
+        let b = v.boxes[i].clone()
+        if i == v.block || b.len() != 4 || b[3] > line * 3 / 2 || b[2] * 2 > out[2] { continue }
+        let gap = out[1] - b[1] - b[3]
+        if gap < 0 - line / 2 || gap > line * 3 / 2 || b[0] >= out[0] + out[2] || b[0] + b[2] + line * 2 <= out[0] { continue }
+        let bottom = out[1] + out[3]
+        out[1] = std.num.min(out[1], b[1])
+        out[3] = bottom - out[1]
+        break
+    }
+    move out
+}
+
 /// Where the text being read is in the picture, or nothing.
 pub fn View.found(v: View) -> Vec<i64> { v.found_lines(v.count()) }
 
@@ -273,6 +302,14 @@ pub fn View.text(v: View) -> str {
     for i in 0..std.num.min(v.taken, all.len()) { out.push(v.blocks[all[i].0].split("\n")[all[i].1].clone()) }
     std.text.join(out, "\n")
 }
+
+/// Whether there is a translation to show or hide, or one may still come.
+pub fn View.can_translate(v: View) -> bool {
+    v.prefs.translation != "off" && (v.translates || v.line is .Some(line) && !line.translation.is_empty())
+}
+
+/// Whether it is open.
+pub fn View.is_translated(v: View) -> bool { v.turned ?? (v.prefs.translation == "show") }
 
 /// How many waves this loudspeaker has now.
 pub fn View.waves_of(v: View, act: Act) -> u64 { if v.sounding is .Some(s) && s == act { v.waves } else { 2 } }
@@ -335,14 +372,15 @@ priv fn View.done(mut v: View, act: Act) -> Effect {
     let menu = v.menu
     v.menu = false
     v.copied = 0
-    if act is .Word(_) || act == .Reveal || act == .SayLine || act == .Copy || act == .Report { v.used = true }
+    if act is .Word(_) || act == .Translate || act == .SayLine || act == .Copy || act == .Report { v.used = true }
     match act {
         .Word(i) => {
             v.picked = if v.picked is .Some(p) && p == i { .None } else { .Some(i) }
             v.page = 0
         }
         .Page(n) => v.page = n
-        .Reveal => v.revealed = true
+        .Kanji => v.kanji = !v.kanji
+        .Translate => v.turned = .Some(!v.is_translated())
         .Others => v.others = !v.others
         .Block(i) => return v.show_block(i)
         .Up | .Down => {
@@ -356,11 +394,12 @@ priv fn View.done(mut v: View, act: Act) -> Effect {
         }
         .More => return v.read_lines(v.count() + 1)
         .Less => { if v.count() > 1 { return v.read_lines(v.count() - 1) } }
-        .Unplace => {
-            v.prefs.place = ""
+        .Pin(yes) => return .Pin(yes)
+        .Size(i) => return v.choose(size_choices(), i, act)
+        .Ground(i) => {
+            if i < grounds().len() { v.prefs.ground = grounds()[i].clone() }
             return .Keep
         }
-        .Size(i) => return v.choose(size_choices(), i, act)
         .Menu => v.menu = !menu
         .Study => return .Study
         .Report => return .Report

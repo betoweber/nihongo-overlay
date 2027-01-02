@@ -19,8 +19,11 @@ pub struct Settings {
     pub theme: str = "grape"
     /// How big the strip is drawn: `size_factor` says by how much.
     pub size: str = "normal"
-    /// Where the strip was dragged to (place.blood); empty while it places itself.
-    pub place: str = ""
+    /// How much of what the strip lies on is there, of 100: `ground_of`.
+    pub ground: str = "90"
+    /// Where the strip is kept (place.blood), chosen in its menu; empty while each one opens by the text it reads.
+    /// Until 0.3.0 `place` had it, from the first drag on and without a word. That is not read: nobody chose it.
+    pub pinned: str = ""
     /// What the overlay is written in: `en` or `pt` (words.blood).
     pub language: str = "en"
 }
@@ -175,11 +178,21 @@ pub fn size_factor(size: str) -> f64 {
     }
 }
 
+/// How much of the sheet may be there, of 100. Under 80 the letters could not be told from a bright game.
+pub fn grounds() -> Vec<str> { ["100", "95", "90", "85", "80"] }
+
+/// How much of a sheet is there, of 255. The card holds small text in full lines and lets less through.
+pub fn ground_of(ground: str, card: bool) -> u32 {
+    let gone = 100 - (try { std.num.parse_u64(ground)? } catch { _ => 90 })
+    ((100 * 255 - gone * (if card { 153 } else { 255 }) + 50) / 100).to_u32()
+}
+
 /// A missing or broken file means the defaults, and so does a theme, size or language there is not.
 pub fn settings_from(text: str) -> Settings {
     let s = try { std.json.decode<Settings>(text)? } catch { _ => Settings {} }
     s.theme = theme_of(s.theme).id
     if s.size != "small" && s.size != "large" { s.size = "normal" }
+    if !grounds().contains(s.ground) { s.ground = "90" }
     if s.language != "pt" { s.language = "en" }
     move s
 }

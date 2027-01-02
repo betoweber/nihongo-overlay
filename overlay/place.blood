@@ -27,40 +27,49 @@ pub fn spot(monitor: Area, text: Option<Area>, height: i32, spare: i32, margin: 
     else { Spot { up: false, edge: top, room: bottom - top } }
 }
 
-/// The left edge of a sheet `wide` wide that would start at `x`: there when a card that takes `side` fits on either
-/// side of it, else further left, if that makes room on its right.
-pub fn with_room(monitor: Area, x: i32, wide: i32, side: i32, margin: i32) -> i32 {
-    let last = monitor.x + monitor.w - margin - side - wide
-    if x <= last || x - side >= monitor.x + margin || last < monitor.x + margin { x } else { last }
+/// The part of `from` to `to` that is free of `game` in the columns `x` to `x + wide`: the one at the end that is kept,
+/// or the larger one where that is less than `need`.
+priv fn free(game: Option<Area>, x: i32, wide: i32, from: i32, to: i32, low: bool, need: i32, gap: i32) -> (i32, i32) {
+    let .Some(g) = game else { return (from, to) }
+    if g.x >= x + wide || x >= g.x + g.w || g.y - gap >= to || g.y + g.h + gap <= from { return (from, to) }
+    let over = (from, g.y - gap)
+    let under = (g.y + g.h + gap, to)
+    let (near, far) = if low { (under, over) } else { (over, under) }
+    if near.1 - near.0 >= need || near.1 - near.0 >= far.1 - far.0 { near } else { far }
 }
 
-/// Where the card of a picked word goes, for the text's sheet at `text`: beside it, on the right when there is room, and along the edge that stays put; else over or under it, away
-/// from the game's text when that leaves the card `enough` room. It may be lower than `tall`, never over the sheet.
-pub fn beside(monitor: Area, text: Area, up: bool, wide: i32, tall: i32, enough: i32, margin: i32, gap: i32) -> Area {
+/// Where the card of a picked word goes, for the text's sheet at `text`, which does not move for it: beside it along the
+/// edge that stays put, on the right or else on the left; where neither has room, over or under it, about the word at
+/// `middle`. Never over the sheet or the text of the `game`. It may be lower than `tall`, but where one of these places
+/// leaves it `enough`, it is not.
+pub fn beside(monitor: Area, text: Area, game: Option<Area>, up: bool, wide: i32, tall: i32, enough: i32, middle: i32, margin: i32, gap: i32) -> Area {
     let left = monitor.x + margin
     let right = monitor.x + monitor.w - margin
     let top = monitor.y + margin
     let bottom = monitor.y + monitor.h - margin
-    let x = if text.x + text.w + gap + wide <= right { text.x + text.w + gap } else { text.x - gap - wide }
-    if x >= left {
-        let h = std.num.min(tall, bottom - top)
-        let edge = std.num.min(text.y + text.h, bottom)
-        let start = std.num.max(text.y, top)
-        // As tall as it can be on its side of the edge; more only where that is too little to read.
-        if up {
-            h = std.num.min(h, std.num.max(edge - top, enough))
-            return Area { x, y: std.num.max(edge - h, top), w: wide, h }
-        }
-        h = std.num.min(h, std.num.max(bottom - start, enough))
-        return Area { x, y: std.num.min(start, bottom - h), w: wide, h }
+    let need = std.num.min(tall, enough)
+    let places: Vec<Area> = []
+    let sides: [i32; 2] = [text.x + text.w + gap, text.x - gap - wide]
+    let edge = if up { std.num.min(text.y + text.h, bottom) } else { std.num.max(text.y, top) }
+    for x in sides {
+        if x < left || x + wide > right { continue }
+        // Away from the edge that stays; past it only where that is too little.
+        let part = if up { free(game, x, wide, top, edge, true, need, gap) } else { free(game, x, wide, edge, bottom, false, need, gap) }
+        if part.1 - part.0 < need { part = free(game, x, wide, top, bottom, up, need, gap) }
+        let h = std.num.min(tall, part.1 - part.0)
+        places.push(Area { x, y: std.num.clamp(if up { edge - h } else { edge }, part.0, std.num.max(part.1 - h, part.0)), w: wide, h })
     }
-    let above = text.y - gap - top
-    let under = bottom - text.y - text.h - gap
-    let wanted = std.num.min(tall, enough)
-    let over = if up { above >= wanted || above >= under } else { under < wanted && under < above }
-    let h = std.num.max(std.num.min(tall, if over { above } else { under }), 80)
-    let along = std.num.max(std.num.min(text.x, right - wide), left)
-    Area { x: along, y: if over { text.y - gap - h } else { text.y + text.h + gap }, w: wide, h }
+    let along = std.num.max(std.num.min(middle - wide / 2, right - wide), left)
+    for over in [up, !up] {
+        let part = if over { free(game, along, wide, top, text.y - gap, true, need, gap) } else { free(game, along, wide, text.y + text.h + gap, bottom, false, need, gap) }
+        let h = std.num.min(tall, part.1 - part.0)
+        places.push(Area { x: along, y: if over { part.1 - h } else { part.0 }, w: wide, h })
+    }
+    for least in [tall, need] { for p in places { if p.h >= least { return p } } }
+    let best = places[0]
+    for p in places { if p.h > best.h { best = p } }
+    best.h = std.num.max(best.h, 80)
+    best
 }
 
 /// How many rows of the text a strip from `from` to `to` covers.
@@ -91,6 +100,14 @@ pub fn put_back(text: str, monitor: Area) -> Option<(i32, Spot)> {
     let edge = (std.num.clamp(at[1], if up { 100 } else { 0 }, if up { 1000 } else { 900 }) * monitor.h.to_i64() / 1000).to_i32()
     let centre = (std.num.clamp(at[0], 0, 1000) * monitor.w.to_i64() / 1000).to_i32()
     .Some((monitor.x + centre, Spot { up, edge: monitor.y + edge, room: if up { edge } else { monitor.h - edge } }))
+}
+
+/// What `Settings.pinned` says: another monitor than the one being read, or none, and the place on it.
+pub fn pinned_at(text: str) -> Option<(str, str)> {
+    let w = text.split(" ")
+    if w.len() < 3 { return .None }
+    let place = "${w[0]} ${w[1]} ${w[2]}"
+    .Some((if text.len() > place.len() { text[place.len() + 1..text.len()].clone() } else { "" }, move place))
 }
 
 /// The texts from the top of the screen to its bottom, by their number.

@@ -131,8 +131,12 @@ test "settings keep their defaults for what is missing or broken" {
     assert s.reading == "kana" && s.translation == "show" && s.read_key == "Shift+F8" && !s.offered
     assert settings_from("{oops").reading == "romaji"
     // The three that Study asks for with its levels (yomibento/startup.py).
-    for id in ["romaji", "kana", "none"] { assert has_reading(id) }
-    assert !has_reading("") && !has_reading("neon")
+    for (name, value) in [("reading", "kana"), ("translation", "off"), ("size", "large"), ("ground", "100")] {
+        assert with_setting(Settings {}, name, value) is .Some(s) && s.pinned.is_empty()
+        for wrong in ["", "neon"] { assert with_setting(Settings {}, name, wrong).is_none() }
+    }
+    assert with_setting(Settings {}, "ground", "80") is .Some(s) && s.ground == "80" && s.size == "normal"
+    assert with_setting(Settings {}, "pinned", "up 1 1").is_none()
 }
 
 test "the same text closes the strip, and another one is read" {

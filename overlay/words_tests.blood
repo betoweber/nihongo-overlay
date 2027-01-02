@@ -30,7 +30,7 @@ priv fn not_shown() -> Vec<str> {
         "Godan verb", "Kuru verb", "noun (", "noun or participle which takes", "nouns which may take", "noun or verb acting",
         "adjectival nouns", "pre-noun adjectival", "adverb (", "adverbial noun", "expressions (", "word usually written using kana",
     ]
-    let names = "off {}.part dictionary.sqlite \"op\":\"read\" read say portuguese toggle quit hello settings Escape PATH study fc-match
+    let names = "size ground program never pause run chosen late other setting desktop ours unbound translation startup reading off {}.part dictionary.sqlite \"op\":\"read\" read say portuguese toggle quit hello settings Escape PATH study fc-match
         sans-serif:lang=ja:weight=regular ctrl control shift alt super meta none romaji unknown tap guard cut shrink
         wenquanyi nanum baekmuk worker KDE GNOME notify-send key typed away button move up command en pt kana show small normal large space Ctrl+
         Alt+ Shift+ Meta+ down mouse XQueryPointer analyze grape tako matcha milk plain Shift+F8 Ctrl+Alt+J Ctrl+Alt+Shift+J TEMP TMPDIR known line only

@@ -796,18 +796,35 @@ pub fn App.command(mut a: App, command: str) needs { Host } {
     }
 }
 
-/// Study changed the shortcut or the start with the computer. A shortcut that somebody else has goes
-/// back to what it was, which is how Study finds out.
+/// Study changed a setting or what is chosen for a program: an open strip follows at once. A shortcut that somebody else
+/// has goes back to what it was, which is how Study finds out.
 priv fn App.reload(mut a: App) needs { Host } {
-    let before = a.key_text.clone()
+    let before = a.settings.clone()
+    let key = a.key_text.clone()
     a.load_settings()
-    if a.listens == .Ours && a.key_text != before && !a.keys.contains(0) {
+    if a.listens == .Ours && a.key_text != key && !a.keys.contains(0) {
         let refused = a.settings.clone()
-        a.settings.read_key = move before
+        a.settings.read_key = move key
         let _ = save_settings(a.data, refused, a.settings, now_ms())
         a.grab_keys()
     }
-    if a.view.settings { a.open_settings() }
+    a.chosen()
+    if !a.stage.is_shown() { return }
+    a.follow(before)
+    a.view.prefs = a.settings.clone()
+    if a.view.settings { a.open_settings() } else { a.draw() }
+}
+
+/// What a strip that is open needs after the settings changed.
+priv fn App.follow(mut a: App, before: Settings) needs { Host } {
+    if before.size != a.settings.size {
+        a.scale = a.usual * size_factor(a.settings.size)
+        a.spot = .None
+        a.centre = .None
+        a.hold = .None
+        a.put_back()
+    }
+    if before.theme != a.settings.theme || before.size != a.settings.size { a.marked = .None }
 }
 
 priv fn App.click(mut a: App, x: i64, y: i64) needs { Host } {
@@ -995,14 +1012,7 @@ priv fn App.keep_settings(mut a: App) needs { Host } {
     a.view.problem = if save_settings(a.data, a.settings, a.view.prefs, now_ms()) { "" } else { "The settings could not be saved. Is the disk full?" }
     let before = a.settings.clone()
     a.settings = a.view.prefs.clone()
-    if before.size != a.settings.size {
-        a.scale = a.usual * size_factor(a.settings.size)
-        a.spot = .None
-        a.centre = .None
-        a.hold = .None
-        a.put_back()
-    }
-    if before.theme != a.settings.theme || before.size != a.settings.size { a.marked = .None }
+    a.follow(before)
     a.grab_keys()
 }
 

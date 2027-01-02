@@ -28,7 +28,7 @@ export default function introduction(main, app, end) {
   let step = 1, computer = null, said = "", slow = false, listening = null, tapped = null, won = null, before = null, looksOpen = false;
   let look, late;
   // With the overlay, which opens beside this; without one the words are tapped here.
-  const strip = () => !!computer?.listens;
+  const strip = () => !!computer?.overlay;
   const ready = hosted ? Promise.resolve() : api("computer/intro", { on: true }).catch(() => {}).then(() => api("computer")).then(facts => { computer = facts; }, () => {});
 
   const set = async changes => {
@@ -138,26 +138,26 @@ export default function introduction(main, app, end) {
 
   function press(body, foot) {
     const at = said === "line" ? 1 : said === "word" ? 2 : 0;
-    const fn = MAC && /F\d+$/.test(computer.key) ? "Fn+" : "", unbound = computer.listens === "unbound";
+    const fn = MAC && /F\d+$/.test(computer.overlay.key) ? "Fn+" : "", unbound = computer.overlay.listens === "unbound";
     const one = (n, jp, text) => el("li", { class: n < at ? "done" : n === at ? "now" : "", "aria-current": n === at ? "step" : false }, el("i", {}, n < at ? icon("done") : n + 1), el("span", {}, pair(jp, text)));
     const other = (text, first) => el("button", { type: "button", class: first ? "primary" : "", onclick: choose }, text);
     const note = (text, ...more) => el("div", { class: "notice", role: "status" }, el("span", {}, text), ...more);
     body.append(
-      el("div", { class: "trying", tabindex: -1 }, listening ? el("p", { class: "waiting", role: "status" }, t("Press the new keys… (Esc cancels)")) : unbound || !computer.key ? null : keycaps(fn + computer.key, "large"),
+      el("div", { class: "trying", tabindex: -1 }, listening ? el("p", { class: "waiting", role: "status" }, t("Press the new keys… (Esc cancels)")) : unbound || !computer.overlay.key ? null : keycaps(fn + computer.overlay.key, "large"),
         listening ? null : el("div", { class: "press" }, el("h1", {}, ja("押してみよう")), el("p", { class: "in" }, t("Press it to read this line")))),
       el("div", { class: "gamebox" }, el("p", { class: "say", lang: "ja" }, TEXT)),
       unbound ? note(t("In your system's keyboard settings, bind the command “yomibento toggle” to a key."))
         : said === "taken" ? note(t("Another program already uses this shortcut."), other(t("Another shortcut"), true))
           : said === "nothing" ? note(t("It did not find the line. Keep this window in front and press again."))
-            : slow && !at ? note(fn ? t("Nothing happened? Another program may have this shortcut.") : t("Nothing happened? On a laptop, try Fn + {keys}.", { keys: computer.key.replaceAll("+", " + ") }), other(t("Another shortcut")))
+            : slow && !at ? note(fn ? t("Nothing happened? Another program may have this shortcut.") : t("Nothing happened? On a laptop, try Fn + {keys}.", { keys: computer.overlay.key.replaceAll("+", " + ") }), other(t("Another shortcut")))
               : el("ol", { class: "todo" }, one(0, "押す", t("Press")), one(1, "勇者", t("Click")), one(2, "保存", t("Save"))));
     if (!at && !listening && !unbound && said !== "taken" && !slow) foot.append(el("button", { type: "button", class: "quiet", onclick: choose }, t("Another shortcut")));
   }
 
   function choose() {
-    listening = catchKeys(computer.key, async keys => {
+    listening = catchKeys(computer.overlay.key, async keys => {
       listening = null;
-      if (keys && keys !== computer.key) {
+      if (keys && keys !== computer.overlay.key) {
         const asked = await api("computer", { key: keys }, "PATCH").catch(e => toast(e.message));
         if (asked) {
           computer = asked;

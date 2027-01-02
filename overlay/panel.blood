@@ -16,12 +16,6 @@ pub fn language_choices() -> Vec<Choice> { [choice("en", "English"), choice("pt"
 
 pub fn reading_choices() -> Vec<Choice> { [choice("romaji", "Kana and romaji"), choice("kana", "Kana"), choice("unknown", "Unknown words only"), choice("none", "None")] }
 
-pub fn has_reading(id: str) -> bool {
-    let all = reading_choices()
-    for c in all { if c.value == id { return true } }
-    false
-}
-
 pub fn translation_choices() -> Vec<Choice> { [choice("show", "Shown"), choice("tap", "When asked"), choice("off", "Off")] }
 
 pub fn size_choices() -> Vec<Choice> { [choice("small", "Small"), choice("normal", "Normal"), choice("large", "Large")] }

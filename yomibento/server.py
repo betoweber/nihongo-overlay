@@ -29,9 +29,11 @@ GET    /api/settings               local: {level, theme, appearance, language, v
                                    hosted: {level, theme, appearance, language, voice, voices}
 PATCH  /api/settings               any of the keys above; answers like GET. sync_password "" removes it.
 
-GET    /api/computer               {listens: desktop|ours|unbound|"" (who listens for the overlay's shortcut; "" without the overlay), key: str,
-                                    overlay: bool|null, study: bool (what starts with the computer)} (local only)
-PATCH  /api/computer               {key?, overlay?, study?} -> the same + {done: bool}
+GET    /api/computer               {study: bool (it starts with the computer), overlay: null without it, or {listens: desktop|ours|unbound (who has
+                                    the shortcut), key: str, startup: bool, reading, translation, size, ground: str}} (local only)
+PATCH  /api/computer               one of study, key, startup, reading, translation, size, ground -> the same + {done: bool}
+GET    /api/computer/programs      {programs: [{id, name, at: chosen|open|late, off, pause: bool, lock: ""|guard|other (why it is never paused)}]}
+PATCH  /api/computer/programs      {id, to: open|never|pause|run} -> the same + {done: bool}
 POST   /api/computer/listen        {on: bool} -> {}   for up to 20 seconds the shortcut does not read the screen; then
 GET    /api/computer/pressed       {pressed: bool} says whether it was pressed
 POST   /api/computer/intro         {on: bool} -> {step}   the introduction begins, with the overlay open beside it, or ends
@@ -577,15 +579,19 @@ class Handler(BaseHTTPRequestHandler):
             startup.listen(body.get("on") is True)
             return self._json({})
         if head == "computer" and not app.hosted:
-            if method == "PATCH":
-                if (not isinstance(body.get("key", ""), str) or len(body.get("key", "")) > 40
-                        or any(not isinstance(body.get(name, False), bool) for name in ("overlay", "study"))):
-                    raise Problem(400, "Bad request.")
-                done = startup.change(**{name: body[name] for name in ("key", "overlay", "study") if name in body})
-                return self._json(startup.facts() | {"done": done})
-            if method != "GET":
+            if method not in ("GET", "PATCH") or item not in ("", "programs"):
                 raise KeyError(path)
-            return self._json(startup.facts())
+            if method == "GET":
+                return self._json({"programs": startup.programs()} if item else startup.facts())
+            if item:
+                program, to = body.get("id"), body.get("to")
+                if not isinstance(program, str) or not 0 < len(program) < 8192 or to not in ("open", "never", "pause", "run"):
+                    raise Problem(400, "Bad request.")
+                return self._json(startup.change_program(program, to))
+            name, value = next(iter(body.items())) if len(body) == 1 else ("", "")
+            if name not in startup.STRIP + ("study",) or not isinstance(value, bool if name in ("startup", "study") else str) or len(str(value)) > 40:
+                raise Problem(400, "Bad request.")
+            return self._json(startup.change(name, value))
         if route == ("POST", "report") and not item:
             status = report.send(body)
             if status == 429:

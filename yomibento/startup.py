@@ -1,9 +1,9 @@
-"""What is set on this computer and not in our files: the overlay's shortcut, and what starts with the computer.
+"""What is set on this computer and not in Study's files: everything about the overlay, and what starts with the computer.
 
-The overlay knows its two and is asked (`yomibento key`, `yomibento startup`), so its settings and Study's
-never disagree. Study's own start is a file in the desktop's autostart folder on Linux, the Run key on
+The overlay knows its own settings and is asked (`yomibento setting`, `yomibento program`), so there is one copy. Study's own start is a file in the desktop's autostart folder on Linux, the Run key on
 Windows, a launch agent on macOS.
 """
+import json
 import os
 import re
 import subprocess
@@ -117,7 +117,7 @@ def renew():
 def read_like(level):
     """The strip over the game gives as much help with reading as the level chosen in Study."""
     if config.OVERLAY.is_file():
-        _overlay("reading", {"beginner": "romaji", "intermediate": "kana", "advanced": "none"}[level])
+        _overlay("setting", "reading", {"beginner": "romaji", "intermediate": "kana", "advanced": "none"}[level])
 
 
 def listen(on):
@@ -164,22 +164,39 @@ def introduced():
         return ""
 
 
+STRIP = ("key", "startup", "reading", "translation", "size", "ground")
+
+
+def _asked(*words):
+    """What the overlay answers in JSON, and whether it did what was asked. None without one that can."""
+    told, done = _overlay(*words)
+    try:
+        return json.loads(told), done
+    except ValueError:
+        return None, False
+
+
 def facts():
-    """`listens` is who listens for the shortcut: the desktop, the overlay ("ours"), nobody until it is set up by hand
-    ("unbound"), or "" without an overlay that can say."""
-    listens, _, key = _overlay("key")[0].partition(" ")
-    if listens not in ("desktop", "ours", "unbound"):
-        return {"listens": "", "key": "", "overlay": None, "study": study()}
-    return {"listens": listens, "key": key, "overlay": _overlay("startup")[0] == "on", "study": study()}
+    """`overlay` is what the strip is set to (docs/architecture.md), None without an overlay. Its `listens` is who has the
+    shortcut: the desktop, the overlay ("ours") or nobody until it is set up by hand ("unbound")."""
+    return {"overlay": _asked("setting")[0], "study": study()}
 
 
-def change(key=None, overlay=None, study=None):
-    """Says whether all of it was done."""
-    done = True
-    if key is not None:
-        done &= _overlay("key", key)[1]
-    if overlay is not None:
-        done &= _overlay("startup", "on" if overlay else "off")[1]
-    if study is not None:
-        done &= set_study(study)
-    return done
+def change(name, value):
+    """One of STRIP, or `study` for Study's own start. The facts, and whether it was done."""
+    if name == "study":
+        done = set_study(value)
+        return facts() | {"done": done}
+    told, done = _asked("setting", name, {True: "on", False: "off"}.get(value, value))
+    return {"overlay": told, "study": study(), "done": done}
+
+
+def programs():
+    """What is chosen for each program, those with a choice first, then those that are open."""
+    return _asked("program")[0] or []
+
+
+def change_program(program, to):
+    """`to`: open, never, pause or run."""
+    told, done = _asked("program", program, to)
+    return {"programs": told or [], "done": done}

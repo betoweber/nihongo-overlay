@@ -7,9 +7,8 @@ yomibento read     read the Japanese on screen
 yomibento toggle   read, or close the strip when its text is still the one on screen
 yomibento settings open the settings
 yomibento close    take the strip off the screen; 1 when the program is not running
-yomibento key [Shift+F8]    say what the shortcut is, or change it
-yomibento startup [on|off]    whether it starts with the computer
-yomibento reading [romaji|kana|unknown|none]    what stands beside the words
+yomibento setting [NAME VALUE]   say what the strip is set to, or change one: key, startup, reading, translation, size, ground
+yomibento program [ID open|never|pause|run]   say what is chosen for each program, or change it
 yomibento quit     close the program
 yomibento shrink SOURCE TARGET   make the translation model smaller
 "
@@ -68,13 +67,13 @@ priv fn run() -> u8 needs { Host, std.sys.Stdio } {
     let args = std.os.args()
     let word = if args.len() > 0 { args[0].clone() } else { "" }
     match word {
-        "" | "background" | "read" | "toggle" | "settings" | "close" | "quit" | "key" | "startup" | "reading" => {}
+        "" | "background" | "read" | "toggle" | "settings" | "close" | "quit" => {}
+        "setting" | "program" if args.len() == 1 || args.len() == 3 => return ask_or_change(args)
         _ => {
             std.sys.Stdio.eprintln(HELP)
             return if word == "--help" || word == "-h" { 0 } else { 2 }
         }
     }
-    if word == "key" || word == "startup" || word == "reading" { return ask_or_change(word, if args.len() > 1 { args[1].clone() } else { "" }) }
     if runtime_dir().is_empty() {
         complain("The session has no private folder (XDG_RUNTIME_DIR on Linux). A desktop session sets it.")
         return 1
@@ -138,74 +137,6 @@ priv fn run() -> u8 needs { Host, std.sys.Stdio } {
     app.worker.stop()
     if std.os.target() is .Linux { remove_file(socket) }
     0
-}
-
-priv fn who_listens(k: Keeper) -> Keys needs { Host } {
-    if k != .None { return .Desktop }
-    let session = yomibento.desktop.current_session()
-    if (std.os.target() is .Linux) && (session == .KdeWayland || session == .OtherWayland) { .Unbound } else { .Ours }
-}
-
-/// The settings that Study changes too. Answers `on` or `off` for the start with the computer, and
-/// for the reading which one it is, for the shortcut who listens for it, `desktop`, `ours` or `unbound`, and its keys. 1 when the
-/// change was refused.
-priv fn ask_or_change(what: str, to: str) -> u8 needs { Host, std.sys.Stdio } {
-    let socket = "${runtime_dir()}/yomibento.sock"
-    let done = true
-    let answer = ""
-    if what == "startup" {
-        if to == "on" || to == "off" {
-            done = start_by_itself(to == "on")
-            let _ = send_command(socket, "reload")
-        }
-        answer = if starts_by_itself() { "on" } else { "off" }
-    } else if what == "reading" {
-        let s = load_settings(data_dir())
-        if !to.is_empty() {
-            done = has_reading(to)
-            if done {
-                let next = s.clone()
-                next.reading = to.clone()
-                done = save_settings(data_dir(), s, next, 0)
-                let _ = send_command(socket, "reload")
-                s = move next
-            }
-        }
-        answer = s.reading.clone()
-    } else {
-        let k = keeper(std.sys.Env.var("XDG_CURRENT_DESKTOP") ?? "")
-        let listens = who_listens(k)
-        let s = load_settings(data_dir())
-        if !to.is_empty() {
-            let whole = if parse_keys(to) is .Some((mods, key)) { shortcut_text(mods, key) } else { "" }
-            if whole.is_empty() || listens == .Unbound { done = false }
-            else if listens == .Desktop {
-                done = k.change(whole)
-                let next = s.clone()
-                next.offered = true
-                if done { let _ = save_settings(data_dir(), s, next, 0) }
-                let _ = send_command(socket, "reload")
-            } else {
-                let next = s.clone()
-                next.read_key = whole.clone()
-                next.offered = true
-                done = save_settings(data_dir(), s, next, 0)
-                // The running overlay takes the key, or puts the old one back.
-                if done && send_command(socket, "reload") { std.sys.Clock.sleep(std.time.millis(400)) }
-                s = load_settings(data_dir())
-                done = done && s.read_key == whole
-            }
-        }
-        answer = match listens {
-            .Desktop => "desktop"
-            .Unbound => "unbound"
-            .Ours => "ours"
-        }
-        let keys = if listens == .Desktop { k.key() ?? "" } else if listens == .Ours { s.read_key.clone() } else { "" }
-        if !keys.is_empty() { answer.push(" $keys") }
-    }
-    try { std.sys.Stdio.write_out(std.bytes.of_str("$answer\n").view_of())? } catch { _ => return 1 }
-    if done { 0 } else { 1 }
 }
 
 /// Another copy was faster; it does what this one was asked.

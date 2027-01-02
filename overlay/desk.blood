@@ -71,7 +71,7 @@ pub fn start_by_itself(on: bool) -> bool needs { Host } {
     try {
         let me = std.sys.Process.self_path()?
         std.sys.Fs.make_dir_all(autostart_dir())?
-        let text = "[Desktop Entry]\nType=Application\nName=Ukiwa\nExec=\"$me\" background\nX-Ukiwa=1\n"
+        let text = "[Desktop Entry]\nType=Application\nName=Ukiwa\nExec=\"$me\" background\nX-Yomibento=1\n"
         std.sys.Fs.write(file, std.bytes.of_str(text))?
         true
     } catch { _ => false }

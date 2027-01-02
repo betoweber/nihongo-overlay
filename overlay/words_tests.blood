@@ -21,8 +21,8 @@ priv fn not_shown() -> Vec<str> {
         " (deleted)",
         "{} ({})",
         "(ai)",
-        "[Desktop Entry]\nType=Application\nName=Ukiwa\nExec=\"{}\" background\nX-Ukiwa=1\n",
-        "\" background\nX-Ukiwa=1\n",
+        "[Desktop Entry]\nType=Application\nName=Ukiwa\nExec=\"{}\" background\nX-Yomibento=1\n",
+        "\" background\nX-Yomibento=1\n",
         "ok\n",
         // Cut from a label that is translated already.
         "{} verb", "verbo {}", "godan", "ichidan", "irregular",

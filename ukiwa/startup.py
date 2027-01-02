@@ -80,7 +80,7 @@ def set_study(on):
                 f"<key>ProgramArguments</key><array><string>/usr/bin/open</string><string>{app}</string></array></dict></plist>\n", "utf-8")
         else:
             _entry().parent.mkdir(parents=True, exist_ok=True)
-            _entry().write_text(f'[Desktop Entry]\nType=Application\nName={NAME}\nExec="{sys.executable}" -m ukiwa study\n{before.MARKS[0]}\n', "utf-8")
+            _entry().write_text(f'[Desktop Entry]\nType=Application\nName={NAME}\nExec="{sys.executable}" -m ukiwa study\n{before.MARK}\n', "utf-8")
     except OSError as error:
         print("startup:", repr(error), flush=True)
     return study() == on
@@ -109,8 +109,8 @@ def renew():
         try:
             text = path.read_text("utf-8")
             new = (text.replace("Applications/Yomibento", "Applications/Ukiwa") if mac else
-                   _renewed(re.sub("^Name=Yomibento", "Name=Ukiwa", text, flags=re.M)).replace(before.MARKS[1], before.MARKS[0]))
-            if new != text and (mac or any(mark in text for mark in before.MARKS)):
+                   _renewed(re.sub("^Name=Yomibento", "Name=Ukiwa", text, flags=re.M)))
+            if new != text and (mac or before.MARK in text):
                 path.write_text(new, "utf-8")
         except (OSError, ValueError):
             pass

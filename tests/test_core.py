@@ -1133,15 +1133,15 @@ class Name(unittest.TestCase):
             return {p.name: p.read_text("utf-8") for p in startup._entry().parent.iterdir()}
 
     def test_what_starts_with_the_computer_goes_on(self):
-        entry = "[Desktop Entry]\nType=Application\nName={}\nExec=\"/home/a/yomibento/{}\nX-{}=1\nX-GNOME-Autostart-enabled=false\n"
+        entry = "[Desktop Entry]\nType=Application\nName={}\nExec=\"/home/a/yomibento/{}\nX-Yomibento=1\nX-GNOME-Autostart-enabled=false\n"
         study, overlay = "venv/bin/python\" -m {} study", "bin/{}\" background"
         other = "Name=Yomibento\nExec=\"/opt/bin/yomibento\" background\n"
-        now = {"yomibento-study.desktop": entry.format("Ukiwa Study", study.format("ukiwa"), "Ukiwa"),
-               "yomibento.desktop": entry.format("Ukiwa", overlay.format("ukiwa"), "Ukiwa"), "other.desktop": other}
+        now = {"yomibento-study.desktop": entry.format("Ukiwa Study", study.format("ukiwa")),
+               "yomibento.desktop": entry.format("Ukiwa", overlay.format("ukiwa")), "other.desktop": other}
         for name in ("Yomibento", "Ukiwa"):  # 0.2.3 and 0.3.0
             self.assertEqual(self.renewed("linux", {
-                "yomibento-study.desktop": entry.format(f"{name} Study", study.format("yomibento"), "Yomibento"),
-                "yomibento.desktop": entry.format(name, overlay.format("yomibento"), "Yomibento"), "other.desktop": other}), now)
+                "yomibento-study.desktop": entry.format(f"{name} Study", study.format("yomibento")),
+                "yomibento.desktop": entry.format(name, overlay.format("yomibento")), "other.desktop": other}), now)
         self.assertEqual(startup._renewed(r'"C:\Users\a\AppData\Local\yomibento\bin\yomibento.exe" background'),
                          r'"C:\Users\a\AppData\Local\yomibento\bin\ukiwa.exe" background')
 
@@ -1278,7 +1278,7 @@ class Gnome(unittest.TestCase):
             self.assertEqual(install.plasma_key("toggle", "Shift+F8"), "Shift+F8")
             entry.write_text("[Desktop Entry]\nX-KDE-Shortcuts=Ctrl+Alt+J\n")
             self.assertEqual(install.plasma_key("toggle", "Shift+F8"), "Shift+F8")  # somebody else's
-            entry.write_text("[Desktop Entry]\nX-Ukiwa=1\nX-KDE-Shortcuts=Ctrl+Alt+J\n")
+            entry.write_text("[Desktop Entry]\nX-Yomibento=1\nX-KDE-Shortcuts=Ctrl+Alt+J\n")
             self.assertEqual(install.plasma_key("toggle", "Shift+F8"), "Ctrl+Alt+J")
 
     def test_a_key_you_changed_stays_and_goes_with_the_program(self):

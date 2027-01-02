@@ -120,7 +120,7 @@ def our_entry(path):
         text = path.read_text("utf-8")
     except (OSError, ValueError):
         return False
-    return any(mark in text for mark in before.MARKS) or "Exec=%s " % COMMAND.with_name("yomibento-study") in text
+    return before.MARK in text or "Exec=%s " % COMMAND.with_name("yomibento-study") in text
 
 
 def our_command(path):
@@ -379,7 +379,7 @@ def launchers():
             print("Left alone, it is not ours:", entry)
             continue
         entry.write_text(f"[Desktop Entry]\nType=Application\nName={title}\nExec={run}\nIcon={ICON}\n"
-                         f"{before.MARKS[0]}\n{more}", "utf-8")
+                         f"{before.MARK}\n{more}", "utf-8")
     refresh_menu()
     return message
 

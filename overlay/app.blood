@@ -217,10 +217,8 @@ pub fn App.draw(mut a: App) needs { Host } {
     let picked: Option<Sheet> = .None
     if reading && card(a.view, mut a.fonts, a.scale, widest, up ?? true) is .Some(c) {
         let sheet = Area { x: a.x, y: a.y, w: wide, h: height.to_i32() }
-        let middle = a.x + wide / 2
-        for h in scene.hits { if a.view.picked is .Some(p) && h.act == .Word(p) { middle = a.x + (h.x + h.w / 2).to_i32() } }
         let game: Option<Area> = if a.on == a.seen.name { a.game_place() } else { .None }
-        let at = beside(a.monitor, sheet, game, up ?? true, c.width.to_i32(), c.height.to_i32(), (260.0 * a.scale).to_i32(), middle, margin.to_i32(), gap)
+        let at = beside(a.monitor, sheet, game, up ?? true, c.width.to_i32(), std.num.min(c.height.to_i32(), (520.0 * a.scale).to_i32()), (260.0 * a.scale).to_i32(), a.x + wide / 2, margin.to_i32(), gap)
         let tall = at.h.to_i64()
         a.card_scroll = std.num.clamp(a.card_scroll, 0, c.height - tall)
         picked = .Some(Sheet { scene: move c, x: at.x.to_i64(), y: at.y.to_i64(), height: tall, scroll: a.card_scroll })
@@ -228,9 +226,11 @@ pub fn App.draw(mut a: App) needs { Host } {
     let open: Option<Sheet> = .None
     if pop(a.view, mut a.fonts, a.scale, widest) is .Some(p) {
         let middle = a.x + wide / 2
-        let opener: Act = if a.view.menu { .Menu } else { .Others }
-        for h in scene.hits { if h.act == opener { middle = a.x + (h.x + h.w / 2).to_i32() } }
-        for h in scene.bar_hits { if h.act == opener { middle = a.x + (h.x + h.w / 2).to_i32() } }
+        // The menu by its button, and the list, which is about as wide as the strip, over the middle of this.
+        if a.view.menu {
+            for h in scene.hits { if h.act == .Menu { middle = a.x + (h.x + h.w / 2).to_i32() } }
+            for h in scene.bar_hits { if h.act == .Menu { middle = a.x + (h.x + h.w / 2).to_i32() } }
+        }
         let sheet = Area { x: a.x, y: a.y, w: wide, h: height.to_i32() }
         let at = pop_at(a.monitor, sheet, up ?? true, p.width.to_i32(), p.height.to_i32(), middle, (8.0 * a.scale + 0.5).to_i32())
         open = .Some(Sheet { height: p.height, scene: move p, x: at.x.to_i64(), y: at.y.to_i64() })

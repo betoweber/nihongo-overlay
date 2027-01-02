@@ -1258,7 +1258,7 @@ test "only the word that is picked or under the mouse has a tile, and all are as
         for s in [bare.clone(), under, both] {
             assert s.hits.len() == bare.hits.len()
             let n: u64 = 0
-            for h in s.hits { if h.act is .Word(_) { for i in s.items { if i is .Box { x, y, w, h: tall, .. } && x == h.x && y == h.y && w == h.w && tall == h.h { n += 1 } } } }
+            for h in s.hits { if h.act is .Word(_) { for i in s.items { if i is .Box { x, y, w, h: tall, .. } && x == h.x && y >= h.y && w == h.w && y + tall == h.y + h.h && tall > 40 { n += 1 } } } }
             tiles.push(n)
         }
         assert tiles[0] == 0 && tiles[1] == 1 && tiles[2] == 2

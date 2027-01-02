@@ -39,7 +39,7 @@ priv fn free(game: Option<Area>, x: i32, wide: i32, from: i32, to: i32, low: boo
 }
 
 /// Where the card of a picked word goes, for the text's sheet at `text`, which does not move for it: beside it along the
-/// edge that stays put, on the right or else on the left; where neither has room, over or under it, about the word at
+/// edge that stays put, on the right or else on the left; where neither has room, over or under it, about
 /// `middle`. Never over the sheet or the text of the `game`. It may be lower than `tall`, but where one of these places
 /// leaves it `enough`, it is not.
 pub fn beside(monitor: Area, text: Area, game: Option<Area>, up: bool, wide: i32, tall: i32, enough: i32, middle: i32, margin: i32, gap: i32) -> Area {

@@ -78,9 +78,10 @@ pub enum Item {
 pub struct Hit { pub x: i64, pub y: i64, pub w: i64, pub h: i64, pub act: Act }
 
 /// The part of a scene that scrolls when the strip cannot be as tall as its text: rows `from` to `to`,
-/// made of these items and hits. The sentence around it stays where it is.
+/// made of these items and hits. The sentence around it stays where it is. `apart` is how far under it the arrow is that
+/// says there is more, if not the usual.
 @derive(Copy)
-pub struct Scrolled { pub from: i64, pub to: i64, pub item: u64, pub items: u64, pub hit: u64, pub hits: u64 }
+pub struct Scrolled { pub from: i64, pub to: i64, pub item: u64, pub items: u64, pub hit: u64, pub hits: u64, pub apart: i64 = 0 }
 
 /// `fixed` (what is on the sheet's edge, a message's buttons) and then `bar` (the text's buttons and the menu) are
 /// drawn last, over `items`.
@@ -157,7 +158,11 @@ pub fn Scene.paint(s: Scene, mut fonts: Fonts, height: i64, scroll: i64, radius:
         let inner = Canvas.new(s.width.to_u64(), tall.to_u64())
         // Only the straight sides of a sheet, to go between what is above and below.
         inner.sheet(0 - radius - rim, tall + (radius + rim) * 2, radius, rim, s.fill, s.rim, alpha)
-        for i in s.part.item..s.part.item + s.part.items { inner.put(mut fonts, s.items[i], s.part.from + scroll, tall) }
+        for i in s.part.item..s.part.item + s.part.items {
+            // A line of a card is there or not, and never half of it.
+            if s.part.apart > 0 && s.items[i] is .Text { y, size, .. } && y - s.part.from - scroll + size.to_i64() / 4 > tall { continue }
+            inner.put(mut fonts, s.items[i], s.part.from + scroll, tall)
+        }
         c.copy_rows(inner, s.part.from)
     }
     if pinned { c.more(s, scroll, over, fine, rim) }
@@ -177,7 +182,7 @@ priv fn Canvas.more(mut c: Canvas, s: Scene, scroll: i64, over: i64, fine: i64, 
     c.round(s.width - rim - w * 2, at, w, long, w, s.rim, 255)
     if scroll >= over { return }
     let x = s.width / 2
-    let y = s.part.from + tall + fine / 6
+    let y = s.part.from + tall + std.num.max(fine / 6, s.part.apart)
     let half = fine / 2
     let thick = std.num.max(fine / 6, 2)
     c.stroke(x - half, y, x, y + half / 2, thick, s.rim)
